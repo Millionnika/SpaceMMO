@@ -20,6 +20,16 @@ namespace SpaceMMO
 
         internal float HalfExtent => halfExtent;
 
+        internal void Layout(bool helm, bool sight)
+        {
+            map.anchorMin = map.anchorMax = helm ? Vector2.zero : Vector2.one;
+            map.anchoredPosition = helm ? new Vector2(118, 118) : new Vector2(-122, sight ? -122 : -318);
+            var panel = (RectTransform)targetStatus.transform.parent;
+            panel.anchorMin = panel.anchorMax = helm ? Vector2.up : Vector2.right;
+            panel.pivot = helm ? Vector2.zero : Vector2.one;
+            panel.anchoredPosition = new Vector2(0, helm ? 6 : -6);
+        }
+
         public void SetMapVisible(bool visible) => map.gameObject.SetActive(visible);
 
         public void SetControls(string message) => controls.text = message;
@@ -56,7 +66,8 @@ namespace SpaceMMO
             int health = target == 2 ? state.ReserveDroneHealth : state.DroneHealth;
             if (gunning)
             {
-                string status = !selected ? "Drone {0:0} m  |  HP {1:0}  |  Tab or click to lock"
+                string status = !state.AutoFire ? "Aim ahead of the drone  |  Tab to lock a target"
+                    : !selected ? "Auto-fire  |  Tab or click to lock"
                     : !state.AutoFire ? "Drone {0:0} m  |  HP {1:0}  |  Space: auto-fire"
                     : distance > gunRange ? "Drone {0:0} m  |  HP {1:0}  |  Out of range"
                     : "Drone {0:0} m  |  HP {1:0}  |  Destroyed {2:0}";

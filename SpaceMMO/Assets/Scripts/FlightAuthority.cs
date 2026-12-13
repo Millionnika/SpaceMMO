@@ -23,6 +23,33 @@ namespace SpaceMMO
         public DroneCombat Combat { get; private set; }
         public Vector2 DronePosition => drone.Position;
         public Vector2 ReserveDronePosition => reserveDrone.Position;
+        public Vector2 DroneLead => drone.PredictPosition(Combat.FlightTime);
+        public Vector2 ReserveLead => reserveDrone.PredictPosition(Combat.FlightTime);
+        public const float AimAssistRadius = 0.75f;
+
+        public void FireManual(ulong player, Vector2 aim)
+        {
+            if (!ControlsGun(player) || Combat.AutoFire || !float.IsFinite(aim.x) || !float.IsFinite(aim.y))
+                return;
+
+            Vector2 origin = Ship.Position;
+            Vector2 offset = Vector2.ClampMagnitude(aim - origin, Combat.Range);
+            Vector2 impact = origin + offset;
+            byte target = 0;
+            float best = AimAssistRadius * AimAssistRadius;
+            for (byte id = 1; id <= 2; id++)
+            {
+                var candidate = GetDrone(id);
+                Vector2 lead = candidate.PredictPosition(Combat.FlightTime);
+                float error = (lead - aim).sqrMagnitude;
+                if (error > best || !Combat.InRange(origin, candidate.Position))
+                    continue;
+                best = error;
+                target = id;
+                impact = lead;
+            }
+            Combat.Fire(origin, impact, target);
+        }
         public int DronesDestroyed { get; private set; }
         public byte PilotTarget { get; private set; }
         public bool PilotAutoRetarget { get; private set; }
@@ -61,9 +88,12 @@ namespace SpaceMMO
                 Gunner = player;
         }
 
+        private bool ControlsGun(ulong player) =>
+            player != NoPilot && (Gunner == player || (Gunner == NoPilot && Pilot == player));
+
         public void SetWeaponLock(ulong player, byte target)
         {
-            if (Gunner != player || target > 2)
+            if (!ControlsGun(player) || target > 2)
                 return;
             Combat.Target = target;
             pendingWeaponTarget = 0;
@@ -73,7 +103,7 @@ namespace SpaceMMO
 
         public void SetAutoFire(ulong player, bool active)
         {
-            if (Gunner == player)
+            if (ControlsGun(player))
                 Combat.AutoFire = active;
         }
 
@@ -220,6 +250,8 @@ namespace SpaceMMO
         public ulong Pilot;
         public Vector2 DronePosition;
         public Vector2 ReserveDronePosition;
+        public Vector2 DroneLead;
+        public Vector2 ReserveLead;
         public int DronesDestroyed;
         public byte PilotTarget;
         public bool PilotAutoRetarget;

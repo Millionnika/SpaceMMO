@@ -16,7 +16,7 @@ namespace SpaceMMO
         private const int CrewPayloadSize = PointSize + 3 * sizeof(float);
         private const int ActionPayloadSize = sizeof(byte) + PointSize;
         private const int SnapshotPayloadSize =
-            7 * PointSize + 5 * sizeof(float) + 6 * sizeof(bool) +
+            9 * PointSize + 5 * sizeof(float) + 6 * sizeof(bool) +
             2 * sizeof(ulong) + 4 * sizeof(int) + 3 * sizeof(byte);
 
         [SerializeField] private string address = "127.0.0.1";
@@ -78,6 +78,8 @@ namespace SpaceMMO
                     ShotOrigin = combat.ShotOrigin,
                     ShotEnd = combat.ShotEnd,
                     ReserveDronePosition = authority.ReserveDronePosition,
+                    DroneLead = authority.DroneLead,
+                    ReserveLead = authority.ReserveLead,
                     DronesDestroyed = authority.DronesDestroyed
                 };
             }
@@ -85,7 +87,7 @@ namespace SpaceMMO
 
         private enum ActionKind : byte
         {
-            ClaimSeat, ReleaseSeat, Route, Resume, SelectTarget, Orbit, OrbitPreset, ClaimGunner, WeaponLock, AutoFire, AutoRetarget
+            ClaimSeat, ReleaseSeat, Route, Resume, SelectTarget, Orbit, OrbitPreset, ClaimGunner, WeaponLock, AutoFire, AutoRetarget, FireManual
         }
 
         internal void Initialize(FlightAuthority flightAuthority)
@@ -95,7 +97,7 @@ namespace SpaceMMO
             manager.NetworkConfig.NetworkTransport = GetComponent<UnityTransport>();
             manager.NetworkConfig.EnableSceneManagement = false;
             manager.NetworkConfig.ConnectionApproval = true;
-            manager.NetworkConfig.ProtocolVersion = 6;
+            manager.NetworkConfig.ProtocolVersion = 7;
             manager.ConnectionApprovalCallback = ApproveConnection;
             manager.OnClientConnectedCallback += Connected;
             manager.OnClientDisconnectCallback += Disconnected;
@@ -207,6 +209,7 @@ namespace SpaceMMO
         internal void SetWeaponLock(byte target) => SendAction(ActionKind.WeaponLock, new Vector2(target, 0f));
         internal void SetAutoFire(bool active) => SendAction(ActionKind.AutoFire, new Vector2(active ? 1f : 0f, 0f));
         internal void SetAutoRetarget(bool active) => SendAction(ActionKind.AutoRetarget, new Vector2(active ? 1f : 0f, 0f));
+        internal void FireManual(Vector2 aim) => SendAction(ActionKind.FireManual, aim);
 
         private void SendAction(ActionKind kind, Vector2 point)
         {
@@ -261,6 +264,9 @@ namespace SpaceMMO
                     break;
                 case ActionKind.AutoRetarget when point.x is 0f or 1f:
                     authority.SetAutoRetarget(sender, point.x == 1f);
+                    break;
+                case ActionKind.FireManual:
+                    authority.FireManual(sender, point);
                     break;
             }
         }
@@ -330,6 +336,8 @@ namespace SpaceMMO
             writer.WriteValueSafe(state.ShotOrigin);
             writer.WriteValueSafe(state.ShotEnd);
             writer.WriteValueSafe(state.ReserveDronePosition);
+            writer.WriteValueSafe(state.DroneLead);
+            writer.WriteValueSafe(state.ReserveLead);
             writer.WriteValueSafe(state.DronesDestroyed);
             writer.WriteValueSafe(LocalPosition);
             writer.WriteValueSafe(LocalHeading);
@@ -365,6 +373,8 @@ namespace SpaceMMO
             reader.ReadValueSafe(out received.ShotOrigin);
             reader.ReadValueSafe(out received.ShotEnd);
             reader.ReadValueSafe(out received.ReserveDronePosition);
+            reader.ReadValueSafe(out received.DroneLead);
+            reader.ReadValueSafe(out received.ReserveLead);
             reader.ReadValueSafe(out received.DronesDestroyed);
             reader.ReadValueSafe(out Vector2 otherPosition);
             reader.ReadValueSafe(out float otherHeading);

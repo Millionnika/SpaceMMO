@@ -21,6 +21,7 @@ namespace SpaceMMO
         public float ShotAge { get; private set; }
         public float FlightTime => flightTime;
         public bool InRange(Vector2 ship, Vector2 target) => (target - ship).sqrMagnitude <= range * range;
+        public float Range => range;
         public Vector2 ShotOrigin { get; private set; }
         public Vector2 ShotEnd { get; private set; }
 
@@ -57,14 +58,22 @@ namespace SpaceMMO
                 (ShotId != 0 && ShotAge < interval))
                 return 0;
 
+            Vector2 side = new Vector2(-offset.y, offset.x).normalized;
+            bool hit = random.NextDouble() < hitChance;
+            Fire(ship, hit ? targetAtImpact : targetAtImpact + side * 2f, hit ? Target : (byte)0);
+            return 0;
+        }
+
+        public void Fire(Vector2 ship, Vector2 impact, byte target)
+        {
+            if (ShotId != 0 && ShotAge < interval)
+                return;
             ShotId++;
             ShotAge = 0f;
             ShotOrigin = ship;
-            shotTarget = Target;
-            willHit = random.NextDouble() < hitChance;
-            Vector2 side = new Vector2(-offset.y, offset.x).normalized;
-            ShotEnd = willHit ? targetAtImpact : targetAtImpact + side * 2f;
-            return 0;
+            shotTarget = target;
+            willHit = target != 0;
+            ShotEnd = impact;
         }
     }
 }
