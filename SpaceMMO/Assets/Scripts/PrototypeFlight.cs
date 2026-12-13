@@ -9,6 +9,7 @@ namespace SpaceMMO
         [SerializeField] private Camera flightCamera;
         [SerializeField] private Camera interiorCamera;
         [SerializeField] private Camera windowCamera;
+        [SerializeField, Range(0f, 20f)] private float pilotLookDown = 7f;
         [SerializeField] private Transform bridgeInterior;
         [SerializeField] private Vector3 bridgeOffsetOnShip = new Vector3(0f, 0f, -3.4f);
         [SerializeField] private CharacterController player;
@@ -567,7 +568,8 @@ namespace SpaceMMO
             if (piloting && !sight)
             {
                 interiorCamera.transform.SetPositionAndRotation(
-                    bridgeInterior.TransformPoint(new Vector3(0, 1.65f, 3.35f)), bridgeInterior.rotation);
+                    bridgeInterior.TransformPoint(new Vector3(0, 1.65f, 3.35f)),
+                    bridgeInterior.rotation * Quaternion.Euler(pilotLookDown, 0f, 0f));
             }
             else
             {
