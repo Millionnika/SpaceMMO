@@ -50,13 +50,21 @@ namespace SpaceMMO
 
         public void PauseRoute() => RouteActive = false;
 
-        public void Step(PilotCommand command, bool hasPilot, float deltaTime)
+        public void Step(PilotCommand command, bool hasPilot, float deltaTime, Vector2? orbitVelocity = null)
         {
             if (hasPilot && (command.Throttle != 0f || command.Turn != 0f))
                 PauseRoute();
 
             float speedTarget = 0f;
-            if (RouteActive && Destination.HasValue)
+            if (orbitVelocity.HasValue)
+            {
+                Vector2 velocity = orbitVelocity.Value;
+                float targetHeading = Mathf.Atan2(velocity.x, velocity.y) * Mathf.Rad2Deg;
+                Heading = Mathf.MoveTowardsAngle(Heading, targetHeading, turnRate * deltaTime);
+                float alignment = Mathf.Max(0f, Mathf.Cos(Mathf.DeltaAngle(Heading, targetHeading) * Mathf.Deg2Rad));
+                speedTarget = Mathf.Min(maxSpeed, velocity.magnitude) * alignment;
+            }
+            else if (RouteActive && Destination.HasValue)
             {
                 Vector2 offset = Destination.Value - Position;
                 float distance = offset.magnitude;

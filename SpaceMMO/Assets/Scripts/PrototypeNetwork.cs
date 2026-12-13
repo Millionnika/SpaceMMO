@@ -15,7 +15,9 @@ namespace SpaceMMO
         private const int PointSize = 2 * sizeof(float);
         private const int CrewPayloadSize = PointSize + 3 * sizeof(float);
         private const int ActionPayloadSize = sizeof(byte) + PointSize;
-        private const int SnapshotPayloadSize = 3 * PointSize + 2 * sizeof(float) + 2 * sizeof(bool) + sizeof(ulong);
+        private const int SnapshotPayloadSize =
+            7 * PointSize + 5 * sizeof(float) + 6 * sizeof(bool) +
+            2 * sizeof(ulong) + 4 * sizeof(int) + 3 * sizeof(byte);
 
         [SerializeField] private string address = "127.0.0.1";
         [SerializeField] private ushort port = 7777;
@@ -38,6 +40,7 @@ namespace SpaceMMO
         internal ulong LocalId => IsRemoteClient ? manager.LocalClientId : NetworkManager.ServerClientId;
         internal bool HasLocalSeat => (!IsRemoteClient || hasSnapshot) && Snapshot.Pilot == LocalId;
         internal bool SeatOccupied => Snapshot.Pilot != FlightAuthority.NoPilot;
+        internal bool HasLocalGun => (!IsRemoteClient || hasSnapshot) && Snapshot.Gunner == LocalId;
         internal string Status { get; private set; } = "Solo";
 
         internal FlightSnapshot Snapshot
@@ -48,6 +51,7 @@ namespace SpaceMMO
                     return received;
 
                 var ship = authority.Ship;
+                var combat = authority.Combat;
                 return new FlightSnapshot
                 {
                     Position = ship.Position,
@@ -55,12 +59,34 @@ namespace SpaceMMO
                     HasDestination = ship.Destination.HasValue,
                     Destination = ship.Destination.GetValueOrDefault(),
                     RouteActive = ship.RouteActive,
-                    Pilot = authority.Pilot
+                    Pilot = authority.Pilot,
+                    DronePosition = authority.DronePosition,
+                    PilotTarget = authority.PilotTarget,
+                    PilotAutoRetarget = authority.PilotAutoRetarget,
+                    GunAutoRetarget = authority.GunAutoRetarget,
+                    OrbitActive = authority.OrbitActive,
+                    OrbitPreset = authority.OrbitPreset,
+                    OrbitDistance = authority.OrbitDistance,
+                    Gunner = authority.Gunner,
+                    DroneHealth = combat.Health(1),
+                    ReserveDroneHealth = combat.Health(2),
+                    WeaponTarget = combat.Target,
+                    AutoFire = combat.AutoFire,
+                    ShotId = combat.ShotId,
+                    ShotAge = combat.ShotAge,
+                    ShotFlightTime = combat.FlightTime,
+                    ShotOrigin = combat.ShotOrigin,
+                    ShotEnd = combat.ShotEnd,
+                    ReserveDronePosition = authority.ReserveDronePosition,
+                    DronesDestroyed = authority.DronesDestroyed
                 };
             }
         }
 
-        private enum ActionKind : byte { ClaimSeat, ReleaseSeat, Route, Resume }
+        private enum ActionKind : byte
+        {
+            ClaimSeat, ReleaseSeat, Route, Resume, SelectTarget, Orbit, OrbitPreset, ClaimGunner, WeaponLock, AutoFire, AutoRetarget
+        }
 
         internal void Initialize(FlightAuthority flightAuthority)
         {
@@ -69,7 +95,7 @@ namespace SpaceMMO
             manager.NetworkConfig.NetworkTransport = GetComponent<UnityTransport>();
             manager.NetworkConfig.EnableSceneManagement = false;
             manager.NetworkConfig.ConnectionApproval = true;
-            manager.NetworkConfig.ProtocolVersion = 1;
+            manager.NetworkConfig.ProtocolVersion = 6;
             manager.ConnectionApprovalCallback = ApproveConnection;
             manager.OnClientConnectedCallback += Connected;
             manager.OnClientDisconnectCallback += Disconnected;
@@ -83,7 +109,7 @@ namespace SpaceMMO
 
             authority.Release(NetworkManager.ServerClientId);
             hasSnapshot = false;
-            received = new FlightSnapshot { Pilot = FlightAuthority.NoPilot };
+            received = new FlightSnapshot { Pilot = FlightAuthority.NoPilot, Gunner = FlightAuthority.NoPilot };
             GetComponent<UnityTransport>().SetConnectionData(address, port, address);
             if (!(host ? manager.StartHost() : manager.StartClient()))
             {
@@ -174,6 +200,13 @@ namespace SpaceMMO
             SendAction(release ? ActionKind.ReleaseSeat : ActionKind.ClaimSeat, LocalPosition);
         internal void SetDestination(Vector2 point) => SendAction(ActionKind.Route, point);
         internal void ResumeRoute() => SendAction(ActionKind.Resume, default);
+        internal void SelectTarget(byte target) => SendAction(ActionKind.SelectTarget, new Vector2(target, 0f));
+        internal void SetOrbit(bool active) => SendAction(ActionKind.Orbit, new Vector2(active ? 1f : 0f, 0f));
+        internal void SetOrbitPreset(byte preset) => SendAction(ActionKind.OrbitPreset, new Vector2(preset, 0f));
+        internal void RequestGun() => SendAction(ActionKind.ClaimGunner, LocalPosition);
+        internal void SetWeaponLock(byte target) => SendAction(ActionKind.WeaponLock, new Vector2(target, 0f));
+        internal void SetAutoFire(bool active) => SendAction(ActionKind.AutoFire, new Vector2(active ? 1f : 0f, 0f));
+        internal void SetAutoRetarget(bool active) => SendAction(ActionKind.AutoRetarget, new Vector2(active ? 1f : 0f, 0f));
 
         private void SendAction(ActionKind kind, Vector2 point)
         {
@@ -207,6 +240,27 @@ namespace SpaceMMO
                     break;
                 case ActionKind.Resume:
                     authority.ResumeRoute(sender);
+                    break;
+                case ActionKind.SelectTarget when point.x is 0f or 1f or 2f:
+                    authority.SelectTarget(sender, (byte)point.x);
+                    break;
+                case ActionKind.Orbit when point.x is 0f or 1f:
+                    authority.SetOrbit(sender, point.x == 1f);
+                    break;
+                case ActionKind.OrbitPreset when point.x is 0f or 1f or 2f:
+                    authority.SetOrbitPreset(sender, (byte)point.x);
+                    break;
+                case ActionKind.ClaimGunner when IsInsideBridge(point):
+                    authority.ClaimGunner(sender, point);
+                    break;
+                case ActionKind.WeaponLock when point.x is 0f or 1f or 2f:
+                    authority.SetWeaponLock(sender, (byte)point.x);
+                    break;
+                case ActionKind.AutoFire when point.x is 0f or 1f:
+                    authority.SetAutoFire(sender, point.x == 1f);
+                    break;
+                case ActionKind.AutoRetarget when point.x is 0f or 1f:
+                    authority.SetAutoRetarget(sender, point.x == 1f);
                     break;
             }
         }
@@ -251,13 +305,32 @@ namespace SpaceMMO
         private void SendSnapshot(ulong target)
         {
             var state = Snapshot;
-            using var writer = new FastBufferWriter(64, Allocator.Temp);
+            using var writer = new FastBufferWriter(SnapshotPayloadSize, Allocator.Temp);
             writer.WriteValueSafe(state.Position);
             writer.WriteValueSafe(state.Heading);
             writer.WriteValueSafe(state.Destination);
             writer.WriteValueSafe(state.HasDestination);
             writer.WriteValueSafe(state.RouteActive);
             writer.WriteValueSafe(state.Pilot);
+            writer.WriteValueSafe(state.DronePosition);
+            writer.WriteValueSafe(state.PilotTarget);
+            writer.WriteValueSafe(state.PilotAutoRetarget);
+            writer.WriteValueSafe(state.GunAutoRetarget);
+            writer.WriteValueSafe(state.OrbitActive);
+            writer.WriteValueSafe(state.OrbitPreset);
+            writer.WriteValueSafe(state.OrbitDistance);
+            writer.WriteValueSafe(state.Gunner);
+            writer.WriteValueSafe(state.DroneHealth);
+            writer.WriteValueSafe(state.ReserveDroneHealth);
+            writer.WriteValueSafe(state.WeaponTarget);
+            writer.WriteValueSafe(state.AutoFire);
+            writer.WriteValueSafe(state.ShotId);
+            writer.WriteValueSafe(state.ShotAge);
+            writer.WriteValueSafe(state.ShotFlightTime);
+            writer.WriteValueSafe(state.ShotOrigin);
+            writer.WriteValueSafe(state.ShotEnd);
+            writer.WriteValueSafe(state.ReserveDronePosition);
+            writer.WriteValueSafe(state.DronesDestroyed);
             writer.WriteValueSafe(LocalPosition);
             writer.WriteValueSafe(LocalHeading);
             manager.CustomMessagingManager.SendNamedMessage(SnapshotMessage, target, writer,
@@ -274,6 +347,25 @@ namespace SpaceMMO
             reader.ReadValueSafe(out received.HasDestination);
             reader.ReadValueSafe(out received.RouteActive);
             reader.ReadValueSafe(out received.Pilot);
+            reader.ReadValueSafe(out received.DronePosition);
+            reader.ReadValueSafe(out received.PilotTarget);
+            reader.ReadValueSafe(out received.PilotAutoRetarget);
+            reader.ReadValueSafe(out received.GunAutoRetarget);
+            reader.ReadValueSafe(out received.OrbitActive);
+            reader.ReadValueSafe(out received.OrbitPreset);
+            reader.ReadValueSafe(out received.OrbitDistance);
+            reader.ReadValueSafe(out received.Gunner);
+            reader.ReadValueSafe(out received.DroneHealth);
+            reader.ReadValueSafe(out received.ReserveDroneHealth);
+            reader.ReadValueSafe(out received.WeaponTarget);
+            reader.ReadValueSafe(out received.AutoFire);
+            reader.ReadValueSafe(out received.ShotId);
+            reader.ReadValueSafe(out received.ShotAge);
+            reader.ReadValueSafe(out received.ShotFlightTime);
+            reader.ReadValueSafe(out received.ShotOrigin);
+            reader.ReadValueSafe(out received.ShotEnd);
+            reader.ReadValueSafe(out received.ReserveDronePosition);
+            reader.ReadValueSafe(out received.DronesDestroyed);
             reader.ReadValueSafe(out Vector2 otherPosition);
             reader.ReadValueSafe(out float otherHeading);
             OtherPosition = otherPosition;
