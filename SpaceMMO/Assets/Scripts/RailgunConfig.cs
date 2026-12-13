@@ -1,0 +1,25 @@
+using UnityEngine;
+
+namespace SpaceMMO
+{
+    [CreateAssetMenu(menuName = "SpaceMMO/Medium Railgun")]
+    public sealed class RailgunConfig : ScriptableObject
+    {
+        [Min(1)] public int damage = 8;
+        [Min(1)] public float range = 16f;
+        [Min(.1f)] public float reload = 1.8f;
+        [Min(.1f)] public float travel = .55f;
+        [Range(0, 1)] public float accuracy = .85f;
+    }
+
+    internal struct RailState
+    {
+        public byte Target;
+        public bool Armed;
+        public bool Retarget;
+        public int Sequence;
+        public float Age;
+        public Vector2 Origin;
+        public Vector2 End;
+    }
+}

@@ -21,6 +21,8 @@ namespace SpaceMMO
         private readonly float braking;
         private readonly float turnRate;
         private readonly float arrivalRadius;
+        private readonly Vector2 spawn;
+        private readonly float spawnHeading;
 
         public Vector2 Position { get; private set; }
         public float Heading { get; private set; }
@@ -31,13 +33,27 @@ namespace SpaceMMO
         public ShipSimulation(Vector2 position, float heading, float maxSpeed,
             float acceleration, float braking, float turnRate, float arrivalRadius)
         {
-            Position = position;
-            Heading = heading;
+            Position = spawn = position;
+            Heading = spawnHeading = heading;
             this.maxSpeed = maxSpeed;
             this.acceleration = acceleration;
             this.braking = braking;
             this.turnRate = turnRate;
             this.arrivalRadius = arrivalRadius;
+        }
+
+        public void Respawn()
+        {
+            StopAt(spawn, spawnHeading);
+        }
+
+        internal void StopAt(Vector2 position, float heading)
+        {
+            Position = position;
+            Heading = heading;
+            Speed = 0f;
+            Destination = null;
+            PauseRoute();
         }
 
         public void SetDestination(Vector2 destination)

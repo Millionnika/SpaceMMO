@@ -16,8 +16,9 @@ namespace SpaceMMO
         private const int CrewPayloadSize = PointSize + 3 * sizeof(float);
         private const int ActionPayloadSize = sizeof(byte) + PointSize;
         private const int SnapshotPayloadSize =
-            9 * PointSize + 5 * sizeof(float) + 6 * sizeof(bool) +
-            2 * sizeof(ulong) + 4 * sizeof(int) + 3 * sizeof(byte);
+            9 * PointSize + 5 * sizeof(float) + 7 * sizeof(bool) +
+            2 * sizeof(ulong) + 12 * sizeof(int) + CargoConfig.MaxSlots * sizeof(byte) + 3 * sizeof(byte) +
+            DroneCombat.ProjectileCount * (sizeof(byte) + 2 * sizeof(bool) + sizeof(int) + sizeof(float) + 2 * PointSize);
 
         [SerializeField] private string address = "127.0.0.1";
         [SerializeField] private ushort port = 7777;
@@ -69,9 +70,20 @@ namespace SpaceMMO
                     OrbitDistance = authority.OrbitDistance,
                     Gunner = authority.Gunner,
                     DroneHealth = combat.Health(1),
+                    DroneShield = combat.Shield(1),
+                    ReserveDroneShield = combat.Shield(2),
+                    ShipShield = combat.ShipDefense.Shield,
+                    ShipArmor = combat.ShipDefense.Armor,
+                    Docked = authority.Docked,
+                    Respawns = authority.Respawns,
+                    Credits = authority.Cargo.Credits,
+                    Gold = authority.Cargo.Gold,
+                    Scrap = authority.Cargo.Scrap,
+                    CargoSlots = authority.Cargo.Slots,
                     ReserveDroneHealth = combat.Health(2),
                     WeaponTarget = combat.Target,
                     AutoFire = combat.AutoFire,
+                    Rails = combat.Rails,
                     ShotId = combat.ShotId,
                     ShotAge = combat.ShotAge,
                     ShotFlightTime = combat.FlightTime,
@@ -87,7 +99,8 @@ namespace SpaceMMO
 
         private enum ActionKind : byte
         {
-            ClaimSeat, ReleaseSeat, Route, Resume, SelectTarget, Orbit, OrbitPreset, ClaimGunner, WeaponLock, AutoFire, AutoRetarget, FireManual
+            ClaimSeat, ReleaseSeat, Route, Resume, SelectTarget, Orbit, OrbitPreset, ClaimGunner,
+            WeaponLock, AutoFire, AutoRetarget, FireManual, ToggleRail, RailRetarget, MoveCargo, Dock, Sell, Buy
         }
 
         internal void Initialize(FlightAuthority flightAuthority)
@@ -97,7 +110,7 @@ namespace SpaceMMO
             manager.NetworkConfig.NetworkTransport = GetComponent<UnityTransport>();
             manager.NetworkConfig.EnableSceneManagement = false;
             manager.NetworkConfig.ConnectionApproval = true;
-            manager.NetworkConfig.ProtocolVersion = 7;
+            manager.NetworkConfig.ProtocolVersion = 14;
             manager.ConnectionApprovalCallback = ApproveConnection;
             manager.OnClientConnectedCallback += Connected;
             manager.OnClientDisconnectCallback += Disconnected;
@@ -111,7 +124,7 @@ namespace SpaceMMO
 
             authority.Release(NetworkManager.ServerClientId);
             hasSnapshot = false;
-            received = new FlightSnapshot { Pilot = FlightAuthority.NoPilot, Gunner = FlightAuthority.NoPilot };
+            received = new FlightSnapshot { CargoSlots = new byte[CargoConfig.MaxSlots], Rails = new RailState[DroneCombat.ProjectileCount], Pilot = FlightAuthority.NoPilot, Gunner = FlightAuthority.NoPilot };
             GetComponent<UnityTransport>().SetConnectionData(address, port, address);
             if (!(host ? manager.StartHost() : manager.StartClient()))
             {
@@ -198,6 +211,10 @@ namespace SpaceMMO
                 SendSnapshot(guest.Value);
         }
 
+        internal void ToggleDock() => SendAction(ActionKind.Dock, default);
+        internal void BuyScrap(int count) => SendAction(ActionKind.Buy, new Vector2(count, 0));
+        internal void SellScrap() => SendAction(ActionKind.Sell, default);
+        internal void MoveCargo(int from, int to) => SendAction(ActionKind.MoveCargo, new Vector2(from, to));
         internal void RequestSeat(bool release) =>
             SendAction(release ? ActionKind.ReleaseSeat : ActionKind.ClaimSeat, LocalPosition);
         internal void SetDestination(Vector2 point) => SendAction(ActionKind.Route, point);
@@ -209,6 +226,8 @@ namespace SpaceMMO
         internal void SetWeaponLock(byte target) => SendAction(ActionKind.WeaponLock, new Vector2(target, 0f));
         internal void SetAutoFire(bool active) => SendAction(ActionKind.AutoFire, new Vector2(active ? 1f : 0f, 0f));
         internal void SetAutoRetarget(bool active) => SendAction(ActionKind.AutoRetarget, new Vector2(active ? 1f : 0f, 0f));
+        internal void ToggleRail(int index) => SendAction(ActionKind.ToggleRail, new Vector2(index, 0));
+        internal void ToggleRailRetarget(int index) => SendAction(ActionKind.RailRetarget, new Vector2(index, 0));
         internal void FireManual(Vector2 aim) => SendAction(ActionKind.FireManual, aim);
 
         private void SendAction(ActionKind kind, Vector2 point)
@@ -232,6 +251,18 @@ namespace SpaceMMO
         {
             switch (kind)
             {
+                case ActionKind.Dock:
+                    authority.ToggleDock(sender);
+                    break;
+                case ActionKind.Buy when point.x is 1f or 5f:
+                    authority.BuyScrap(sender, (int)point.x);
+                    break;
+                case ActionKind.Sell:
+                    authority.SellScrap(sender);
+                    break;
+                case ActionKind.MoveCargo when point.x == (int)point.x && point.y == (int)point.y:
+                    authority.Cargo.Move((int)point.x, (int)point.y);
+                    break;
                 case ActionKind.ClaimSeat when IsInsideBridge(point):
                     authority.ClaimSeat(sender, point);
                     break;
@@ -264,6 +295,12 @@ namespace SpaceMMO
                     break;
                 case ActionKind.AutoRetarget when point.x is 0f or 1f:
                     authority.SetAutoRetarget(sender, point.x == 1f);
+                    break;
+                case ActionKind.ToggleRail when point.x is 0f or 1f or 2f or 3f:
+                    authority.ToggleRail(sender, (int)point.x);
+                    break;
+                case ActionKind.RailRetarget when point.x is 0f or 1f or 2f or 3f:
+                    authority.ToggleRailRetarget(sender, (int)point.x);
                     break;
                 case ActionKind.FireManual:
                     authority.FireManual(sender, point);
@@ -327,9 +364,30 @@ namespace SpaceMMO
             writer.WriteValueSafe(state.OrbitDistance);
             writer.WriteValueSafe(state.Gunner);
             writer.WriteValueSafe(state.DroneHealth);
+            writer.WriteValueSafe(state.DroneShield);
+            writer.WriteValueSafe(state.ReserveDroneShield);
+            writer.WriteValueSafe(state.ShipShield);
+            writer.WriteValueSafe(state.ShipArmor);
+            writer.WriteValueSafe(state.Docked);
+            writer.WriteValueSafe(state.Respawns);
+            writer.WriteValueSafe(state.Credits);
+            writer.WriteValueSafe(state.Gold);
+            writer.WriteValueSafe(state.Scrap);
+            for (int i = 0; i < CargoConfig.MaxSlots; i++)
+                writer.WriteValueSafe(state.CargoSlots[i]);
             writer.WriteValueSafe(state.ReserveDroneHealth);
             writer.WriteValueSafe(state.WeaponTarget);
             writer.WriteValueSafe(state.AutoFire);
+            foreach (var rail in state.Rails)
+            {
+                writer.WriteValueSafe(rail.Target);
+                writer.WriteValueSafe(rail.Armed);
+                writer.WriteValueSafe(rail.Retarget);
+                writer.WriteValueSafe(rail.Sequence);
+                writer.WriteValueSafe(rail.Age);
+                writer.WriteValueSafe(rail.Origin);
+                writer.WriteValueSafe(rail.End);
+            }
             writer.WriteValueSafe(state.ShotId);
             writer.WriteValueSafe(state.ShotAge);
             writer.WriteValueSafe(state.ShotFlightTime);
@@ -364,9 +422,31 @@ namespace SpaceMMO
             reader.ReadValueSafe(out received.OrbitDistance);
             reader.ReadValueSafe(out received.Gunner);
             reader.ReadValueSafe(out received.DroneHealth);
+            reader.ReadValueSafe(out received.DroneShield);
+            reader.ReadValueSafe(out received.ReserveDroneShield);
+            reader.ReadValueSafe(out received.ShipShield);
+            reader.ReadValueSafe(out received.ShipArmor);
+            reader.ReadValueSafe(out received.Docked);
+            reader.ReadValueSafe(out received.Respawns);
+            reader.ReadValueSafe(out received.Credits);
+            reader.ReadValueSafe(out received.Gold);
+            reader.ReadValueSafe(out received.Scrap);
+            for (int i = 0; i < CargoConfig.MaxSlots; i++)
+                reader.ReadValueSafe(out received.CargoSlots[i]);
             reader.ReadValueSafe(out received.ReserveDroneHealth);
             reader.ReadValueSafe(out received.WeaponTarget);
             reader.ReadValueSafe(out received.AutoFire);
+            for (int i = 0; i < received.Rails.Length; i++)
+            {
+                ref var rail = ref received.Rails[i];
+                reader.ReadValueSafe(out rail.Target);
+                reader.ReadValueSafe(out rail.Armed);
+                reader.ReadValueSafe(out rail.Retarget);
+                reader.ReadValueSafe(out rail.Sequence);
+                reader.ReadValueSafe(out rail.Age);
+                reader.ReadValueSafe(out rail.Origin);
+                reader.ReadValueSafe(out rail.End);
+            }
             reader.ReadValueSafe(out received.ShotId);
             reader.ReadValueSafe(out received.ShotAge);
             reader.ReadValueSafe(out received.ShotFlightTime);

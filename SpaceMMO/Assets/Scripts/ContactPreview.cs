@@ -33,7 +33,7 @@ namespace SpaceMMO
             view.targetTexture = texture;
         }
 
-        private Transform CopyModel(Transform source)
+        internal static Transform CopyModel(Transform source, Camera view)
         {
             var model = new GameObject("Preview " + source.name).transform;
             model.SetParent(view.transform, false);
@@ -70,7 +70,7 @@ namespace SpaceMMO
                     return;
                 if (view == null)
                     Initialize();
-                copies[target - 1] ??= CopyModel(target == 1 ? first : second);
+                copies[target - 1] ??= CopyModel(target == 1 ? first : second, view);
                 copies[target - 1].gameObject.SetActive(true);
                 Resize(false);
             }

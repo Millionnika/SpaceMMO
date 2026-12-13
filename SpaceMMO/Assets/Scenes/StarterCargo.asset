@@ -1,0 +1,20 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4a53c3d47c0302449b2e6b12b412ec73, type: 3}
+  m_Name: StarterCargo
+  m_EditorClassIdentifier: Assembly-CSharp::SpaceMMO.CargoConfig
+  slots: 24
+  scrapPerSlot: 5
+  credits: 100
+  goldChance: 25
+  minGold: 2
+  maxGold: 5

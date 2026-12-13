@@ -11,12 +11,111 @@ namespace SpaceMMO
         [SerializeField] private RectTransform destinationMarker;
         [SerializeField] private RectTransform routeLine;
         [SerializeField] private TMP_Text controls;
+        [SerializeField] private Image shipShield;
+        [SerializeField] private Image shipArmor;
+        [SerializeField] private TMP_Text defenseText;
+        private int lastRespawns;
+        private float respawnNoticeUntil;
+        private int lastShield = -1;
+        private int lastArmor = -1;
+
+        private TMP_Text loot;
+        private byte[] trackedSlots;
+        private int credits, gold, scrap, kills;
+        private float hideLootAt;
+
+        internal void ShowLoot(FlightSnapshot state, TMP_FontAsset font)
+        {
+            if (loot != null && loot.enabled && Time.unscaledTime >= hideLootAt)
+                loot.enabled = false;
+            if (trackedSlots == state.CargoSlots && state.DronesDestroyed > kills)
+            {
+                if (loot == null)
+                {
+                    loot = new GameObject("Loot notice", typeof(RectTransform)).AddComponent<TextMeshProUGUI>();
+                    var rect = loot.rectTransform;
+                    rect.SetParent(controls.canvas.rootCanvas.transform, false);
+                    rect.anchorMin = rect.anchorMax = new Vector2(.5f, .78f);
+                    rect.sizeDelta = new Vector2(520, 42);
+                    rect.anchoredPosition = Vector2.zero;
+                    loot.font = font;
+                    loot.fontSize = 17;
+                    loot.alignment = TextAlignmentOptions.Center;
+                    loot.raycastTarget = false;
+                }
+                string text = $"<color=#56E4DF>+{state.Credits - credits} кр.</color>";
+                if (state.Gold > gold) text += $"    <color=#FFCE71>+{state.Gold - gold} золота</color>";
+                if (state.Scrap > scrap) text += $"    Лом +{state.Scrap - scrap}";
+                if (state.Scrap - scrap < state.DronesDestroyed - kills)
+                    text += "    <color=#FF9966>Трюм полон</color>";
+                loot.text = text;
+                loot.enabled = true;
+                hideLootAt = Time.unscaledTime + 2.5f;
+            }
+            trackedSlots = state.CargoSlots;
+            credits = state.Credits;
+            gold = state.Gold;
+            scrap = state.Scrap;
+            kills = state.DronesDestroyed;
+        }
+
+        internal void ShowDefense(FlightSnapshot state, DefenseConfig config)
+        {
+            if (state.Respawns != lastRespawns)
+            {
+                lastRespawns = state.Respawns;
+                respawnNoticeUntil = Time.unscaledTime + 2f;
+                defenseText.SetText("SHIP RESPAWNED");
+                lastShield = -1;
+            }
+            if (lastShield == state.ShipShield && lastArmor == state.ShipArmor)
+                return;
+            lastShield = state.ShipShield;
+            lastArmor = state.ShipArmor;
+            shipShield.fillAmount = (float)lastShield / config.shield;
+            shipArmor.fillAmount = (float)lastArmor / config.armor;
+            if (Time.unscaledTime < respawnNoticeUntil)
+            {
+                lastShield = -1;
+                return;
+            }
+            defenseText.SetText("SHIELD  {0}      ARMOR  {1}", lastShield, lastArmor);
+        }
         [SerializeField] private TMP_Text targetStatus;
         [SerializeField] private RectTransform droneMarker;
         [SerializeField] private Image droneIcon;
         [SerializeField] private RectTransform reserveDroneMarker;
         [SerializeField] private Image reserveDroneIcon;
         [SerializeField, Min(1f)] private float halfExtent = 42f;
+
+        private Vector2 center, berth;
+        private float dockRadius;
+        private RectTransform port;
+        private TMP_Text portLabel;
+
+        internal void SetPort(Vector2 position, TMP_FontAsset font, float radius)
+        {
+            berth = position;
+            dockRadius = radius;
+            port = new GameObject("Port", typeof(RectTransform), typeof(Image)).GetComponent<RectTransform>();
+            port.SetParent(map, false);
+            port.sizeDelta = new Vector2(14, 14);
+            port.GetComponent<Image>().color = new Color(1f, .73f, .23f);
+            var core = new GameObject("Core", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            core.transform.SetParent(port, false);
+            core.rectTransform.sizeDelta = new Vector2(8, 8);
+            core.color = new Color(.07f, .12f, .17f);
+            shipMarker.SetAsLastSibling();
+            portLabel = new GameObject("Port distance", typeof(RectTransform), typeof(TextMeshProUGUI)).GetComponent<TMP_Text>();
+            portLabel.transform.SetParent(map, false);
+            portLabel.rectTransform.anchorMin = portLabel.rectTransform.anchorMax = new Vector2(.5f, 0);
+            portLabel.rectTransform.anchoredPosition = new Vector2(0, 10);
+            portLabel.rectTransform.sizeDelta = new Vector2(190, 18);
+            portLabel.font = font;
+            portLabel.fontSize = 12;
+            portLabel.alignment = TextAlignmentOptions.Center;
+            portLabel.color = port.GetComponent<Image>().color;
+        }
 
         internal float HalfExtent => halfExtent;
 
@@ -49,6 +148,9 @@ namespace SpaceMMO
         internal void ShowTarget(Vector2 shipPosition, Vector2 dronePosition, Vector2 reservePosition, FlightSnapshot state,
             bool gunning, float gunRange)
         {
+            center = shipPosition;
+            port.anchoredPosition = ToMapPoint(berth);
+            portLabel.SetText(state.Docked ? "ВЕРФЬ   /   СТЫКОВКА" : "ВЕРФЬ   /   {0:0} м", Vector2.Distance(center, berth));
             droneMarker.gameObject.SetActive(state.DroneHealth > 0);
             if (state.DroneHealth <= 0)
             {
@@ -63,15 +165,14 @@ namespace SpaceMMO
             droneIcon.color = target == 1 ? Color.yellow : idle;
             reserveDroneIcon.color = target == 2 ? Color.yellow : idle;
             float distance = Vector2.Distance(shipPosition, target == 2 ? reservePosition : dronePosition);
-            int health = target == 2 ? state.ReserveDroneHealth : state.DroneHealth;
+            int armor = target == 2 ? state.ReserveDroneHealth : state.DroneHealth;
+            int shield = target == 2 ? state.ReserveDroneShield : state.DroneShield;
             if (gunning)
             {
-                string status = !state.AutoFire ? "Aim ahead of the drone  |  Tab to lock a target"
-                    : !selected ? "Auto-fire  |  Tab or click to lock"
-                    : !state.AutoFire ? "Drone {0:0} m  |  HP {1:0}  |  Space: auto-fire"
-                    : distance > gunRange ? "Drone {0:0} m  |  HP {1:0}  |  Out of range"
-                    : "Drone {0:0} m  |  HP {1:0}  |  Destroyed {2:0}";
-                targetStatus.SetText(status, distance, health, state.DronesDestroyed);
+                string status = !selected ? "Tab or click to lock"
+                    : distance > gunRange ? "Out of range  |  Shield {1}  Armor {2}"
+                    : "Drone {0:0} m  |  Shield {1}  Armor {2}";
+                targetStatus.SetText(status, distance, shield, armor);
                 return;
             }
             if (!selected)
@@ -89,13 +190,19 @@ namespace SpaceMMO
                 || !map.rect.Contains(point))
                 return false;
 
-            worldPoint = 2f * halfExtent * (point / map.rect.size);
+            worldPoint = center + 2f * halfExtent * (point / map.rect.size);
+            if (RectTransformUtility.RectangleContainsScreenPoint(port, screenPoint))
+            {
+                Vector2 offset = Vector2.MoveTowards(berth, center, dockRadius * .8f) - center;
+                worldPoint = center + offset / Mathf.Max(1f, Mathf.Max(Mathf.Abs(offset.x), Mathf.Abs(offset.y)) / halfExtent);
+            }
             return true;
         }
 
         public void ShowRoute(Vector2 position, Vector2? destination)
         {
-            shipMarker.anchoredPosition = ToMapPoint(position);
+            center = position;
+            shipMarker.anchoredPosition = Vector2.zero;
             bool visible = destination.HasValue;
             destinationMarker.gameObject.SetActive(visible);
             routeLine.gameObject.SetActive(visible);
@@ -110,8 +217,12 @@ namespace SpaceMMO
             routeLine.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(offset.y, offset.x) * Mathf.Rad2Deg);
         }
 
-        private Vector2 ToMapPoint(Vector2 point) => new Vector2(
-            Mathf.Clamp(point.x / halfExtent, -1f, 1f) * (map.rect.width * 0.5f),
-            Mathf.Clamp(point.y / halfExtent, -1f, 1f) * (map.rect.height * 0.5f));
+        private Vector2 ToMapPoint(Vector2 point)
+        {
+            Vector2 normalized = (point - center) / halfExtent;
+            Vector2 pixels = normalized * map.rect.size * .5f;
+            Vector2 limit = map.rect.size * .5f - Vector2.one * 8;
+            return pixels / Mathf.Max(1f, Mathf.Max(Mathf.Abs(pixels.x) / limit.x, Mathf.Abs(pixels.y) / limit.y));
+        }
     }
 }

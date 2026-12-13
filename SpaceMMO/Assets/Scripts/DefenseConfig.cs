@@ -1,0 +1,58 @@
+using UnityEngine;
+
+namespace SpaceMMO
+{
+    [CreateAssetMenu(menuName = "SpaceMMO/Defense")]
+    public sealed class DefenseConfig : ScriptableObject
+    {
+        [Min(1)] public int shield = 40;
+        [Min(1)] public int armor = 60;
+        [Min(0)] public float rechargeDelay = 5f;
+        [Min(0)] public float rechargePerSecond = 8f;
+    }
+
+    internal sealed class Defense
+    {
+        private readonly DefenseConfig config;
+        private float delay;
+        private float accumulated;
+        public int Shield { get; private set; }
+        public int Armor { get; private set; }
+
+        public Defense(DefenseConfig config)
+        {
+            this.config = config;
+            Restore();
+        }
+
+        public void Restore()
+        {
+            Shield = config.shield;
+            Armor = config.armor;
+            delay = accumulated = 0f;
+        }
+
+        public void Hit(int damage)
+        {
+            if (damage <= 0 || Armor == 0)
+                return;
+            int absorbed = Mathf.Min(Shield, damage);
+            Shield -= absorbed;
+            Armor = Mathf.Max(0, Armor - (damage - absorbed));
+            delay = config.rechargeDelay;
+            accumulated = 0f;
+        }
+
+        public void Step(float dt)
+        {
+            if (Armor == 0 || Shield >= config.shield)
+                return;
+            float wait = Mathf.Min(dt, delay);
+            delay -= wait;
+            accumulated += (dt - wait) * config.rechargePerSecond;
+            int points = Mathf.FloorToInt(accumulated);
+            Shield = Mathf.Min(config.shield, Shield + points);
+            accumulated -= points;
+        }
+    }
+}

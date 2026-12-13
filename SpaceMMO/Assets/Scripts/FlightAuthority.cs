@@ -14,7 +14,6 @@ namespace SpaceMMO
         private Vector2 gunConsole;
         private PilotCommand manual;
         private float commandAge;
-        private byte pendingWeaponTarget;
         private bool brakingAfterTargetLoss;
 
         public readonly ShipSimulation Ship;
@@ -29,7 +28,7 @@ namespace SpaceMMO
 
         public void FireManual(ulong player, Vector2 aim)
         {
-            if (!ControlsGun(player) || Combat.AutoFire || !float.IsFinite(aim.x) || !float.IsFinite(aim.y))
+            if (!ControlsGun(player) || !float.IsFinite(aim.x) || !float.IsFinite(aim.y))
                 return;
 
             Vector2 origin = Ship.Position;
@@ -50,6 +49,8 @@ namespace SpaceMMO
             }
             Combat.Fire(origin, impact, target);
         }
+        public int Respawns { get; private set; }
+        public ShipCargo Cargo { get; set; }
         public int DronesDestroyed { get; private set; }
         public byte PilotTarget { get; private set; }
         public bool PilotAutoRetarget { get; private set; }
@@ -96,15 +97,30 @@ namespace SpaceMMO
             if (!ControlsGun(player) || target > 2)
                 return;
             Combat.Target = target;
-            pendingWeaponTarget = 0;
-            if (target == 0)
-                Combat.AutoFire = false;
+            Combat.AssignWaiting(target);
         }
 
         public void SetAutoFire(ulong player, bool active)
         {
-            if (ControlsGun(player))
-                Combat.AutoFire = active;
+            if (!ControlsGun(player))
+                return;
+            for (int i = 0; i < DroneCombat.SlotCount; i++)
+                Combat.Assign(i, Gunner == player ? Combat.Target : PilotTarget, active);
+        }
+
+        public void ToggleRail(ulong player, int index)
+        {
+            if (!ControlsGun(player) || index < 0 || index >= DroneCombat.SlotCount)
+                return;
+            byte target = Gunner == player ? Combat.Target : PilotTarget;
+            var rail = Combat.Rails[index];
+            Combat.Assign(index, target, !rail.Armed || (target != 0 && target != rail.Target));
+        }
+
+        public void ToggleRailRetarget(ulong player, int index)
+        {
+            if (ControlsGun(player) && index >= 0 && index < DroneCombat.SlotCount)
+                Combat.Rails[index].Retarget = !Combat.Rails[index].Retarget;
         }
 
         public void SetAutoRetarget(ulong player, bool active)
@@ -114,8 +130,9 @@ namespace SpaceMMO
             else if (Gunner == player)
             {
                 GunAutoRetarget = active;
-                if (!active)
-                    pendingWeaponTarget = 0;
+                for (int i = 0; i < DroneCombat.SlotCount; i++)
+                    Combat.Rails[i].Retarget = active;
+
             }
         }
 
@@ -132,6 +149,36 @@ namespace SpaceMMO
             manual = default;
         }
 
+        public bool Docked { get; private set; }
+        private Vector2 berth;
+        private float dockRadius;
+
+        public void SetPort(Vector2 position, float radius)
+        {
+            berth = position;
+            dockRadius = radius;
+        }
+
+        public void ToggleDock(ulong player)
+        {
+            if (Pilot != player || Pilot == NoPilot) return;
+            if (!Docked && (dockRadius <= 0 || Vector2.Distance(Ship.Position, berth) > dockRadius)) return;
+            Docked = !Docked;
+            OrbitActive = brakingAfterTargetLoss = false;
+            manual = default;
+            Ship.StopAt(Ship.Position, Ship.Heading);
+        }
+
+        public void BuyScrap(ulong player, int count)
+        {
+            if (Docked && player == Pilot && Pilot != NoPilot) Cargo.BuyScrap(count);
+        }
+
+        public void SellScrap(ulong player)
+        {
+            if (Docked && player == Pilot && Pilot != NoPilot) Cargo.SellScrap();
+        }
+
         public void SetManual(ulong player, PilotCommand command)
         {
             if (Pilot != player)
@@ -143,8 +190,9 @@ namespace SpaceMMO
 
         public void SetDestination(ulong player, Vector2 destination)
         {
-            if (Pilot == player && Mathf.Abs(destination.x) <= sectorHalfExtent &&
-                Mathf.Abs(destination.y) <= sectorHalfExtent)
+            Vector2 offset = destination - Ship.Position;
+            if (!Docked && Pilot == player && Mathf.Abs(offset.x) <= sectorHalfExtent + 2f &&
+                Mathf.Abs(offset.y) <= sectorHalfExtent + 2f)
             {
                 OrbitActive = false;
                 Ship.SetDestination(destination);
@@ -165,13 +213,15 @@ namespace SpaceMMO
             if (Pilot != player || target > 2)
                 return;
             PilotTarget = target;
+            if (ControlsGun(player))
+                Combat.AssignWaiting(target);
             if (target == 0)
                 OrbitActive = false;
         }
 
         public void SetOrbit(ulong player, bool active)
         {
-            if (Pilot != player || PilotTarget == 0)
+            if (Docked || Pilot != player || PilotTarget == 0)
                 return;
             OrbitActive = active;
             if (active)
@@ -201,25 +251,19 @@ namespace SpaceMMO
             reserveDrone.Step(deltaTime);
             if (Combat != null)
             {
-                if (pendingWeaponTarget != 0 && Combat.InRange(Ship.Position, GetDrone(pendingWeaponTarget).Position))
+                Combat.Step(deltaTime, Ship.Position, Ship.Heading, drone, reserveDrone);
+                for (byte destroyed = 1; destroyed <= 2; destroyed++)
                 {
-                    Combat.Target = pendingWeaponTarget;
-                    pendingWeaponTarget = 0;
-                }
-                var target = GetDrone(Combat.Target);
-                byte destroyed = Combat.Step(deltaTime, Ship.Position,
-                    target.Position, target.PredictPosition(Combat.FlightTime));
-                if (destroyed != 0)
-                {
+                    if (Combat.Health(destroyed) != 0)
+                        continue;
+                    Combat.ReplaceTarget(destroyed);
                     DronesDestroyed++;
+                    Cargo?.Collect();
                     GetDrone(destroyed).RestartPatrol();
                     Combat.RestoreTarget(destroyed);
                     byte next = (byte)(3 - destroyed);
                     if (Combat.Target == destroyed)
-                    {
-                        Combat.Target = 0;
-                        pendingWeaponTarget = GunAutoRetarget ? next : (byte)0;
-                    }
+                        Combat.Target = GunAutoRetarget ? next : (byte)0;
                     if (PilotTarget == destroyed)
                     {
                         PilotTarget = PilotAutoRetarget ? next : (byte)0;
@@ -231,6 +275,18 @@ namespace SpaceMMO
                     }
                 }
             }
+            if (Combat != null && Combat.ShipDefense.Armor == 0)
+            {
+                Docked = false;
+                Ship.Respawn();
+                Combat.ResetShip();
+                manual = default;
+                PilotTarget = 0;
+                OrbitActive = brakingAfterTargetLoss = false;
+                Respawns++;
+                return;
+            }
+            if (Docked) return;
             Vector2? orbitVelocity = OrbitActive ? GetDrone(PilotTarget).Steer(Ship.Position, OrbitDistance) : (Vector2?)null;
             if (OrbitActive || Ship.RouteActive || Ship.Speed <= 0f)
                 brakingAfterTargetLoss = false;
@@ -246,6 +302,7 @@ namespace SpaceMMO
         public float Heading;
         public Vector2 Destination;
         public bool HasDestination;
+        public bool Docked;
         public bool RouteActive;
         public ulong Pilot;
         public Vector2 DronePosition;
@@ -253,6 +310,8 @@ namespace SpaceMMO
         public Vector2 DroneLead;
         public Vector2 ReserveLead;
         public int DronesDestroyed;
+        public int Credits, Gold, Scrap;
+        public byte[] CargoSlots;
         public byte PilotTarget;
         public bool PilotAutoRetarget;
         public bool GunAutoRetarget;
@@ -261,9 +320,15 @@ namespace SpaceMMO
         public float OrbitDistance;
         public ulong Gunner;
         public int DroneHealth;
+        public int DroneShield;
+        public int ReserveDroneShield;
+        public int ShipShield;
+        public int ShipArmor;
+        public int Respawns;
         public int ReserveDroneHealth;
         public byte WeaponTarget;
         public bool AutoFire;
+        public RailState[] Rails;
         public int ShotId;
         public float ShotAge;
         public float ShotFlightTime;
