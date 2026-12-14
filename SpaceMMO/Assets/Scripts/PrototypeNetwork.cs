@@ -13,10 +13,10 @@ namespace SpaceMMO
         private const string SnapshotMessage = "space.snapshot";
         private const float SendInterval = 0.05f;
         private const int PointSize = 2 * sizeof(float);
-        private const int CrewPayloadSize = PointSize + 3 * sizeof(float);
+        private const int CrewPayloadSize = PointSize + 5 * sizeof(float);
         private const int ActionPayloadSize = sizeof(byte) + PointSize;
         private const int SnapshotPayloadSize =
-            9 * PointSize + 5 * sizeof(float) + 7 * sizeof(bool) +
+            9 * PointSize + 7 * sizeof(float) + 7 * sizeof(bool) +
             3 * sizeof(ulong) + 12 * sizeof(int) + CargoConfig.MaxSlots * sizeof(byte) + 3 * sizeof(byte) +
             DroneCombat.ProjectileCount * (sizeof(byte) + 2 * sizeof(bool) + sizeof(int) + sizeof(float) + 2 * PointSize);
 
@@ -57,6 +57,8 @@ namespace SpaceMMO
                 {
                     Position = ship.Position,
                     Heading = ship.Heading,
+                    Pitch = ship.Pitch,
+                    Bank = ship.Bank,
                     HasDestination = ship.Destination.HasValue,
                     Destination = ship.Destination.GetValueOrDefault(),
                     RouteActive = ship.RouteActive,
@@ -111,7 +113,7 @@ namespace SpaceMMO
             manager.NetworkConfig.NetworkTransport = GetComponent<UnityTransport>();
             manager.NetworkConfig.EnableSceneManagement = false;
             manager.NetworkConfig.ConnectionApproval = true;
-            manager.NetworkConfig.ProtocolVersion = 15;
+            manager.NetworkConfig.ProtocolVersion = 16;
             manager.ConnectionApprovalCallback = ApproveConnection;
             manager.OnClientConnectedCallback += Connected;
             manager.OnClientDisconnectCallback += Disconnected;
@@ -324,6 +326,8 @@ namespace SpaceMMO
             writer.WriteValueSafe(LocalHeading);
             writer.WriteValueSafe(LocalCommand.Throttle);
             writer.WriteValueSafe(LocalCommand.Turn);
+            writer.WriteValueSafe(LocalCommand.Strafe);
+            writer.WriteValueSafe(LocalCommand.Pitch);
             manager.CustomMessagingManager.SendNamedMessage(CrewMessage, NetworkManager.ServerClientId, writer,
                 NetworkDelivery.UnreliableSequenced);
         }
@@ -336,13 +340,15 @@ namespace SpaceMMO
             reader.ReadValueSafe(out float heading);
             reader.ReadValueSafe(out float throttle);
             reader.ReadValueSafe(out float turn);
+            reader.ReadValueSafe(out float strafe);
+            reader.ReadValueSafe(out float pitch);
             if (IsInsideBridge(position) && float.IsFinite(heading))
             {
                 OtherPosition = position;
                 OtherHeading = heading;
             }
-            if (float.IsFinite(throttle) && float.IsFinite(turn))
-                authority.SetManual(sender, new PilotCommand(throttle, turn));
+            if (float.IsFinite(throttle) && float.IsFinite(turn) && float.IsFinite(strafe) && float.IsFinite(pitch))
+                authority.SetManual(sender, new PilotCommand(throttle, turn, strafe, pitch));
         }
 
         private void ReadAction(ulong sender, FastBufferReader reader)
@@ -360,6 +366,8 @@ namespace SpaceMMO
             using var writer = new FastBufferWriter(SnapshotPayloadSize, Allocator.Temp);
             writer.WriteValueSafe(state.Position);
             writer.WriteValueSafe(state.Heading);
+            writer.WriteValueSafe(state.Pitch);
+            writer.WriteValueSafe(state.Bank);
             writer.WriteValueSafe(state.Destination);
             writer.WriteValueSafe(state.HasDestination);
             writer.WriteValueSafe(state.RouteActive);
@@ -419,6 +427,8 @@ namespace SpaceMMO
                 return;
             reader.ReadValueSafe(out received.Position);
             reader.ReadValueSafe(out received.Heading);
+            reader.ReadValueSafe(out received.Pitch);
+            reader.ReadValueSafe(out received.Bank);
             reader.ReadValueSafe(out received.Destination);
             reader.ReadValueSafe(out received.HasDestination);
             reader.ReadValueSafe(out received.RouteActive);

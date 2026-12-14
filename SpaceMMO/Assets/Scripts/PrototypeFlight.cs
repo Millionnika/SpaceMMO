@@ -9,6 +9,9 @@ namespace SpaceMMO
         [SerializeField] private Camera flightCamera;
         [SerializeField] private Camera interiorCamera;
         [SerializeField] private Camera windowCamera;
+        [SerializeField, Range(0f, 45f)] private float pilotPitchLimit = 45f;
+        [SerializeField, Range(0f, 30f)] private float pilotBank = 12f;
+        private Vector2 pilotLookRate;
         [SerializeField, Range(0f, 20f)] private float pilotLookDown = 7f;
         [SerializeField] private Transform bridgeInterior;
         [SerializeField] private Vector3 bridgeOffsetOnShip = new Vector3(0f, 0f, -3.4f);
@@ -87,7 +90,7 @@ namespace SpaceMMO
         {
             Vector3 position = ship.position;
             var simulation = new ShipSimulation(new Vector2(position.x, position.z), ship.eulerAngles.y,
-                maxSpeed, acceleration, braking, turnRate, arrivalRadius);
+                maxSpeed, acceleration, braking, turnRate, arrivalRadius, pilotPitchLimit, pilotBank);
             var authority = new FlightAuthority(simulation, BridgePoint(console.position),
                 consoleRange, minimap.HalfExtent, CreatePatrol(drone), CreatePatrol(reserveDrone));
             authority.CaptainConsole = BridgePoint(captainConsole.position);
@@ -230,12 +233,15 @@ namespace SpaceMMO
                 SetSight(false);
             if (canFire && keyboard != null && keyboard.gKey.wasPressedThisFrame)
                 SetSight(!sight);
-            network.LocalCommand = piloting && !sight ? new PilotCommand(axes.y, axes.x) : default;
+            bool navigating = piloting && !sight;
+            bool usePointer = navigating && (keyboard?.leftAltKey.isPressed == true ||
+                keyboard?.rightAltKey.isPressed == true);
+            network.LocalCommand = navigating ? ReadPilotCommand(axes, mouse, usePointer, snapshot.Docked) : default;
             if (sight)
                 UpdateGunnerControls(keyboard, mouse);
             else if (piloting || gunning)
             {
-                UpdatePilotControls(keyboard, mouse);
+                UpdatePilotControls(keyboard, !navigating || usePointer ? mouse : null);
             }
             else if (cursorCaptured)
             {
@@ -252,6 +258,28 @@ namespace SpaceMMO
             network.LocalPosition = BridgePoint(player.transform.position);
             network.LocalHeading = player.transform.localEulerAngles.y;
             RefreshHud();
+        }
+
+        private PilotCommand ReadPilotCommand(Vector2 axes, Mouse mouse, bool usePointer, bool docked)
+        {
+            bool capture = !usePointer;
+            bool captureChanged = cursorCaptured != capture;
+            if (captureChanged)
+                SetCursorCaptured(capture);
+
+            if (usePointer || captureChanged || mouse == null || docked)
+                pilotLookRate = Vector2.zero;
+            else
+            {
+                float seconds = Mathf.Max(Time.unscaledDeltaTime, .001f);
+                Vector2 motion = mouse.delta.ReadValue();
+                Vector2 target = motion * (lookSensitivity / (seconds * turnRate));
+                target = new Vector2(Mathf.Clamp(target.x, -1f, 1f), Mathf.Clamp(-target.y, -1f, 1f));
+                pilotLookRate = Vector2.Lerp(pilotLookRate, target, 1f - Mathf.Exp(-24f * seconds));
+                if (pilotLookRate.sqrMagnitude < .0004f)
+                    pilotLookRate = Vector2.zero;
+            }
+            return new PilotCommand(axes.y, pilotLookRate.x, axes.x, pilotLookRate.y);
         }
 
         private void InteractWithStation()
@@ -397,7 +425,7 @@ namespace SpaceMMO
         {
             var state = network.Snapshot;
             Vector3 position = new Vector3(state.Position.x, 0f, state.Position.y);
-            Quaternion rotation = Quaternion.Euler(0f, state.Heading, 0f);
+            Quaternion rotation = Quaternion.Euler(0f, state.Heading, 0f) * Quaternion.Euler(state.Pitch, 0f, state.Bank);
             float blend = 1f - Mathf.Exp(-18f * Time.deltaTime);
             if (respawns != state.Respawns)
             {
@@ -600,7 +628,8 @@ namespace SpaceMMO
                 windowCamera.enabled = !exterior;
             minimap.Layout(piloting && !sight, sight);
             minimap.SetMapVisible(active);
-            SetCursorCaptured(!active || sight);
+            pilotLookRate = Vector2.zero;
+            SetCursorCaptured(!active || sight || piloting);
         }
 
         private void Look(Vector2 delta)
@@ -644,7 +673,7 @@ namespace SpaceMMO
                 17 => "E  Captain console",
                 18 => "Captain console occupied",
                 1 => "E  Pilot seat",
-                2 => "WASD  Fly    |    Click map  Set course    |    E  Leave seat",
+                2 => "W/S  Forward/Reverse    |    A/D  Strafe    |    Mouse  Steer    |    E  Leave",
                 3 => "Autopilot active    |    WASD  Take over    |    E  Leave seat",
                 4 => "Course paused    |    R  Resume    |    Click map  New course    |    E  Leave seat",
                 5 => "E  Pilot seat    |    Autopilot active",
@@ -664,6 +693,8 @@ namespace SpaceMMO
             string shortcuts = piloting || gunning
                 ? (autoRetarget ? "T  Auto-target ON" : "T  Auto-target OFF")
                 : "F5 Host    F6 Join    F7 Leave";
+            if (piloting && !sight)
+                shortcuts += "    |    Hold Alt  Cursor / Map";
             if (sight)
                 shortcuts += "    |    G  Overview";
             minimap.SetControls(controls + "\n" + networkStatus + "    |    " + shortcuts);

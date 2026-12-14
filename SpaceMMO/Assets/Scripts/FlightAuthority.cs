@@ -279,7 +279,7 @@ namespace SpaceMMO
         {
             commandAge += deltaTime;
             PilotCommand command = commandAge < 0.3f ? manual : default;
-            if (Pilot != NoPilot && (command.Throttle != 0f || command.Turn != 0f))
+            if (Pilot != NoPilot && command.IsActive)
             {
                 OrbitActive = false;
                 brakingAfterTargetLoss = false;
@@ -338,6 +338,8 @@ namespace SpaceMMO
     {
         public Vector2 Position;
         public float Heading;
+        public float Pitch;
+        public float Bank;
         public Vector2 Destination;
         public bool HasDestination;
         public bool Docked;
