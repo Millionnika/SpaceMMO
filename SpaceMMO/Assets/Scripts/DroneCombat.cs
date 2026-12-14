@@ -90,6 +90,7 @@ namespace SpaceMMO
         {
             foreach (var defense in defenses)
                 defense.Step(dt);
+            if (protectedArea) return;
             float previousAge = ShotAge;
             ShotAge += dt;
             if (ShotId != 0 && previousAge < flightTime && ShotAge >= flightTime && willHit)
@@ -157,9 +158,38 @@ namespace SpaceMMO
             shot.End = ship + new Vector2(-offset.y, offset.x).normalized * 2f;
         }
 
+        private Defense[][] patrols;
+        private bool protectedArea;
+
+        public void ConfigurePatrols(DefenseConfig[] types)
+        {
+            patrols = new Defense[types.Length][];
+            for (int i = 0; i < types.Length; i++)
+                patrols[i] = new[] { new Defense(types[i]), new Defense(types[i]) };
+            SetPatrol(0);
+        }
+
+        public void SetPatrol(int index)
+        {
+            defenses[1] = patrols[index][0];
+            defenses[2] = patrols[index][1];
+            Disengage();
+        }
+
+        public void SetProtected(bool active)
+        {
+            if (active && !protectedArea) Disengage();
+            protectedArea = active;
+        }
+
         public void ResetShip()
         {
             ShipDefense.Restore();
+            Disengage();
+        }
+
+        private void Disengage()
+        {
             Target = 0;
             ShotId = 0;
             ShotAge = 0;
@@ -172,7 +202,7 @@ namespace SpaceMMO
 
         public void Fire(Vector2 ship, Vector2 impact, byte target)
         {
-            if (ShotId != 0 && ShotAge < interval)
+            if (protectedArea || (ShotId != 0 && ShotAge < interval))
                 return;
             ShotId++;
             ShotAge = 0f;

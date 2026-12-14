@@ -12,6 +12,10 @@ namespace SpaceMMO
         private float angle;
         private Vector2 velocity;
 
+        public Vector2 Center => center;
+        internal DroneOrbit At(Vector2 location) => new DroneOrbit(location, path,
+            2f * Mathf.PI / angularSpeed, flightSpeed, radii);
+
         public Vector2 Position { get; private set; }
 
         public DroneOrbit(Vector2 center, Vector2 path, float period, float flightSpeed, Vector3 radii)

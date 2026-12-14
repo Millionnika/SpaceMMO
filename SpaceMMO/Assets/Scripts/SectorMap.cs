@@ -1,0 +1,154 @@
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace SpaceMMO
+{
+    internal sealed class SectorMap
+    {
+        private readonly TMP_FontAsset font;
+        private readonly Vector2 sector, port;
+        private readonly float radius, scale;
+        private readonly RectTransform root, grid, ship, first, second;
+        private readonly RectTransform[] lines = new RectTransform[ShipSimulation.MaxWaypoints];
+        private readonly TMP_Text[] numbers = new TMP_Text[ShipSimulation.MaxWaypoints];
+        private readonly TMP_Text status, hint;
+        private static readonly Color Aqua = new Color32(69, 237, 230, 255);
+        private static readonly Color Amber = new Color32(255, 190, 83, 255);
+        private static readonly Color Enemy = new Color32(255, 102, 65, 255);
+        private static readonly Color Slate = new Color32(23, 55, 74, 255);
+        public bool Open => root.gameObject.activeSelf;
+
+        public SectorMap(TMP_FontAsset font, Vector2 size, Vector2 station, float dockRadius, float safeRadius, Vector2[] patrols)
+        {
+            this.font = font;
+            sector = size;
+            port = station;
+            radius = dockRadius;
+            scale = Mathf.Min(1050 / size.x, 675 / size.y);
+            var canvas = new GameObject("Sector map", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(Image));
+            root = (RectTransform)canvas.transform;
+            Hide();
+            var overlay = canvas.GetComponent<Canvas>();
+            overlay.renderMode = RenderMode.ScreenSpaceOverlay;
+            overlay.sortingOrder = 510;
+            var scaler = canvas.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1280, 900);
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
+            canvas.GetComponent<Image>().color = new Color(.008f,.026f,.055f,1f);
+            Label(root, new Vector2(-345,395), 360, 24, "СЕКТОР  01    /    АСТЕР", Color.white);
+            status = Label(root, new Vector2(220,395), 610, 18, "", Aqua);
+            grid = Box(root, Vector2.zero, sector * scale, new Color32(9,26,42,255));
+            for (int i = 0; i <= 14; i++)
+                Box(grid, new Vector2((i / 14f - .5f) * grid.sizeDelta.x, 0), new Vector2(2, grid.sizeDelta.y), Slate);
+            for (int i = 0; i <= 9; i++)
+                Box(grid, new Vector2(0, (i / 9f - .5f) * grid.sizeDelta.y), new Vector2(grid.sizeDelta.x, 2), Slate);
+            for (int i = 0; i < 48; i++)
+            {
+                float angle = i * Mathf.PI / 24;
+                Vector2 dir = new Vector2(Mathf.Sin(angle), Mathf.Cos(angle));
+                Box(grid, (port + dir * safeRadius) * scale, Vector2.one * 3, Aqua);
+            }
+            for (int i = 0; i < patrols.Length; i++)
+            {
+                string type = i < 3 ? "Дроны" : i < 6 ? "Эскорт" : "Тяжёлые";
+                Vector2 point = patrols[i] * scale;
+                Box(grid, point, Vector2.one * 7, Enemy);
+                Label(grid, point + Vector2.up * 19, 110, 16, type, i < 3 ? Amber : Enemy);
+            }
+            Box(grid, port * scale, Vector2.one * 16, Amber);
+            Label(grid, port * scale + Vector2.up * 24, 126, 16, "ВЕРФЬ", Amber);
+            first = Box(grid, Vector2.zero, Vector2.one * 11, Enemy);
+            second = Box(grid, Vector2.zero, Vector2.one * 11, Enemy);
+            first.localRotation = second.localRotation = Quaternion.Euler(0,0,45);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                lines[i] = Box(grid, Vector2.zero, Vector2.one, Aqua);
+                var badge = Box(grid, Vector2.zero, Vector2.one * 28, Slate);
+                numbers[i] = Label(badge, Vector2.zero, 30, 19, (i+1).ToString(), Color.white);
+            }
+            ship = Box(grid, Vector2.zero, new Vector2(10,16), Aqua);
+            Box(ship, new Vector2(0,10), new Vector2(4,6), Color.white);
+            hint = Label(root, new Vector2(0,-378), 1120, 18, "", Color.white);
+            Label(root, new Vector2(0,-417), 1120, 16,
+                $"<color=#45EDE6>Корабль</color>      <color=#FF6641>Противники</color>      {size.x} × {size.y} м          M / Esc   Закрыть", Color.white);
+        }
+
+        public void Show() => root.gameObject.SetActive(true);
+        public void Hide() => root.gameObject.SetActive(false);
+        public void Dispose() => Object.Destroy(root.gameObject);
+
+        public bool TryDestination(Vector2 cursor, out Vector2 point)
+        {
+            point = default;
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(grid, cursor, null, out var local) ||
+                !grid.rect.Contains(local)) return false;
+            point = local / scale;
+            if ((local - port * scale).sqrMagnitude <= 144)
+                point = Vector2.MoveTowards(port, ship.anchoredPosition / scale, radius * .8f);
+            return true;
+        }
+
+        public void Draw(FlightSnapshot state, bool helm)
+        {
+            ship.anchoredPosition = state.Position * scale;
+            ship.localRotation = Quaternion.Euler(0,0,-state.Heading);
+            first.anchoredPosition = state.DronePosition * scale;
+            second.anchoredPosition = state.ReserveDronePosition * scale;
+            Vector2 previous = ship.anchoredPosition;
+            float total = 0;
+            for (int i = 0; i < lines.Length; i++)
+            {
+                bool active = i < state.WaypointCount;
+                var badge = (RectTransform)numbers[i].transform.parent;
+                if (lines[i].gameObject.activeSelf != active)
+                {
+                    lines[i].gameObject.SetActive(active);
+                    badge.gameObject.SetActive(active);
+                }
+                if (!active) continue;
+                Vector2 next = state.Waypoints[i] * scale;
+                Vector2 delta = next - previous;
+                total += delta.magnitude;
+                lines[i].anchoredPosition = (next + previous) * .5f;
+                lines[i].sizeDelta = new Vector2(delta.magnitude, 3);
+                lines[i].localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(delta.y,delta.x) * Mathf.Rad2Deg);
+                badge.anchoredPosition = next;
+                previous = next;
+            }
+            status.SetText(state.RouteActive ? "Маршрут   {0} / {1}     Осталось   {2:0} м" :
+                state.HasDestination ? "Пауза    {0} / {1}     Осталось   {2:0} м" : "Маршрут не задан",
+                state.WaypointCount, lines.Length, total / scale);
+            hint.text = state.Docked ? "Для прокладки маршрута отстыкуйтесь" :
+                !helm ? "Прокладывать маршрут можно за штурвалом или во вкладке навигации капитана" :
+                state.WaypointCount == lines.Length ? "Достигнут лимит точек. ЛКМ начнёт новый маршрут" :
+                "ЛКМ   Новый маршрут          Shift + ЛКМ   Добавить точку";
+        }
+
+        private TMP_Text Label(Transform parent, Vector2 pos, float width, int size, string value, Color color)
+        {
+            var text = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI)).GetComponent<TMP_Text>();
+            text.rectTransform.SetParent(parent,false);
+            text.rectTransform.anchoredPosition = pos;
+            text.rectTransform.sizeDelta = new Vector2(width, size + 8);
+            text.font = font;
+            text.fontSize = size;
+            text.alignment = TextAlignmentOptions.Center;
+            text.color = color;
+            text.text = value;
+            return text;
+        }
+
+        private static RectTransform Box(Transform parent, Vector2 pos, Vector2 size, Color color)
+        {
+            var image = new GameObject("Map element", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            var rect = image.rectTransform;
+            rect.SetParent(parent,false);
+            rect.anchoredPosition = pos;
+            rect.sizeDelta = size;
+            image.color = color;
+            return rect;
+        }
+    }
+}

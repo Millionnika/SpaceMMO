@@ -105,6 +105,20 @@ namespace SpaceMMO
             core.transform.SetParent(port, false);
             core.rectTransform.sizeDelta = new Vector2(8, 8);
             core.color = new Color(.07f, .12f, .17f);
+            for (int i = 0; i < queued.Length; i++)
+            {
+                var label = new GameObject("Waypoint", typeof(RectTransform), typeof(TextMeshProUGUI)).GetComponent<TMP_Text>();
+                label.rectTransform.SetParent(map, false);
+                label.rectTransform.sizeDelta = new Vector2(18, 16);
+                label.font = font;
+                label.fontSize = 12;
+                label.alignment = TextAlignmentOptions.Center;
+                label.color = Color.cyan;
+                label.raycastTarget = false;
+                label.text = (i + 2).ToString();
+                queued[i] = label.rectTransform;
+                label.gameObject.SetActive(false);
+            }
             shipMarker.SetAsLastSibling();
             portLabel = new GameObject("Port distance", typeof(RectTransform), typeof(TextMeshProUGUI)).GetComponent<TMP_Text>();
             portLabel.transform.SetParent(map, false);
@@ -115,9 +129,55 @@ namespace SpaceMMO
             portLabel.fontSize = 12;
             portLabel.alignment = TextAlignmentOptions.Center;
             portLabel.color = port.GetComponent<Image>().color;
+            zoomLabel = Instantiate(portLabel, map);
+            zoomLabel.name = "Map zoom";
+            zoomLabel.rectTransform.anchorMin = zoomLabel.rectTransform.anchorMax = Vector2.up;
+            zoomLabel.rectTransform.anchoredPosition = new Vector2(26, -11);
+            zoomLabel.rectTransform.sizeDelta = new Vector2(48, 18);
+            zoomLabel.color = Color.white;
+            zoomLabel.raycastTarget = false;
+            UpdateScale();
         }
 
-        internal float HalfExtent => halfExtent;
+        private int zoomStep;
+        private TMP_Text zoomLabel;
+        private float viewRadius;
+        private readonly RectTransform[] queued = new RectTransform[ShipSimulation.MaxWaypoints - 1];
+
+        internal void Zoom(Vector2 cursor, float wheel)
+        {
+            if (wheel == 0f || !map.gameObject.activeInHierarchy ||
+                !RectTransformUtility.RectangleContainsScreenPoint(map, cursor)) return;
+
+            int next = Mathf.Clamp(zoomStep + (wheel > 0f ? 1 : -1), -4, 4);
+            if (next == zoomStep) return;
+            zoomStep = next;
+            UpdateScale();
+        }
+
+        private void UpdateScale()
+        {
+            float zoom = Mathf.Pow(2f, zoomStep / 4f);
+            viewRadius = halfExtent / zoom;
+            zoomLabel.SetText("{0:2}x", zoom);
+        }
+
+        internal void ShowQueue(FlightSnapshot state, bool visible)
+        {
+            for (int i = 0; i < queued.Length; i++)
+            {
+                var marker = queued[i];
+                bool show = visible && i + 1 < state.WaypointCount;
+                if (show)
+                {
+                    Vector2 point = state.Waypoints[i + 1];
+                    Vector2 delta = point - center;
+                    show = Mathf.Max(Mathf.Abs(delta.x), Mathf.Abs(delta.y)) <= viewRadius;
+                    if (show) marker.anchoredPosition = ToMapPoint(point);
+                }
+                if (marker.gameObject.activeSelf != show) marker.gameObject.SetActive(show);
+            }
+        }
 
         private TMP_Text navigationTab, weaponsTab;
         private int tabState = -1;
@@ -205,7 +265,7 @@ namespace SpaceMMO
         {
             center = shipPosition;
             port.anchoredPosition = ToMapPoint(berth);
-            portLabel.SetText(state.Docked ? "ВЕРФЬ   /   СТЫКОВКА" : "ВЕРФЬ   /   {0:0} м", Vector2.Distance(center, berth));
+            portLabel.SetText(state.Docked ? "ВЕРФЬ   /   СТЫКОВКА" : state.Protected ? "БЕЗОПАСНАЯ ЗОНА" : "ВЕРФЬ   /   {0:0} м", Vector2.Distance(center, berth));
             droneMarker.gameObject.SetActive(state.DroneHealth > 0);
             if (state.DroneHealth <= 0)
             {
@@ -245,11 +305,10 @@ namespace SpaceMMO
                 || !map.rect.Contains(point))
                 return false;
 
-            worldPoint = center + 2f * halfExtent * (point / map.rect.size);
+            worldPoint = center + 2f * viewRadius * (point / map.rect.size);
             if (RectTransformUtility.RectangleContainsScreenPoint(port, screenPoint))
             {
-                Vector2 offset = Vector2.MoveTowards(berth, center, dockRadius * .8f) - center;
-                worldPoint = center + offset / Mathf.Max(1f, Mathf.Max(Mathf.Abs(offset.x), Mathf.Abs(offset.y)) / halfExtent);
+                worldPoint = Vector2.MoveTowards(berth, center, dockRadius * .8f);
             }
             return true;
         }
@@ -274,7 +333,7 @@ namespace SpaceMMO
 
         private Vector2 ToMapPoint(Vector2 point)
         {
-            Vector2 normalized = (point - center) / halfExtent;
+            Vector2 normalized = (point - center) / viewRadius;
             Vector2 pixels = normalized * map.rect.size * .5f;
             Vector2 limit = map.rect.size * .5f - Vector2.one * 8;
             return pixels / Mathf.Max(1f, Mathf.Max(Mathf.Abs(pixels.x) / limit.x, Mathf.Abs(pixels.y) / limit.y));

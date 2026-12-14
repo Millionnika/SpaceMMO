@@ -32,6 +32,9 @@ namespace SpaceMMO
             delay = accumulated = 0f;
         }
 
+        public int MissingArmor => config.armor - Armor;
+        public void Repair() => Armor = config.armor;
+
         public void Hit(int damage)
         {
             if (damage <= 0 || Armor == 0)

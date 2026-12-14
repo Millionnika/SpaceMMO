@@ -21,8 +21,9 @@ namespace SpaceMMO
 
     public sealed class ShipSimulation
     {
-        private readonly float maxSpeed;
-        private readonly float acceleration;
+        private readonly float baseSpeed, baseAcceleration;
+        private float maxSpeed;
+        private float acceleration;
         private readonly float braking;
         private readonly float turnRate;
         private readonly float arrivalRadius;
@@ -37,7 +38,11 @@ namespace SpaceMMO
         public float Speed => localVelocity.magnitude;
         public float Pitch { get; private set; }
         public float Bank { get; private set; }
-        public Vector2? Destination { get; private set; }
+        public const int MaxWaypoints = 16;
+        internal readonly Vector2[] Waypoints = new Vector2[MaxWaypoints];
+        public int WaypointCount { get; private set; }
+        public Vector2? Destination => WaypointCount > 0 ? Waypoints[0] : (Vector2?)null;
+        internal Vector2 SectorLimit { get; set; } = Vector2.positiveInfinity;
         public bool RouteActive { get; private set; }
 
         public ShipSimulation(Vector2 position, float heading, float maxSpeed,
@@ -45,13 +50,19 @@ namespace SpaceMMO
         {
             Position = spawn = position;
             Heading = spawnHeading = heading;
-            this.maxSpeed = maxSpeed;
-            this.acceleration = acceleration;
+            this.maxSpeed = baseSpeed = maxSpeed;
+            this.acceleration = baseAcceleration = acceleration;
             this.braking = braking;
             this.turnRate = turnRate;
             this.arrivalRadius = arrivalRadius;
             this.maxPitch = maxPitch;
             this.maxBank = maxBank;
+        }
+
+        internal void ApplyDrive(float speedBonus, float accelerationBonus)
+        {
+            maxSpeed = baseSpeed + speedBonus;
+            acceleration = baseAcceleration + accelerationBonus;
         }
 
         public void Respawn()
@@ -65,13 +76,20 @@ namespace SpaceMMO
             Heading = heading;
             localVelocity = Vector2.zero;
             Pitch = Bank = 0f;
-            Destination = null;
+            WaypointCount = 0;
             PauseRoute();
         }
 
         public void SetDestination(Vector2 destination)
         {
-            Destination = destination;
+            WaypointCount = 0;
+            AppendWaypoint(destination);
+        }
+
+        public void AppendWaypoint(Vector2 destination)
+        {
+            if (WaypointCount >= MaxWaypoints) return;
+            Waypoints[WaypointCount++] = destination;
             ResumeRoute();
         }
 
@@ -103,8 +121,9 @@ namespace SpaceMMO
                     if (Speed <= braking * deltaTime)
                     {
                         localVelocity = Vector2.zero;
-                        Destination = null;
-                        PauseRoute();
+                        WaypointCount--;
+                        System.Array.Copy(Waypoints, 1, Waypoints, 0, WaypointCount);
+                        if (WaypointCount == 0) PauseRoute();
                     }
                 }
                 else
@@ -134,7 +153,8 @@ namespace SpaceMMO
             float radians = Heading * Mathf.Deg2Rad;
             var forward = new Vector2(Mathf.Sin(radians), Mathf.Cos(radians));
             var right = new Vector2(forward.y, -forward.x);
-            Position += (right * localVelocity.x + forward * localVelocity.y) * deltaTime;
+            Vector2 next = Position + (right * localVelocity.x + forward * localVelocity.y) * deltaTime;
+            Position = Vector2.Min(SectorLimit, Vector2.Max(-SectorLimit, next));
         }
     }
 }

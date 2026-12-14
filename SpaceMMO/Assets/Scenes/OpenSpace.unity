@@ -1562,6 +1562,8 @@ MonoBehaviour:
   flightCamera: {fileID: 754446508}
   interiorCamera: {fileID: 1607974838}
   windowCamera: {fileID: 2039826701}
+  pilotPitchLimit: 45
+  pilotBank: 12
   pilotLookDown: 7
   bridgeInterior: {fileID: 363090951}
   bridgeOffsetOnShip: {x: 0, y: 0, z: -3.4}
@@ -1612,6 +1614,10 @@ MonoBehaviour:
   inventoryFont: {fileID: 11400000, guid: 32c3912b59ab7a0448612143613458bc, type: 2}
   berth: {fileID: 1198336952}
   dockRadius: 15
+  escortDefense: {fileID: 11400000, guid: 023cae23c5d66e340bece91b98e4da49, type: 2}
+  heavyDefense: {fileID: 11400000, guid: de308073bdab66f4bb95ca8ee748afd0, type: 2}
+  safeRadius: 19
+  sectorSize: {x: 420, y: 270}
 --- !u!4 &199411715
 Transform:
   m_ObjectHideFlags: 0
@@ -6114,6 +6120,7 @@ MonoBehaviour:
   screen: {fileID: 622280382}
   eye: {fileID: 1968611560}
   panel: {fileID: 377653470}
+  initialDistance: 6
 --- !u!1 &837370774
 GameObject:
   m_ObjectHideFlags: 0

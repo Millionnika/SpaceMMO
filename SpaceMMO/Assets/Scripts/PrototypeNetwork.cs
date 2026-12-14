@@ -16,7 +16,7 @@ namespace SpaceMMO
         private const int CrewPayloadSize = PointSize + 5 * sizeof(float);
         private const int ActionPayloadSize = sizeof(byte) + PointSize;
         private const int SnapshotPayloadSize =
-            9 * PointSize + 7 * sizeof(float) + 7 * sizeof(bool) +
+            9 * PointSize + 8 * sizeof(float) + 8 * sizeof(bool) + 3 * sizeof(byte) +
             3 * sizeof(ulong) + 12 * sizeof(int) + CargoConfig.MaxSlots * sizeof(byte) + 3 * sizeof(byte) +
             DroneCombat.ProjectileCount * (sizeof(byte) + 2 * sizeof(bool) + sizeof(int) + sizeof(float) + 2 * PointSize);
 
@@ -59,11 +59,16 @@ namespace SpaceMMO
                     Heading = ship.Heading,
                     Pitch = ship.Pitch,
                     Bank = ship.Bank,
+                    Waypoints = ship.Waypoints,
+                    WaypointCount = ship.WaypointCount,
                     HasDestination = ship.Destination.HasValue,
                     Destination = ship.Destination.GetValueOrDefault(),
                     RouteActive = ship.RouteActive,
                     Pilot = authority.Pilot,
                     Captain = authority.Captain,
+                    Patrol = authority.Patrol,
+                    SectorTime = authority.SectorTime,
+                    Protected = authority.Protected,
                     DronePosition = authority.DronePosition,
                     PilotTarget = authority.PilotTarget,
                     PilotAutoRetarget = authority.PilotAutoRetarget,
@@ -77,6 +82,8 @@ namespace SpaceMMO
                     ReserveDroneShield = combat.Shield(2),
                     ShipShield = combat.ShipDefense.Shield,
                     ShipArmor = combat.ShipDefense.Armor,
+                    Engine = authority.Engine,
+                    Booster = authority.Booster,
                     Docked = authority.Docked,
                     Respawns = authority.Respawns,
                     Credits = authority.Cargo.Credits,
@@ -103,7 +110,7 @@ namespace SpaceMMO
         private enum ActionKind : byte
         {
             ClaimSeat, ReleaseSeat, Route, Resume, SelectTarget, Orbit, OrbitPreset, ClaimGunner,
-            WeaponLock, AutoFire, AutoRetarget, FireManual, ToggleRail, RailRetarget, MoveCargo, Dock, Sell, Buy, ClaimCaptain, CaptainTab
+            WeaponLock, AutoFire, AutoRetarget, FireManual, ToggleRail, RailRetarget, MoveCargo, Dock, Sell, Buy, ClaimCaptain, CaptainTab, AppendRoute, Service
         }
 
         internal void Initialize(FlightAuthority flightAuthority)
@@ -113,7 +120,7 @@ namespace SpaceMMO
             manager.NetworkConfig.NetworkTransport = GetComponent<UnityTransport>();
             manager.NetworkConfig.EnableSceneManagement = false;
             manager.NetworkConfig.ConnectionApproval = true;
-            manager.NetworkConfig.ProtocolVersion = 16;
+            manager.NetworkConfig.ProtocolVersion = 19;
             manager.ConnectionApprovalCallback = ApproveConnection;
             manager.OnClientConnectedCallback += Connected;
             manager.OnClientDisconnectCallback += Disconnected;
@@ -127,7 +134,7 @@ namespace SpaceMMO
 
             authority.Release(NetworkManager.ServerClientId);
             hasSnapshot = false;
-            received = new FlightSnapshot { CargoSlots = new byte[CargoConfig.MaxSlots], Rails = new RailState[DroneCombat.ProjectileCount], Captain = FlightAuthority.NoPilot, Pilot = FlightAuthority.NoPilot, Gunner = FlightAuthority.NoPilot };
+            received = new FlightSnapshot { Waypoints = new Vector2[ShipSimulation.MaxWaypoints], CargoSlots = new byte[CargoConfig.MaxSlots], Rails = new RailState[DroneCombat.ProjectileCount], Captain = FlightAuthority.NoPilot, Pilot = FlightAuthority.NoPilot, Gunner = FlightAuthority.NoPilot };
             GetComponent<UnityTransport>().SetConnectionData(address, port, address);
             if (!(host ? manager.StartHost() : manager.StartClient()))
             {
@@ -215,12 +222,14 @@ namespace SpaceMMO
         }
 
         internal void ToggleDock() => SendAction(ActionKind.Dock, default);
+        internal void Service(YardAction action) => SendAction(ActionKind.Service, new Vector2((byte)action, 0));
         internal void BuyScrap(int count) => SendAction(ActionKind.Buy, new Vector2(count, 0));
         internal void SellScrap() => SendAction(ActionKind.Sell, default);
         internal void MoveCargo(int from, int to) => SendAction(ActionKind.MoveCargo, new Vector2(from, to));
         internal void RequestSeat(bool release) =>
             SendAction(release ? ActionKind.ReleaseSeat : ActionKind.ClaimSeat, LocalPosition);
-        internal void SetDestination(Vector2 point) => SendAction(ActionKind.Route, point);
+        internal void SetDestination(Vector2 point, bool append) =>
+            SendAction(append ? ActionKind.AppendRoute : ActionKind.Route, point);
         internal void ResumeRoute() => SendAction(ActionKind.Resume, default);
         internal void SelectTarget(byte target) => SendAction(ActionKind.SelectTarget, new Vector2(target, 0f));
         internal void SetOrbit(bool active) => SendAction(ActionKind.Orbit, new Vector2(active ? 1f : 0f, 0f));
@@ -262,6 +271,9 @@ namespace SpaceMMO
                 case ActionKind.Buy when point.x is 1f or 5f:
                     authority.BuyScrap(sender, (int)point.x);
                     break;
+                case ActionKind.Service when point.x >= 0 && point.x <= (byte)YardAction.Repair && point.x == (int)point.x:
+                    authority.Service(sender, (YardAction)(byte)point.x);
+                    break;
                 case ActionKind.Sell:
                     authority.SellScrap(sender);
                     break;
@@ -281,7 +293,8 @@ namespace SpaceMMO
                     authority.Release(sender);
                     break;
                 case ActionKind.Route:
-                    authority.SetDestination(sender, point);
+                case ActionKind.AppendRoute:
+                    authority.SetDestination(sender, point, kind == ActionKind.AppendRoute);
                     break;
                 case ActionKind.Resume:
                     authority.ResumeRoute(sender);
@@ -363,7 +376,7 @@ namespace SpaceMMO
         private void SendSnapshot(ulong target)
         {
             var state = Snapshot;
-            using var writer = new FastBufferWriter(SnapshotPayloadSize, Allocator.Temp);
+            using var writer = new FastBufferWriter(SnapshotPayloadSize + state.WaypointCount * PointSize, Allocator.Temp);
             writer.WriteValueSafe(state.Position);
             writer.WriteValueSafe(state.Heading);
             writer.WriteValueSafe(state.Pitch);
@@ -372,6 +385,9 @@ namespace SpaceMMO
             writer.WriteValueSafe(state.HasDestination);
             writer.WriteValueSafe(state.RouteActive);
             writer.WriteValueSafe(state.Pilot);
+            writer.WriteValueSafe(state.Patrol);
+            writer.WriteValueSafe(state.SectorTime);
+            writer.WriteValueSafe(state.Protected);
             writer.WriteValueSafe(state.DronePosition);
             writer.WriteValueSafe(state.PilotTarget);
             writer.WriteValueSafe(state.PilotAutoRetarget);
@@ -386,6 +402,8 @@ namespace SpaceMMO
             writer.WriteValueSafe(state.ReserveDroneShield);
             writer.WriteValueSafe(state.ShipShield);
             writer.WriteValueSafe(state.ShipArmor);
+            writer.WriteValueSafe((byte)state.Engine);
+            writer.WriteValueSafe((byte)state.Booster);
             writer.WriteValueSafe(state.Docked);
             writer.WriteValueSafe(state.Respawns);
             writer.WriteValueSafe(state.Credits);
@@ -417,14 +435,19 @@ namespace SpaceMMO
             writer.WriteValueSafe(state.DronesDestroyed);
             writer.WriteValueSafe(LocalPosition);
             writer.WriteValueSafe(LocalHeading);
+            for (int i = 0; i < state.WaypointCount; i++)
+                writer.WriteValueSafe(state.Waypoints[i]);
             manager.CustomMessagingManager.SendNamedMessage(SnapshotMessage, target, writer,
                 NetworkDelivery.UnreliableSequenced);
         }
 
         private void ReadSnapshot(ulong sender, FastBufferReader reader)
         {
-            if (sender != NetworkManager.ServerClientId || !HasPayload(reader, SnapshotPayloadSize))
+            int routeBytes = reader.Length - reader.Position - SnapshotPayloadSize;
+            if (sender != NetworkManager.ServerClientId || routeBytes < 0 ||
+                routeBytes > ShipSimulation.MaxWaypoints * PointSize || routeBytes % PointSize != 0)
                 return;
+            received.WaypointCount = routeBytes / PointSize;
             reader.ReadValueSafe(out received.Position);
             reader.ReadValueSafe(out received.Heading);
             reader.ReadValueSafe(out received.Pitch);
@@ -433,6 +456,9 @@ namespace SpaceMMO
             reader.ReadValueSafe(out received.HasDestination);
             reader.ReadValueSafe(out received.RouteActive);
             reader.ReadValueSafe(out received.Pilot);
+            reader.ReadValueSafe(out received.Patrol);
+            reader.ReadValueSafe(out received.SectorTime);
+            reader.ReadValueSafe(out received.Protected);
             reader.ReadValueSafe(out received.DronePosition);
             reader.ReadValueSafe(out received.PilotTarget);
             reader.ReadValueSafe(out received.PilotAutoRetarget);
@@ -447,6 +473,10 @@ namespace SpaceMMO
             reader.ReadValueSafe(out received.ReserveDroneShield);
             reader.ReadValueSafe(out received.ShipShield);
             reader.ReadValueSafe(out received.ShipArmor);
+            reader.ReadValueSafe(out byte engine);
+            reader.ReadValueSafe(out byte booster);
+            received.Engine = (ModuleState)engine;
+            received.Booster = (ModuleState)booster;
             reader.ReadValueSafe(out received.Docked);
             reader.ReadValueSafe(out received.Respawns);
             reader.ReadValueSafe(out received.Credits);
@@ -481,6 +511,8 @@ namespace SpaceMMO
             reader.ReadValueSafe(out float otherHeading);
             OtherPosition = otherPosition;
             OtherHeading = otherHeading;
+            for (int i = 0; i < received.WaypointCount; i++)
+                reader.ReadValueSafe(out received.Waypoints[i]);
             if (!hasSnapshot)
             {
                 hasSnapshot = true;

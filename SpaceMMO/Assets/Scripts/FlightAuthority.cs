@@ -8,9 +8,60 @@ namespace SpaceMMO
 
         private readonly Vector2 console;
         private readonly float rangeSquared;
-        private readonly float sectorHalfExtent;
-        private readonly DroneOrbit drone;
-        private readonly DroneOrbit reserveDrone;
+        private DroneOrbit drone;
+        private DroneOrbit reserveDrone;
+        private DroneOrbit[] firstPatrols, secondPatrols;
+        private Vector2[] centers;
+        private float safeRadius;
+        public byte Patrol { get; private set; }
+        public bool Protected => (Ship.Position - berth).sqrMagnitude <= safeRadius * safeRadius;
+        public float SectorTime { get; private set; }
+
+        public void ConfigureSector(Vector2[] positions, DefenseConfig[] types, float safe)
+        {
+            safeRadius = safe;
+            centers = positions;
+            Combat.ConfigurePatrols(types);
+            firstPatrols = new DroneOrbit[centers.Length];
+            secondPatrols = new DroneOrbit[centers.Length];
+            for (int i = 0; i < centers.Length; i++)
+            {
+                firstPatrols[i] = drone.At(centers[i] + drone.Center - centers[0]);
+                secondPatrols[i] = reserveDrone.At(centers[i] + reserveDrone.Center - centers[0]);
+            }
+        }
+
+        private void UpdateSector(float dt)
+        {
+            SectorTime += dt;
+            for (int i = 0; i < centers.Length; i++)
+            {
+                firstPatrols[i].Step(dt);
+                secondPatrols[i].Step(dt);
+            }
+            float distance = Vector2.Distance(Ship.Position, centers[Patrol]);
+            byte nearest = Patrol;
+            if (distance > 36f)
+            {
+                for (byte i = 0; i < centers.Length; i++)
+                {
+                    float candidate = Vector2.Distance(Ship.Position, centers[i]);
+                    if (candidate + 5f >= distance) continue;
+                    nearest = i;
+                    distance = candidate;
+                }
+            }
+            if (nearest != Patrol)
+            {
+                Patrol = nearest;
+                Combat.SetPatrol(Patrol);
+                PilotTarget = 0;
+                OrbitActive = false;
+            }
+            drone = firstPatrols[Patrol];
+            reserveDrone = secondPatrols[Patrol];
+            Combat.SetProtected(Protected);
+        }
         private Vector2 gunConsole;
         private PilotCommand manual;
         private float commandAge;
@@ -28,7 +79,7 @@ namespace SpaceMMO
 
         public void FireManual(ulong player, Vector2 aim)
         {
-            if (!ControlsGun(player) || !float.IsFinite(aim.x) || !float.IsFinite(aim.y))
+            if (Protected || !ControlsGun(player) || !float.IsFinite(aim.x) || !float.IsFinite(aim.y))
                 return;
 
             Vector2 origin = Ship.Position;
@@ -60,12 +111,12 @@ namespace SpaceMMO
         public float OrbitDistance => drone.Radius(OrbitPreset);
 
         public FlightAuthority(ShipSimulation ship, Vector2 console, float consoleRange,
-            float sectorHalfExtent, DroneOrbit drone, DroneOrbit reserveDrone)
+            Vector2 sectorLimit, DroneOrbit drone, DroneOrbit reserveDrone)
         {
             Ship = ship;
             this.console = console;
             rangeSquared = consoleRange * consoleRange;
-            this.sectorHalfExtent = sectorHalfExtent;
+            ship.SectorLimit = sectorLimit;
             this.drone = drone;
             this.reserveDrone = reserveDrone;
         }
@@ -139,7 +190,7 @@ namespace SpaceMMO
 
         public void SetAutoFire(ulong player, bool active)
         {
-            if (!ControlsGun(player))
+            if (Protected || !ControlsGun(player))
                 return;
             for (int i = 0; i < DroneCombat.SlotCount; i++)
                 Combat.Assign(i, Gunner == player ? Combat.Target : PilotTarget, active);
@@ -147,7 +198,7 @@ namespace SpaceMMO
 
         public void ToggleRail(ulong player, int index)
         {
-            if (!ControlsGun(player) || index < 0 || index >= DroneCombat.SlotCount)
+            if (Protected || !ControlsGun(player) || index < 0 || index >= DroneCombat.SlotCount)
                 return;
             byte target = Gunner == player ? Combat.Target : PilotTarget;
             var rail = Combat.Rails[index];
@@ -207,6 +258,44 @@ namespace SpaceMMO
             Ship.StopAt(Ship.Position, Ship.Heading);
         }
 
+        public CargoConfig Yard { private get; set; }
+        public ModuleState Engine { get; private set; }
+        public ModuleState Booster { get; private set; }
+
+        public void Service(ulong player, YardAction action)
+        {
+            if (!Docked || player != Pilot || player == NoPilot) return;
+            switch (action)
+            {
+                case YardAction.BuyEngine when Engine == ModuleState.Unowned:
+                    if (Cargo.Spend(Yard.enginePrice)) Engine = ModuleState.Installed;
+                    break;
+                case YardAction.BuyBooster when Booster == ModuleState.Unowned:
+                    if (Cargo.Spend(Yard.boosterPrice)) Booster = ModuleState.Installed;
+                    break;
+                case YardAction.RemoveEngine when Engine == ModuleState.Installed:
+                    Engine = ModuleState.Stored;
+                    break;
+                case YardAction.RemoveBooster when Booster == ModuleState.Installed:
+                    Booster = ModuleState.Stored;
+                    break;
+                case YardAction.FitEngine when Engine == ModuleState.Stored:
+                    Engine = ModuleState.Installed;
+                    break;
+                case YardAction.FitBooster when Booster == ModuleState.Stored:
+                    Booster = ModuleState.Installed;
+                    break;
+                case YardAction.Repair:
+                    var defense = Combat.ShipDefense;
+                    if (Cargo.Spend(defense.MissingArmor * Yard.repairPerPoint)) defense.Repair();
+                    return;
+                default:
+                    return;
+            }
+            Ship.ApplyDrive(Engine == ModuleState.Installed ? Yard.speedBonus : 0f,
+                Booster == ModuleState.Installed ? Yard.accelerationBonus : 0f);
+        }
+
         public void BuyScrap(ulong player, int count)
         {
             if (Docked && player == Pilot && Pilot != NoPilot) Cargo.BuyScrap(count);
@@ -226,15 +315,16 @@ namespace SpaceMMO
             commandAge = 0f;
         }
 
-        public void SetDestination(ulong player, Vector2 destination)
+        public void SetDestination(ulong player, Vector2 destination, bool append)
         {
-            Vector2 offset = destination - Ship.Position;
-            if (!Docked && Pilot == player && Mathf.Abs(offset.x) <= sectorHalfExtent + 2f &&
-                Mathf.Abs(offset.y) <= sectorHalfExtent + 2f)
-            {
-                OrbitActive = false;
-                Ship.SetDestination(destination);
-            }
+            if (Docked || Pilot != player || !float.IsFinite(destination.x) || !float.IsFinite(destination.y))
+                return;
+            if (append && Ship.WaypointCount >= ShipSimulation.MaxWaypoints) return;
+            destination = Vector2.Min(Ship.SectorLimit, Vector2.Max(-Ship.SectorLimit, destination));
+            OrbitActive = false;
+            manual = default;
+            if (append) Ship.AppendWaypoint(destination);
+            else Ship.SetDestination(destination);
         }
 
         public void ResumeRoute(ulong player)
@@ -285,8 +375,7 @@ namespace SpaceMMO
                 brakingAfterTargetLoss = false;
             }
 
-            drone.Step(deltaTime);
-            reserveDrone.Step(deltaTime);
+            UpdateSector(deltaTime);
             if (Combat != null)
             {
                 Combat.Step(deltaTime, Ship.Position, Ship.Heading, drone, reserveDrone);
@@ -329,10 +418,14 @@ namespace SpaceMMO
             if (OrbitActive || Ship.RouteActive || Ship.Speed <= 0f)
                 brakingAfterTargetLoss = false;
             Ship.Step(command, Pilot != NoPilot && !brakingAfterTargetLoss, deltaTime, orbitVelocity);
+            Combat.SetProtected(Protected);
         }
 
         private DroneOrbit GetDrone(byte target) => target == 2 ? reserveDrone : drone;
     }
+
+    internal enum ModuleState : byte { Unowned, Stored, Installed }
+    internal enum YardAction : byte { BuyEngine, BuyBooster, RemoveEngine, RemoveBooster, FitEngine, FitBooster, Repair }
 
     internal struct FlightSnapshot
     {
@@ -341,6 +434,8 @@ namespace SpaceMMO
         public float Pitch;
         public float Bank;
         public Vector2 Destination;
+        public Vector2[] Waypoints;
+        public int WaypointCount;
         public bool HasDestination;
         public bool Docked;
         public bool RouteActive;
@@ -349,6 +444,9 @@ namespace SpaceMMO
         public Vector2 ReserveDronePosition;
         public Vector2 DroneLead;
         public Vector2 ReserveLead;
+        public byte Patrol;
+        public float SectorTime;
+        public bool Protected;
         public int DronesDestroyed;
         public int Credits, Gold, Scrap;
         public byte[] CargoSlots;
@@ -365,6 +463,7 @@ namespace SpaceMMO
         public int ReserveDroneShield;
         public int ShipShield;
         public int ShipArmor;
+        public ModuleState Engine, Booster;
         public int Respawns;
         public int ReserveDroneHealth;
         public byte WeaponTarget;

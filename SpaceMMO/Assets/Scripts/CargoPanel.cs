@@ -23,7 +23,10 @@ namespace SpaceMMO
         private readonly TMP_FontAsset font;
         private readonly RectTransform[] weapons;
         private readonly string[] details;
-        private readonly TMP_Text tooltip;
+        private readonly TMP_Text tooltip, performance, equipment, engineAction, boosterAction, repair;
+        private readonly float baseSpeed, baseAcceleration, turnRate;
+        private readonly int weaponCount;
+        public event System.Action<YardAction> ServiceRequested;
         private readonly RectTransform store;
         private bool canBuyOne, canBuyFive;
         private readonly TMP_Text sell, buyOne, buyFive, depart, status;
@@ -87,22 +90,26 @@ namespace SpaceMMO
             Center(20, 177, 212, 30, "Корабль экипажа", 17, Color.white);
             Frame(20, 226, 212, 366);
             Center(20, 234, 212, 32, "ХАРАКТЕРИСТИКИ", 17, Color.white);
-            Label(34, 275, 190, 84, $"Скорость: {speed:0.#} м/с\nУскорение: {acceleration:0.#} м/с²\nПоворот: {turn:0.#}°/с", 16, Muted);
+            baseSpeed = speed;
+            baseAcceleration = acceleration;
+            turnRate = turn;
+            weaponCount = guns.Length;
+            performance = Label(34, 275, 190, 84, "", 16, Muted);
             defense = Label(34, 363, 190, 60, "", 17, Cyan);
-            Label(34, 423, 190, 55, $"Оружие: {guns.Length}\nМодули: 0", 16, Muted);
+            equipment = Label(34, 423, 190, 55, "", 16, Muted);
             Box(panel, 34, 493, 184, 1, Edge);
             wallet = Label(34, 502, 190, 76, "", 17, Color.white);
             Frame(244, 70, 332, 144);
             Center(244, 73, 332, 31, "ОРУЖИЕ", 17, Color.white);
             Frame(244, 226, 332, 144);
             Center(244, 229, 332, 31, "МОДУЛИ", 17, Color.white);
+            engineAction = ModuleRow(261, "Двигатель", $"+{config.speedBonus:0.#} м/с");
+            boosterAction = ModuleRow(313, "Ускоритель", $"+{config.accelerationBonus:0.#} м/с²");
             weapons = new RectTransform[guns.Length];
             details = new string[guns.Length];
             for (int i = 0; i < 12; i++)
             {
                 int x = 256 + i % 6 * 52, y = 105 + i / 6 * 52;
-                Box(panel, x, y + 156, 48, 48, Slot);
-                Box(panel, x + 20, y + 176, 8, 8, Edge);
                 var tile = Box(panel, x, y, 48, 48, Slot);
                 if (i >= guns.Length)
                 {
@@ -158,6 +165,9 @@ namespace SpaceMMO
             ghost = Object.Instantiate(stacks[0], panel).GetComponent<RectTransform>();
             ghostCount = Object.Instantiate(counts[0], ghost);
             ghostCount.rectTransform.anchoredPosition = new Vector2(26, -29);
+            Box(panel, 604, 403, 478, 45, Tile);
+            repair = Label(604, 403, 478, 45, "", 17, Cyan);
+            repair.alignment = TextAlignmentOptions.Center;
             Label(605, 532, 477, 42, $"Лом: до {config.scrapPerSlot} ед. в ячейке     /     ?   Недоступно", 15, Muted);
             Center(20, 598, 1080, 42, "ЛКМ — переместить груз или вращать корабль      /      Смена снаряжения только на верфи      /      I или Esc — закрыть", 16, Muted);
             Hide();
@@ -170,6 +180,62 @@ namespace SpaceMMO
                 bounds.Encapsulate(mesh.bounds);
             model.position += camera.transform.position + Vector3.forward * 20 - bounds.center;
             camera.orthographicSize = Mathf.Max(bounds.extents.y, bounds.extents.x / 2) * 1.16f;
+        }
+
+        private TMP_Text ModuleRow(int y, string name, string bonus)
+        {
+            Box(panel, 256, y, 48, 46, Slot);
+            Center(256, y, 48, 46, name.Substring(0, 1), 22, Cyan);
+            Label(312, y, 115, 46, $"{name}\n<color=#56E4DF>{bonus}</color>", 14, Color.white);
+            Box(panel, 430, y, 134, 46, Tile);
+            var button = Label(430, y, 134, 46, "", 14, Cyan);
+            button.alignment = TextAlignmentOptions.Center;
+            return button;
+        }
+
+        private void ModuleButton(TMP_Text button, ModuleState module, int price, int balance)
+        {
+            bool dock = store.gameObject.activeSelf;
+            button.color = module == ModuleState.Unowned && balance < price ? Muted : Cyan;
+            button.text = module switch
+            {
+                ModuleState.Installed => dock ? "Снять" : "Установлен",
+                ModuleState.Stored => dock ? "Установить" : "На складе",
+                _ when !dock => "На верфи",
+                _ when balance < price => $"Нужно {price} кр.",
+                _ => $"Купить + монтаж\n{price} кр."
+            };
+        }
+
+        private void RefreshYard(FlightSnapshot state)
+        {
+            bool engine = state.Engine == ModuleState.Installed;
+            bool booster = state.Booster == ModuleState.Installed;
+            float speed = baseSpeed + (engine ? config.speedBonus : 0f);
+            float acceleration = baseAcceleration + (booster ? config.accelerationBonus : 0f);
+            performance.text = $"Скорость: {speed:0.#} м/с\nУскорение: {acceleration:0.#} м/с²\nПоворот: {turnRate:0.#}°/с";
+            equipment.text = $"Оружие: {weaponCount}\nМодули: {(engine ? 1 : 0) + (booster ? 1 : 0)} / 2";
+            ModuleButton(engineAction, state.Engine, config.enginePrice, state.Credits);
+            ModuleButton(boosterAction, state.Booster, config.boosterPrice, state.Credits);
+            int cost = (hull.armor - state.ShipArmor) * config.repairPerPoint;
+            repair.color = cost > 0 && state.Credits >= cost ? Cyan : Muted;
+            repair.text = !store.gameObject.activeSelf ? "Обслуживание доступно пилоту на верфи" :
+                cost == 0 ? "Броня полностью восстановлена" :
+                state.Credits < cost ? $"Для ремонта нужно {cost} кр." : $"Восстановить броню за {cost} кр.";
+        }
+
+        private void RequestModule(bool engine)
+        {
+            var module = engine ? previous.Engine : previous.Booster;
+            if (module == ModuleState.Unowned && previous.Credits < (engine ? config.enginePrice : config.boosterPrice))
+                return;
+            YardAction action = module switch
+            {
+                ModuleState.Installed => engine ? YardAction.RemoveEngine : YardAction.RemoveBooster,
+                ModuleState.Stored => engine ? YardAction.FitEngine : YardAction.FitBooster,
+                _ => engine ? YardAction.BuyEngine : YardAction.BuyBooster
+            };
+            ServiceRequested?.Invoke(action);
         }
 
         private TMP_Text StoreRow(int y, int width, int dx, Color color)
@@ -225,6 +291,14 @@ namespace SpaceMMO
         {
             if (pressed)
             {
+                if (store.gameObject.activeSelf)
+                {
+                    if (RectTransformUtility.RectangleContainsScreenPoint(engineAction.rectTransform, point)) RequestModule(true);
+                    else if (RectTransformUtility.RectangleContainsScreenPoint(boosterAction.rectTransform, point)) RequestModule(false);
+                    else if (RectTransformUtility.RectangleContainsScreenPoint(repair.rectTransform, point) &&
+                        previous.ShipArmor < hull.armor && previous.Credits >= (hull.armor - previous.ShipArmor) * config.repairPerPoint)
+                        ServiceRequested?.Invoke(YardAction.Repair);
+                }
                 if (store.gameObject.activeSelf && RectTransformUtility.RectangleContainsScreenPoint(store, point))
                 {
                     bool Hit(TMP_Text button) => RectTransformUtility.RectangleContainsScreenPoint(button.rectTransform, point);
@@ -301,6 +375,9 @@ namespace SpaceMMO
 
         public void Refresh(FlightSnapshot state)
         {
+            if (previous.Credits != state.Credits || previous.ShipArmor != state.ShipArmor ||
+                previous.Engine != state.Engine || previous.Booster != state.Booster)
+                RefreshYard(state);
             if (store.gameObject.activeSelf && (previous.Credits != state.Credits || previous.Scrap != state.Scrap))
                 UpdateStore(state);
             if (previous.Credits != state.Credits || previous.Gold != state.Gold)

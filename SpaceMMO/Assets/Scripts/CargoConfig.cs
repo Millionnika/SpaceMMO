@@ -14,6 +14,12 @@ namespace SpaceMMO
         [Min(1)] public int maxGold = 5;
         [Min(1)] public int scrapPrice = 10;
         [Min(1)] public int buyPrice = 15;
+        [Header("Shipyard")]
+        [Min(1)] public int enginePrice = 300;
+        [Min(0)] public float speedBonus = 2f;
+        [Min(1)] public int boosterPrice = 200;
+        [Min(0)] public float accelerationBonus = 2f;
+        [Min(1)] public int repairPerPoint = 1;
         public int PurchasePrice => Mathf.Max(scrapPrice, buyPrice);
         public int Capacity => slots * scrapPerSlot;
     }
@@ -35,6 +41,13 @@ namespace SpaceMMO
             if (random.Next(100) < config.goldChance)
                 Gold += random.Next(config.minGold, Mathf.Max(config.minGold, config.maxGold) + 1);
             AddScrap();
+        }
+
+        public bool Spend(int price)
+        {
+            if (price <= 0 || Credits < price) return false;
+            Credits -= price;
+            return true;
         }
 
         public void BuyScrap(int count)

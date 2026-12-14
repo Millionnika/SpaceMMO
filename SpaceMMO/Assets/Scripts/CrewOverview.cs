@@ -18,6 +18,7 @@ namespace SpaceMMO
         [SerializeField] private Image[] cooldowns;
         [SerializeField] private TMP_Text[] labels;
         [SerializeField] private TMP_Text[] assignments;
+        private int patrol = -1;
         private readonly string[] numbers = { "1 ", "2 ", "3 ", "4 " };
 
         internal void ClearTargets() => pinned[0] = pinned[1] = false;
@@ -58,6 +59,19 @@ namespace SpaceMMO
             if (!visible)
                 return;
 
+            if (patrol != state.Patrol)
+            {
+                patrol = state.Patrol;
+                string type = patrol < 3 ? "Drone" : patrol < 6 ? "Escort" : "Heavy";
+                for (int i = 0; i < 2; i++)
+                {
+                    string name = type + "  D-" + (i + 1);
+                    foreach (var label in rows[i].GetComponentsInChildren<TMP_Text>(true))
+                        if (label != distances[i] && label.text.Contains("D-")) label.text = name;
+                    foreach (var label in cards[i].GetComponentsInChildren<TMP_Text>(true))
+                        if (label != assignments[i] && label.text.Contains("D-")) label.text = name;
+                }
+            }
             for (int i = 0; i < 2; i++)
             {
                 bool active = target == i + 1;
@@ -84,7 +98,7 @@ namespace SpaceMMO
                 shields[i].fillAmount = (float)(i == 0 ? state.DroneShield : state.ReserveDroneShield) / defense.shield;
             }
 
-            bool available = gunner || state.Gunner == FlightAuthority.NoPilot;
+            bool available = !state.Protected && (gunner || state.Gunner == FlightAuthority.NoPilot);
             for (int i = 0; i < slots.Length; i++)
             {
                 var rail = state.Rails[i];
@@ -100,7 +114,7 @@ namespace SpaceMMO
                 labels[i].color = rail.Retarget ? Color.yellow : Color.white;
             }
             fire.color = available && state.AutoFire ? selected : idle;
-            fireLabel.SetText(!available ? "Crew controls weapons" :
+            fireLabel.SetText(state.Protected ? "SAFE ZONE   |   Weapons offline" : !available ? "Crew controls weapons" :
                 state.AutoFire ? "Space  Stop all   |   G  Sight" : "Space  Arm all   |   G  Sight");
         }
     }
