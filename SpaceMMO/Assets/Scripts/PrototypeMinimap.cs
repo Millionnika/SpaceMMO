@@ -119,6 +119,61 @@ namespace SpaceMMO
 
         internal float HalfExtent => halfExtent;
 
+        private TMP_Text navigationTab, weaponsTab;
+        private int tabState = -1;
+
+        internal void ShowCaptainTabs(bool captain, bool weapons, FlightSnapshot state, ulong local,
+            TMP_FontAsset font)
+        {
+            if (captain && navigationTab == null)
+            {
+                navigationTab = CreateCaptainTab(font, -85);
+                weaponsTab = CreateCaptainTab(font, 85);
+            }
+            if (navigationTab == null) return;
+            navigationTab.gameObject.SetActive(captain);
+            weaponsTab.gameObject.SetActive(captain);
+            if (!captain) return;
+
+            bool navBusy = state.Pilot != FlightAuthority.NoPilot && state.Pilot != local;
+            bool gunBusy = state.Gunner != FlightAuthority.NoPilot && state.Gunner != local;
+            int mode = (weapons ? 1 : 0) | (navBusy ? 2 : 0) | (gunBusy ? 4 : 0);
+            if (mode == tabState) return;
+            tabState = mode;
+            navigationTab.text = navBusy ? "F1  Навигация занята" : "F1  Навигация";
+            weaponsTab.text = gunBusy ? "F2  Оружие занято" : "F2  Оружие";
+            navigationTab.color = navBusy ? Color.gray : weapons ? Color.white : Color.cyan;
+            weaponsTab.color = gunBusy ? Color.gray : weapons ? Color.cyan : Color.white;
+        }
+
+        private TMP_Text CreateCaptainTab(TMP_FontAsset font, float offset)
+        {
+            var background = new GameObject("Captain tab", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            var rect = background.rectTransform;
+            rect.SetParent(controls.canvas.rootCanvas.transform, false);
+            rect.anchorMin = rect.anchorMax = new Vector2(.5f, 1f);
+            rect.anchoredPosition = new Vector2(offset, -55f);
+            rect.sizeDelta = new Vector2(166f, 28f);
+            background.color = new Color(.05f, .11f, .17f, .95f);
+            background.raycastTarget = false;
+            var text = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI)).GetComponent<TMP_Text>();
+            text.rectTransform.SetParent(rect, false);
+            text.rectTransform.anchorMin = Vector2.zero;
+            text.rectTransform.anchorMax = Vector2.one;
+            text.rectTransform.sizeDelta = Vector2.zero;
+            text.font = font;
+            text.fontSize = 14f;
+            text.alignment = TextAlignmentOptions.Center;
+            text.raycastTarget = false;
+            return text;
+        }
+
+        internal bool TryCaptainTab(Vector2 point, out bool weapons)
+        {
+            weapons = RectTransformUtility.RectangleContainsScreenPoint(weaponsTab.rectTransform, point);
+            return weapons || RectTransformUtility.RectangleContainsScreenPoint(navigationTab.rectTransform, point);
+        }
+
         internal void Layout(bool helm, bool sight)
         {
             map.anchorMin = map.anchorMax = helm ? Vector2.zero : Vector2.one;

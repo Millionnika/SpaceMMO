@@ -15,6 +15,7 @@ namespace SpaceMMO
         [SerializeField] private CharacterController player;
         [SerializeField] private Transform console;
         [SerializeField] private Transform gunConsole;
+        [SerializeField] private Transform captainConsole;
         [SerializeField] private Transform shell;
         [SerializeField] private PrototypeMinimap minimap;
         [SerializeField] private PrototypeNetwork network;
@@ -89,6 +90,7 @@ namespace SpaceMMO
                 maxSpeed, acceleration, braking, turnRate, arrivalRadius);
             var authority = new FlightAuthority(simulation, BridgePoint(console.position),
                 consoleRange, minimap.HalfExtent, CreatePatrol(drone), CreatePatrol(reserveDrone));
+            authority.CaptainConsole = BridgePoint(captainConsole.position);
             authority.SetWeapons(BridgePoint(gunConsole.position), new DroneCombat(
                 shipDefense, droneDefense, shellDamage, gunRange, fireInterval, shellTravelTime, railguns, droneGun, alertRange));
             for (int i = 0; i < railShells.Length; i++)
@@ -210,6 +212,19 @@ namespace SpaceMMO
             if (piloting != network.HasLocalSeat || gunning != network.HasLocalGun)
                 SetStation(network.HasLocalSeat, network.HasLocalGun);
             var snapshot = network.Snapshot;
+            bool captain = snapshot.Captain == network.LocalId && (piloting || gunning);
+            minimap.ShowCaptainTabs(captain, gunning, snapshot, network.LocalId, inventoryFont);
+            if (captain)
+            {
+                if (keyboard?.f1Key.wasPressedThisFrame == true) network.SelectCaptainTab(false);
+                else if (keyboard?.f2Key.wasPressedThisFrame == true) network.SelectCaptainTab(true);
+                if (!sight && mouse != null && mouse.leftButton.wasPressedThisFrame &&
+                    minimap.TryCaptainTab(mouse.position.ReadValue(), out bool weapons))
+                {
+                    network.SelectCaptainTab(weapons);
+                    return;
+                }
+            }
             bool canFire = gunning || (piloting && snapshot.Gunner == FlightAuthority.NoPilot);
             if (sight && !canFire)
                 SetSight(false);
@@ -243,6 +258,8 @@ namespace SpaceMMO
         {
             if (piloting || gunning)
                 network.RequestSeat(true);
+            else if (NearestStation() == captainConsole)
+                network.RequestCaptain();
             else if (NearestStation() == gunConsole)
                 network.RequestGun();
             else if (NearestStation() == console)
@@ -525,8 +542,11 @@ namespace SpaceMMO
             Vector3 position = player.transform.position;
             float helmDistance = (position - console.position).sqrMagnitude;
             float gunDistance = (position - gunConsole.position).sqrMagnitude;
-            if (Mathf.Min(helmDistance, gunDistance) > consoleRange * consoleRange)
+            float captainDistance = (position - captainConsole.position).sqrMagnitude;
+            float nearest = Mathf.Min(Mathf.Min(helmDistance, gunDistance), captainDistance);
+            if (nearest > consoleRange * consoleRange)
                 return null;
+            if (nearest == captainDistance) return captainConsole;
             return helmDistance <= gunDistance ? console : gunConsole;
         }
 
@@ -606,6 +626,8 @@ namespace SpaceMMO
                 if (shipState.Docked) state = 16;
                 else if (Vector2.Distance(shipState.Position, portPosition) <= dockRadius) state = 15;
             }
+            if (!piloting && !gunning && station == captainConsole)
+                state = shipState.Captain == FlightAuthority.NoPilot ? 17 : 18;
             bool autoRetarget = piloting ? shipState.PilotAutoRetarget : gunning && shipState.GunAutoRetarget;
             if (state == hudState && networkStatus == network.Status && hudAutoFire == shipState.AutoFire &&
                 hudAutoRetarget == autoRetarget)
@@ -619,6 +641,8 @@ namespace SpaceMMO
             {
                 15 => "B  Dock at station    |    E  Leave seat",
                 16 => "I  Station market    |    B  Undock    |    E  Leave",
+                17 => "E  Captain console",
+                18 => "Captain console occupied",
                 1 => "E  Pilot seat",
                 2 => "WASD  Fly    |    Click map  Set course    |    E  Leave seat",
                 3 => "Autopilot active    |    WASD  Take over    |    E  Leave seat",

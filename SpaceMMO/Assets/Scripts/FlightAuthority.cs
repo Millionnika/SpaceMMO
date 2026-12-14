@@ -70,6 +70,43 @@ namespace SpaceMMO
             this.reserveDrone = reserveDrone;
         }
 
+        public ulong Captain { get; private set; } = NoPilot;
+        public Vector2 CaptainConsole { private get; set; }
+
+        public void ClaimCaptain(ulong player, Vector2 position)
+        {
+            if (Captain != NoPilot || Pilot == player || Gunner == player ||
+                (position - CaptainConsole).sqrMagnitude > rangeSquared)
+                return;
+            if (Pilot != NoPilot && Gunner != NoPilot)
+                return;
+            Captain = player;
+            SelectCaptainTab(player, Pilot != NoPilot);
+        }
+
+        public void SelectCaptainTab(ulong player, bool weapons)
+        {
+            if (player == NoPilot || Captain != player)
+                return;
+            ulong owner = weapons ? Gunner : Pilot;
+            if (owner != NoPilot)
+                return;
+            if (weapons)
+            {
+                if (Pilot == player)
+                {
+                    Pilot = NoPilot;
+                    manual = default;
+                }
+                Gunner = player;
+            }
+            else
+            {
+                if (Gunner == player) Gunner = NoPilot;
+                Pilot = player;
+            }
+        }
+
         public void ClaimSeat(ulong player, Vector2 position)
         {
             if (Pilot == NoPilot && Gunner != player && (position - console).sqrMagnitude <= rangeSquared)
@@ -138,6 +175,7 @@ namespace SpaceMMO
 
         public void Release(ulong player)
         {
+            if (Captain == player) Captain = NoPilot;
             if (Gunner == player)
             {
                 Gunner = NoPilot;
@@ -319,6 +357,7 @@ namespace SpaceMMO
         public byte OrbitPreset;
         public float OrbitDistance;
         public ulong Gunner;
+        public ulong Captain;
         public int DroneHealth;
         public int DroneShield;
         public int ReserveDroneShield;
