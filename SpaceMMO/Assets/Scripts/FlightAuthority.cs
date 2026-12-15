@@ -262,6 +262,52 @@ namespace SpaceMMO
         public ModuleState Engine { get; private set; }
         public ModuleState Booster { get; private set; }
 
+        public int GeneratorSlots { get; set; }
+        public byte SpeedOwned { get; private set; }
+        public byte SpeedFitted { get; private set; }
+        public byte ShieldOwned { get; private set; }
+        public byte ShieldFitted { get; private set; }
+
+        public void ChangeGenerator(ulong player, bool shield, int operation)
+        {
+            if (!Docked || player != Pilot || player == NoPilot) return;
+            byte owned = shield ? ShieldOwned : SpeedOwned;
+            byte fitted = shield ? ShieldFitted : SpeedFitted;
+            if (operation == -1)
+            {
+                if (fitted == 0) return;
+                fitted--;
+            }
+            else
+            {
+                if (SpeedFitted + ShieldFitted >= GeneratorSlots) return;
+                if (operation == 1)
+                {
+                    if (fitted >= owned) return;
+                }
+                else if (operation == 2)
+                {
+                    if (owned >= GeneratorSlots || !Cargo.Spend(shield ? Yard.shieldGeneratorPrice : Yard.speedGeneratorPrice)) return;
+                    owned++;
+                }
+                else return;
+                fitted++;
+            }
+
+            if (shield)
+            {
+                ShieldOwned = owned;
+                ShieldFitted = fitted;
+                Combat.ShipDefense.SetShieldBonus(ShieldFitted * Yard.generatorShield);
+            }
+            else
+            {
+                SpeedOwned = owned;
+                SpeedFitted = fitted;
+            }
+            ApplyDrive();
+        }
+
         public void Service(ulong player, YardAction action)
         {
             if (!Docked || player != Pilot || player == NoPilot) return;
@@ -292,7 +338,13 @@ namespace SpaceMMO
                 default:
                     return;
             }
-            Ship.ApplyDrive(Engine == ModuleState.Installed ? Yard.speedBonus : 0f,
+            ApplyDrive();
+        }
+
+        private void ApplyDrive()
+        {
+            float engineBonus = Engine == ModuleState.Installed ? Yard.speedBonus : 0f;
+            Ship.ApplyDrive(engineBonus + SpeedFitted * Yard.generatorSpeed,
                 Booster == ModuleState.Installed ? Yard.accelerationBonus : 0f);
         }
 
@@ -461,7 +513,8 @@ namespace SpaceMMO
         public int DroneHealth;
         public int DroneShield;
         public int ReserveDroneShield;
-        public int ShipShield;
+        public int ShipShield, MaxShipShield;
+        public byte SpeedOwned, SpeedFitted, ShieldOwned, ShieldFitted;
         public int ShipArmor;
         public ModuleState Engine, Booster;
         public int Respawns;

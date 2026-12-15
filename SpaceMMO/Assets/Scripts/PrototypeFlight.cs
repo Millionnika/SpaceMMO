@@ -9,8 +9,7 @@ namespace SpaceMMO
         [SerializeField] private Camera flightCamera;
         [SerializeField] private Camera interiorCamera;
         [SerializeField] private Camera windowCamera;
-        [SerializeField, Range(0f, 45f)] private float pilotPitchLimit = 45f;
-        [SerializeField, Range(0f, 30f)] private float pilotBank = 12f;
+        [SerializeField] private HullDefinition hull;
         private Vector2 pilotLookRate;
         [SerializeField, Range(0f, 20f)] private float pilotLookDown = 7f;
         [SerializeField] private Transform bridgeInterior;
@@ -31,16 +30,13 @@ namespace SpaceMMO
         [SerializeField, Min(0.1f)] private float orbitSpeed = 4f;
         [SerializeField] private Vector3 orbitRadii = new Vector3(6f, 10f, 14f);
         [SerializeField, Min(1f)] private float droneClickRadius = 24f;
-        [SerializeField, Min(0.1f)] private float maxSpeed = 8f;
-        [SerializeField, Min(0.1f)] private float acceleration = 5f;
-        [SerializeField, Min(0.1f)] private float braking = 9f;
-        [SerializeField, Min(0.1f)] private float turnRate = 130f;
-        [SerializeField, Min(0.05f)] private float arrivalRadius = 0.6f;
         [SerializeField, Min(0.1f)] private float walkSpeed = 4f;
         [SerializeField, Min(0.01f)] private float lookSensitivity = 0.15f;
         [SerializeField, Min(0.1f)] private float consoleRange = 2.4f;
         [SerializeField] private DefenseConfig droneDefense;
-        [SerializeField] private DefenseConfig shipDefense;
+        [SerializeField, Tooltip("Стартовое оснащение прототипа: щит добавляется к базовому щиту корпуса.")]
+        private DefenseConfig shipDefense;
+        private bool ownsShipDefense;
         [SerializeField, Min(1)] private int shellDamage = 25;
         [SerializeField, Min(1f)] private float gunRange = 16f;
         [SerializeField, Min(0.1f)] private float fireInterval = 1.15f;
@@ -77,7 +73,7 @@ namespace SpaceMMO
         private GameObject secondLeadMarker;
         private string networkStatus;
         [SerializeField] private CargoConfig cargoConfig;
-        [SerializeField] private Texture2D railIcon;
+        [SerializeField] private Texture2D railIcon, driveIcon, boosterIcon, shieldIcon;
         [SerializeField] private TMPro.TMP_FontAsset inventoryFont;
         [SerializeField] private Transform berth;
         [SerializeField, Min(1)] private float dockRadius = 3;
@@ -102,9 +98,30 @@ namespace SpaceMMO
 
         private void Awake()
         {
+            if (hull == null)
+            {
+                Debug.LogError("PrototypeFlight: не назначен корпус корабля (HullDefinition).", this);
+                enabled = false;
+                return;
+            }
+            var startingEquipment = shipDefense;
+            if (startingEquipment != null)
+            {
+                shipDefense = Instantiate(startingEquipment);
+                shipDefense.armor = hull.armor;
+                shipDefense.shield = hull.shield + startingEquipment.shield;
+            }
+            else
+            {
+                shipDefense = ScriptableObject.CreateInstance<DefenseConfig>();
+                shipDefense.armor = hull.armor;
+                shipDefense.shield = hull.shield;
+            }
+            ownsShipDefense = true;
             Vector3 position = ship.position;
             var simulation = new ShipSimulation(new Vector2(position.x, position.z), ship.eulerAngles.y,
-                maxSpeed, acceleration, braking, turnRate, arrivalRadius, pilotPitchLimit, pilotBank);
+                hull.maxSpeed, hull.acceleration, hull.braking, hull.turnRate, hull.arrivalRadius,
+                hull.pilotPitchLimit, hull.pilotBank);
             var authority = new FlightAuthority(simulation, BridgePoint(console.position),
                 consoleRange, sectorSize * .5f, CreatePatrol(drone), CreatePatrol(reserveDrone));
             authority.CaptainConsole = BridgePoint(captainConsole.position);
@@ -125,11 +142,15 @@ namespace SpaceMMO
             reserveScale = reserveDrone.localScale;
             traffic = new SectorTraffic(ship, drone, shell, incomingMaterial);
             minimap.SetPort(portPosition, inventoryFont, dockRadius);
+            cargoConfig = Instantiate(cargoConfig);
+            cargoConfig.ConfigureHold(hull.cargoCapacity);
             authority.Cargo = new ShipCargo(cargoConfig);
             authority.Yard = cargoConfig;
-            inventory = new CargoPanel(transform, cargoConfig, shipDefense, railguns,
-                ship, railIcon, inventoryFont, maxSpeed, acceleration, turnRate);
+            authority.GeneratorSlots = Mathf.Clamp(hull.generalSlots, 0, byte.MaxValue);
+            inventory = new CargoPanel(transform, cargoConfig, hull, railguns,
+                ship, railIcon, driveIcon, boosterIcon, shieldIcon, inventoryFont, authority.GeneratorSlots);
             inventory.ServiceRequested += network.Service;
+            inventory.GeneratorRequested += network.ChangeGenerator;
             inventory.MoveRequested += network.MoveCargo;
             inventory.BuyRequested += network.BuyScrap;
             inventory.SellRequested += network.SellScrap;
@@ -213,17 +234,20 @@ namespace SpaceMMO
             if (atStore != canTrade)
             {
                 atStore = canTrade;
-                inventory.SetStore(canTrade);
+                inventory.SetDocked(canTrade);
                 if (!canTrade && inventory.Open)
                 {
                     inventory.Hide();
                     SetCursorCaptured(restoreCursor);
                 }
             }
-            if ((arrived || (keyboard != null && keyboard.iKey.wasPressedThisFrame)) && !inventory.Open)
+            bool inventoryKey = keyboard != null && keyboard.iKey.wasPressedThisFrame;
+            bool marketKey = canTrade && keyboard != null && keyboard.kKey.wasPressedThisFrame;
+            if (arrived || (inventoryKey && (!inventory.Open || inventory.Trading)) ||
+                (marketKey && (!inventory.Open || !inventory.Trading)))
             {
-                restoreCursor = cursorCaptured;
-                inventory.Show(network.Snapshot);
+                if (!inventory.Open) restoreCursor = cursorCaptured;
+                inventory.Show(network.Snapshot, arrived || marketKey);
                 SetCursorCaptured(false);
                 network.LocalCommand = default;
                 return;
@@ -234,9 +258,13 @@ namespace SpaceMMO
                 if (canTrade && keyboard != null && keyboard.bKey.wasPressedThisFrame)
                     network.ToggleDock();
                 if (mouse != null)
-                    inventory.Pointer(mouse.position.ReadValue(), mouse.leftButton.wasPressedThisFrame,
+                {
+                    Vector2 point = mouse.position.ReadValue();
+                    inventory.Scroll(point, mouse.scroll.ReadValue().y);
+                    inventory.Pointer(point, mouse.leftButton.wasPressedThisFrame,
                         mouse.leftButton.isPressed, mouse.delta.ReadValue());
-                if ((keyboard != null && (keyboard.iKey.wasPressedThisFrame || keyboard.escapeKey.wasPressedThisFrame)) ||
+                }
+                if (inventoryKey || marketKey || (keyboard != null && keyboard.escapeKey.wasPressedThisFrame) ||
                     (mouse != null && mouse.leftButton.wasPressedThisFrame && inventory.CloseHit(mouse.position.ReadValue())))
                 {
                     inventory.Hide();
@@ -323,7 +351,7 @@ namespace SpaceMMO
             {
                 float seconds = Mathf.Max(Time.unscaledDeltaTime, .001f);
                 Vector2 motion = mouse.delta.ReadValue();
-                Vector2 target = motion * (lookSensitivity / (seconds * turnRate));
+                Vector2 target = motion * (lookSensitivity / (seconds * hull.turnRate));
                 target = new Vector2(Mathf.Clamp(target.x, -1f, 1f), Mathf.Clamp(-target.y, -1f, 1f));
                 pilotLookRate = Vector2.Lerp(pilotLookRate, target, 1f - Mathf.Exp(-24f * seconds));
                 if (pilotLookRate.sqrMagnitude < .0004f)
@@ -634,6 +662,9 @@ namespace SpaceMMO
 
         private void OnDestroy()
         {
+            if (ownsShipDefense && shipDefense != null)
+                Destroy(shipDefense);
+            if (inventory != null) Destroy(cargoConfig);
             inventory?.Dispose();
             sectorMap?.Dispose();
             traffic?.Dispose();
@@ -745,7 +776,7 @@ namespace SpaceMMO
             string controls = state switch
             {
                 15 => "B  Dock at station    |    E  Leave seat",
-                16 => "I  Station market    |    B  Undock    |    E  Leave",
+                16 => "K  Market    |    I  Inventory    |    B  Undock    |    E  Leave",
                 17 => "E  Captain console",
                 18 => "Captain console occupied",
                 1 => "E  Pilot seat",

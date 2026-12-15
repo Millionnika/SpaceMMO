@@ -17,7 +17,7 @@ namespace SpaceMMO
         private const int ActionPayloadSize = sizeof(byte) + PointSize;
         private const int SnapshotPayloadSize =
             9 * PointSize + 8 * sizeof(float) + 8 * sizeof(bool) + 3 * sizeof(byte) +
-            3 * sizeof(ulong) + 12 * sizeof(int) + CargoConfig.MaxSlots * sizeof(byte) + 3 * sizeof(byte) +
+            3 * sizeof(ulong) + 13 * sizeof(int) + 4 * sizeof(byte) + CargoConfig.MaxSlots * sizeof(byte) + 3 * sizeof(byte) +
             DroneCombat.ProjectileCount * (sizeof(byte) + 2 * sizeof(bool) + sizeof(int) + sizeof(float) + 2 * PointSize);
 
         [SerializeField] private string address = "127.0.0.1";
@@ -81,6 +81,9 @@ namespace SpaceMMO
                     DroneShield = combat.Shield(1),
                     ReserveDroneShield = combat.Shield(2),
                     ShipShield = combat.ShipDefense.Shield,
+                    MaxShipShield = combat.ShipDefense.MaxShield,
+                    SpeedOwned = authority.SpeedOwned, SpeedFitted = authority.SpeedFitted,
+                    ShieldOwned = authority.ShieldOwned, ShieldFitted = authority.ShieldFitted,
                     ShipArmor = combat.ShipDefense.Armor,
                     Engine = authority.Engine,
                     Booster = authority.Booster,
@@ -110,7 +113,7 @@ namespace SpaceMMO
         private enum ActionKind : byte
         {
             ClaimSeat, ReleaseSeat, Route, Resume, SelectTarget, Orbit, OrbitPreset, ClaimGunner,
-            WeaponLock, AutoFire, AutoRetarget, FireManual, ToggleRail, RailRetarget, MoveCargo, Dock, Sell, Buy, ClaimCaptain, CaptainTab, AppendRoute, Service
+            WeaponLock, AutoFire, AutoRetarget, FireManual, ToggleRail, RailRetarget, MoveCargo, Dock, Sell, Buy, ClaimCaptain, CaptainTab, AppendRoute, Service, Generator
         }
 
         internal void Initialize(FlightAuthority flightAuthority)
@@ -120,7 +123,7 @@ namespace SpaceMMO
             manager.NetworkConfig.NetworkTransport = GetComponent<UnityTransport>();
             manager.NetworkConfig.EnableSceneManagement = false;
             manager.NetworkConfig.ConnectionApproval = true;
-            manager.NetworkConfig.ProtocolVersion = 19;
+            manager.NetworkConfig.ProtocolVersion = 20;
             manager.ConnectionApprovalCallback = ApproveConnection;
             manager.OnClientConnectedCallback += Connected;
             manager.OnClientDisconnectCallback += Disconnected;
@@ -222,6 +225,9 @@ namespace SpaceMMO
         }
 
         internal void ToggleDock() => SendAction(ActionKind.Dock, default);
+        internal void ChangeGenerator(bool shield, int operation) =>
+            SendAction(ActionKind.Generator, new Vector2(shield ? 1f : 0f, operation));
+
         internal void Service(YardAction action) => SendAction(ActionKind.Service, new Vector2((byte)action, 0));
         internal void BuyScrap(int count) => SendAction(ActionKind.Buy, new Vector2(count, 0));
         internal void SellScrap() => SendAction(ActionKind.Sell, default);
@@ -270,6 +276,9 @@ namespace SpaceMMO
                     break;
                 case ActionKind.Buy when point.x is 1f or 5f:
                     authority.BuyScrap(sender, (int)point.x);
+                    break;
+                case ActionKind.Generator when (point.x is 0f or 1f) && (point.y is -1f or 1f or 2f):
+                    authority.ChangeGenerator(sender, point.x == 1f, (int)point.y);
                     break;
                 case ActionKind.Service when point.x >= 0 && point.x <= (byte)YardAction.Repair && point.x == (int)point.x:
                     authority.Service(sender, (YardAction)(byte)point.x);
@@ -401,6 +410,11 @@ namespace SpaceMMO
             writer.WriteValueSafe(state.DroneShield);
             writer.WriteValueSafe(state.ReserveDroneShield);
             writer.WriteValueSafe(state.ShipShield);
+            writer.WriteValueSafe(state.MaxShipShield);
+            writer.WriteValueSafe(state.SpeedOwned);
+            writer.WriteValueSafe(state.SpeedFitted);
+            writer.WriteValueSafe(state.ShieldOwned);
+            writer.WriteValueSafe(state.ShieldFitted);
             writer.WriteValueSafe(state.ShipArmor);
             writer.WriteValueSafe((byte)state.Engine);
             writer.WriteValueSafe((byte)state.Booster);
@@ -472,6 +486,11 @@ namespace SpaceMMO
             reader.ReadValueSafe(out received.DroneShield);
             reader.ReadValueSafe(out received.ReserveDroneShield);
             reader.ReadValueSafe(out received.ShipShield);
+            reader.ReadValueSafe(out received.MaxShipShield);
+            reader.ReadValueSafe(out received.SpeedOwned);
+            reader.ReadValueSafe(out received.SpeedFitted);
+            reader.ReadValueSafe(out received.ShieldOwned);
+            reader.ReadValueSafe(out received.ShieldFitted);
             reader.ReadValueSafe(out received.ShipArmor);
             reader.ReadValueSafe(out byte engine);
             reader.ReadValueSafe(out byte booster);

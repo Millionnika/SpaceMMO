@@ -16,6 +16,15 @@ namespace SpaceMMO
         private readonly DefenseConfig config;
         private float delay;
         private float accumulated;
+        public int MaxShield => config.shield + bonusShield;
+        private int bonusShield;
+
+        public void SetShieldBonus(int bonus)
+        {
+            bonusShield = bonus;
+            Shield = Mathf.Min(Shield, MaxShield);
+        }
+
         public int Shield { get; private set; }
         public int Armor { get; private set; }
 
@@ -27,7 +36,7 @@ namespace SpaceMMO
 
         public void Restore()
         {
-            Shield = config.shield;
+            Shield = MaxShield;
             Armor = config.armor;
             delay = accumulated = 0f;
         }
@@ -48,13 +57,13 @@ namespace SpaceMMO
 
         public void Step(float dt)
         {
-            if (Armor == 0 || Shield >= config.shield)
+            if (Armor == 0 || Shield >= MaxShield)
                 return;
             float wait = Mathf.Min(dt, delay);
             delay -= wait;
             accumulated += (dt - wait) * config.rechargePerSecond;
             int points = Mathf.FloorToInt(accumulated);
-            Shield = Mathf.Min(config.shield, Shield + points);
+            Shield = Mathf.Min(MaxShield, Shield + points);
             accumulated -= points;
         }
     }

@@ -1,0 +1,40 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 13d840c7b3cbc984f936f965cab13ce4, type: 3}
+  m_Name: Hull_Korsar
+  m_EditorClassIdentifier: Assembly-CSharp::SpaceMMO.HullDefinition
+  id: korsar
+  displayName: "\u041A\u043E\u0440\u0441\u0430\u0440"
+  shipClass: "\u0424\u0440\u0435\u0433\u0430\u0442"
+  description: "\u0424\u0440\u0435\u0433\u0430\u0442 \u0441 \u043F\u043E\u0432\u044B\u0448\u0435\u043D\u043D\u043E\u0439
+    \u043F\u0440\u043E\u0447\u043D\u043E\u0441\u0442\u044C\u044E \u0438 \u0432\u043C\u0435\u0441\u0442\u0438\u043C\u043E\u0441\u0442\u044C\u044E
+    \u0442\u0440\u044E\u043C\u0430."
+  hullModel: {fileID: 0}
+  price: 15000
+  maxSpeed: 9
+  acceleration: 4.5
+  braking: 9
+  turnRate: 110
+  arrivalRadius: 0.6
+  pilotPitchLimit: 45
+  pilotBank: 12
+  armor: 210
+  shield: 0
+  weaponSlots: 6
+  generalSlots: 8
+  specialSlots: 3
+  missileSlots: 1
+  upgradeSlots: 2
+  controlledTurrets: 1
+  maxLockedTargets: 5
+  cargoCapacity: 600
+  crewCapacity: 3

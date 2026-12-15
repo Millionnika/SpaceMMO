@@ -20,8 +20,19 @@ namespace SpaceMMO
         [Min(1)] public int boosterPrice = 200;
         [Min(0)] public float accelerationBonus = 2f;
         [Min(1)] public int repairPerPoint = 1;
+        [Min(1)] public int speedGeneratorPrice = 150;
+        [Min(0)] public float generatorSpeed = .5f;
+        [Min(1)] public int shieldGeneratorPrice = 150;
+        [Min(0)] public int generatorShield = 20;
         public int PurchasePrice => Mathf.Max(scrapPrice, buyPrice);
-        public int Capacity => slots * scrapPerSlot;
+        private int configuredCapacity = -1;
+        public int Capacity => configuredCapacity < 0 ? slots * scrapPerSlot : configuredCapacity;
+
+        public void ConfigureHold(int capacity)
+        {
+            configuredCapacity = Mathf.Clamp(capacity, 0, slots * byte.MaxValue);
+            scrapPerSlot = Mathf.Max(scrapPerSlot, Mathf.CeilToInt((float)Capacity / slots));
+        }
     }
 
     internal sealed class ShipCargo
@@ -59,6 +70,7 @@ namespace SpaceMMO
 
         private void AddScrap()
         {
+            if (Scrap >= config.Capacity) return;
             int empty = -1;
             for (int i = 0; i < config.slots; i++)
             {

@@ -1562,8 +1562,7 @@ MonoBehaviour:
   flightCamera: {fileID: 754446508}
   interiorCamera: {fileID: 1607974838}
   windowCamera: {fileID: 2039826701}
-  pilotPitchLimit: 45
-  pilotBank: 12
+  hull: {fileID: 11400000, guid: 6c5c9705c0fd4e24ea681d5dec08ad80, type: 2}
   pilotLookDown: 7
   bridgeInterior: {fileID: 363090951}
   bridgeOffsetOnShip: {x: 0, y: 0, z: -3.4}
@@ -1583,11 +1582,6 @@ MonoBehaviour:
   orbitSpeed: 4
   orbitRadii: {x: 6, y: 10, z: 14}
   droneClickRadius: 24
-  maxSpeed: 8
-  acceleration: 5
-  braking: 9
-  turnRate: 130
-  arrivalRadius: 0.6
   walkSpeed: 4
   lookSensitivity: 0.15
   consoleRange: 2.4
@@ -1611,6 +1605,9 @@ MonoBehaviour:
   incomingMaterial: {fileID: 8345907924257396505, guid: 8a8023e8c35451747a15d1da38a351bf, type: 2}
   cargoConfig: {fileID: 11400000, guid: 417eaeaa66176e74db56f45956866540, type: 2}
   railIcon: {fileID: 2800000, guid: 50a46bba5701ce74ab799167fe5eb295, type: 3}
+  driveIcon: {fileID: 2800000, guid: 9a3c405b1a979c9429e25aaa83555097, type: 3}
+  boosterIcon: {fileID: 2800000, guid: 10648a0f84df82f40a6c240936d8468b, type: 3}
+  shieldIcon: {fileID: 2800000, guid: b52a85fd0a2787144a984ce1efdf0f60, type: 3}
   inventoryFont: {fileID: 11400000, guid: 32c3912b59ab7a0448612143613458bc, type: 2}
   berth: {fileID: 1198336952}
   dockRadius: 15

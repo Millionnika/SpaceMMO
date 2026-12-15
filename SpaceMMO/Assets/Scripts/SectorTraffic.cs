@@ -62,6 +62,10 @@ namespace SpaceMMO
             if (visible) shot.SetPositionAndRotation(Vector3.Lerp(start, end, age / .7f), Quaternion.LookRotation(end - start));
         }
 
-        public void Dispose() => Object.Destroy(root.gameObject);
+        public void Dispose()
+        {
+            if (root != null)
+                Object.Destroy(root.gameObject);
+        }
     }
 }

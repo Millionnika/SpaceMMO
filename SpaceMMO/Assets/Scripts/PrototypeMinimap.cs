@@ -59,6 +59,8 @@ namespace SpaceMMO
             kills = state.DronesDestroyed;
         }
 
+        private int lastMaxShield;
+
         internal void ShowDefense(FlightSnapshot state, DefenseConfig config)
         {
             if (state.Respawns != lastRespawns)
@@ -68,11 +70,12 @@ namespace SpaceMMO
                 defenseText.SetText("SHIP RESPAWNED");
                 lastShield = -1;
             }
-            if (lastShield == state.ShipShield && lastArmor == state.ShipArmor)
+            if (lastShield == state.ShipShield && lastArmor == state.ShipArmor && lastMaxShield == state.MaxShipShield)
                 return;
             lastShield = state.ShipShield;
             lastArmor = state.ShipArmor;
-            shipShield.fillAmount = (float)lastShield / config.shield;
+            lastMaxShield = state.MaxShipShield;
+            shipShield.fillAmount = lastMaxShield > 0 ? (float)lastShield / lastMaxShield : 0f;
             shipArmor.fillAmount = (float)lastArmor / config.armor;
             if (Time.unscaledTime < respawnNoticeUntil)
             {
