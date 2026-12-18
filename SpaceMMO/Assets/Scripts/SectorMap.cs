@@ -72,7 +72,7 @@ namespace SpaceMMO
             Box(ship, new Vector2(0,10), new Vector2(4,6), Color.white);
             hint = Label(root, new Vector2(0,-378), 1120, 18, "", Color.white);
             Label(root, new Vector2(0,-417), 1120, 16,
-                $"<color=#45EDE6>Корабль</color>      <color=#FF6641>Противники</color>      {size.x} × {size.y} м          M / Esc   Закрыть", Color.white);
+                $"<color=#45EDE6>Корабль</color>      <color=#FF6641>Противники</color>      {size.x} × {size.y} км          M / Esc   Закрыть", Color.white);
         }
 
         public void Show() => root.gameObject.SetActive(true);
@@ -117,8 +117,8 @@ namespace SpaceMMO
                 badge.anchoredPosition = next;
                 previous = next;
             }
-            status.SetText(state.RouteActive ? "Маршрут   {0} / {1}     Осталось   {2:0} м" :
-                state.HasDestination ? "Пауза    {0} / {1}     Осталось   {2:0} м" : "Маршрут не задан",
+            status.SetText(state.RouteActive ? "Маршрут   {0} / {1}     Осталось   {2:0} км" :
+                state.HasDestination ? "Пауза    {0} / {1}     Осталось   {2:0} км" : "Маршрут не задан",
                 state.WaypointCount, lines.Length, total / scale);
             hint.text = state.Docked ? "Для прокладки маршрута отстыкуйтесь" :
                 !helm ? "Прокладывать маршрут можно за штурвалом или во вкладке навигации капитана" :

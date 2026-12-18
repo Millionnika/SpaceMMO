@@ -260,7 +260,7 @@ namespace SpaceMMO
         {
             center = shipPosition;
             port.anchoredPosition = ToMapPoint(berth);
-            portLabel.SetText(state.Docked ? "ВЕРФЬ   /   СТЫКОВКА" : state.Protected ? "БЕЗОПАСНАЯ ЗОНА" : "ВЕРФЬ   /   {0:0} м", Vector2.Distance(center, berth));
+            portLabel.SetText(state.Docked ? "ВЕРФЬ   /   СТЫКОВКА" : state.Protected ? "БЕЗОПАСНАЯ ЗОНА" : "ВЕРФЬ   /   {0:0} км", Vector2.Distance(center, berth));
             if (state.DroneHealth <= 0 && state.ReserveDroneHealth <= 0)
             {
                 targetStatus.SetText("Drone destroyed  |  Waiting for next target");
@@ -276,16 +276,16 @@ namespace SpaceMMO
             {
                 string status = !selected ? "Tab or click to lock"
                     : distance > gunRange ? "Out of range  |  Shield {1}  Armor {2}"
-                    : "Drone {0:0} m  |  Shield {1}  Armor {2}";
+                    : "Drone {0:0} км  |  Shield {1}  Armor {2}";
                 targetStatus.SetText(status, distance, shield, armor);
                 return;
             }
             if (!selected)
-                targetStatus.SetText("Drone {0:0} m  |  Tab or click to lock", distance);
+                targetStatus.SetText("Drone {0:0} км  |  Tab or click to lock", distance);
             else if (state.OrbitActive)
-                targetStatus.SetText("Orbit {0:0} / {1:0} m  |  O Stop  |  1/2/3 Range", distance, state.OrbitDistance);
+                targetStatus.SetText("Orbit {0:0} / {1:0} км  |  O Stop  |  1/2/3 Range", distance, state.OrbitDistance);
             else
-                targetStatus.SetText("Locked {0:0} m  |  1/2/3 Start orbit", distance);
+                targetStatus.SetText("Locked {0:0} км  |  1/2/3 Start orbit", distance);
         }
 
         public bool TryGetWorldPoint(Vector2 screenPoint, out Vector2 worldPoint)

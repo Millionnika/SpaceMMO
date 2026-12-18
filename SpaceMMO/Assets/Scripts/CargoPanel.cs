@@ -110,9 +110,9 @@ namespace SpaceMMO
             icons = new[] { drive, booster, drive, shield };
             itemDetails = new[]
             {
-                $"<color=#56E4DF>Двигатель</color>\nМакс. скорость  +{config.speedBonus:0.#} м/с",
-                $"<color=#56E4DF>Ускоритель</color>\nУскорение  +{config.accelerationBonus:0.#} м/с²",
-                $"<color=#56E4DF>Генератор скорости</color>\nМакс. скорость  +{config.generatorSpeed:0.#} м/с",
+                $"<color=#56E4DF>Двигатель</color>\nМакс. скорость  +{config.speedBonus:0.#} км/с",
+                $"<color=#56E4DF>Ускоритель</color>\nУскорение  +{config.accelerationBonus:0.#} км/с²",
+                $"<color=#56E4DF>Генератор скорости</color>\nМакс. скорость  +{config.generatorSpeed:0.#} км/с",
                 $"<color=#56E4DF>Генератор щита</color>\nЁмкость щита  +{config.generatorShield}"
             };
             Frame(296, 68, 456, 550);
@@ -139,7 +139,7 @@ namespace SpaceMMO
                     weapons[i].Icon.uvRect = new UnityEngine.Rect(sprite.x / weaponIcon.width, sprite.y / weaponIcon.height,
                         sprite.width / weaponIcon.width, sprite.height / weaponIcon.height);
                 }
-                weapons[i].Tip = $"<color=#56E4DF>{name}   /   {i+1:00}</color>\n\nУрон: {gun.damage}\nДальность: {gun.range:0.##} м\nПерезарядка: {gun.reload:0.##} с\nТочность: {gun.accuracy:P0}";
+                weapons[i].Tip = $"<color=#56E4DF>{name}   /   {i+1:00}</color>\n\nУрон: {gun.damage}\nДальность: {gun.range:0.##} км\nПерезарядка: {gun.reload:0.##} с\nТочность: {gun.accuracy:P0}";
             }
             generators = Section("ГЕНЕРАТОРЫ", generatorSlots, ref y, out generatorTitle);
             modules = Section("МОДУЛИ", hull.specialSlots, ref y, out _);
@@ -293,7 +293,7 @@ namespace SpaceMMO
             float speed = hull.maxSpeed + (engine ? config.speedBonus : 0f) + state.SpeedFitted * config.generatorSpeed;
             RefreshGenerators(state);
             float acceleration = hull.acceleration + (booster ? config.accelerationBonus : 0f);
-            performance.text = $"Скорость: {speed:0.#} м/с\nУскорение: {acceleration:0.#} м/с²\nТорможение: {hull.braking:0.#} м/с²\nПоворот: {hull.turnRate:0.#}°/с";
+            performance.text = $"Скорость: {speed:0.#} км/с\nУскорение: {acceleration:0.#} км/с²\nТорможение: {hull.braking:0.#} км/с²\nПоворот: {hull.turnRate:0.#}°/с";
             equipment.text = $"Захват целей: {hull.maxLockedTargets}\nЭкипаж: {hull.crewCapacity}\nБазовый щит: {hull.shield}";
             if (!Trading) return;
             int cost = (hull.armor - state.ShipArmor) * config.repairPerPoint;

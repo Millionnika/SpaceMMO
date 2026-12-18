@@ -2,6 +2,8 @@ using UnityEngine;
 
 namespace SpaceMMO
 {
+    public enum WeaponFireMode : byte { Automatic, Manual }
+
     [CreateAssetMenu(menuName = "SpaceMMO/Medium Railgun")]
     public sealed class RailgunConfig : ScriptableObject
     {
@@ -10,6 +12,12 @@ namespace SpaceMMO
         [Min(.1f)] public float reload = 1.8f;
         [Min(.1f)] public float travel = .55f;
         [Range(0, 1)] public float accuracy = .85f;
+        public WeaponFireMode fireMode;
+        [TextArea] public string bonusDescription;
+        public AudioClip shotSound;
+        public GameObject projectilePrefab;
+        public GameObject muzzlePrefab;
+        public GameObject impactPrefab;
     }
 
     internal struct RailState

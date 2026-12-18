@@ -106,7 +106,7 @@ namespace SpaceMMO
                 rows[i].color = cards[i].color = active ? selected : idle;
                 Vector2 point = i == 0 ? state.DronePosition : state.ReserveDronePosition;
                 float distance = Vector2.Distance(state.Position, point);
-                distances[i].SetText("{0:0} m", distance);
+                distances[i].SetText("{0:0} км", distance);
                 health[i].fillAmount = (float)(i == 0 ? state.DroneHealth : state.ReserveDroneHealth) / defense.armor;
                 shields[i].fillAmount = (float)(i == 0 ? state.DroneShield : state.ReserveDroneShield) / defense.shield;
             }

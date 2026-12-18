@@ -144,11 +144,11 @@ namespace SpaceMMO
 
             EditorGUILayout.Space(6);
             EditorGUILayout.LabelField("Полёт", EditorStyles.boldLabel);
-            Property("maxSpeed", "Макс. скорость (м/с)");
-            Property("acceleration", "Ускорение (м/с²)");
-            Property("braking", "Торможение (м/с²)");
+            Property("maxSpeed", "Макс. скорость (км/с)");
+            Property("acceleration", "Ускорение (км/с²)");
+            Property("braking", "Торможение (км/с²)");
             Property("turnRate", "Скорость поворота (°/с)");
-            Property("arrivalRadius", "Радиус прибытия (м)");
+            Property("arrivalRadius", "Радиус прибытия (км)");
             Property("pilotPitchLimit", "Наклон носа (°)");
             Property("pilotBank", "Крен (°)");
 
