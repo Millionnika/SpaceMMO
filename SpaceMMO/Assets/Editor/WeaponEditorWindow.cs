@@ -16,13 +16,14 @@ namespace SpaceMMO
         private Vector2 scroll;
         private string error;
         private ItemDefinition[] catalog = Array.Empty<ItemDefinition>();
-        private string[] catalogNames = Array.Empty<string>();
+        private readonly CatalogSidebar<ItemDefinition> sidebar = new();
 
         [MenuItem("SpaceMMO/Оружие")]
         private static void Open() => GetWindow<WeaponEditorWindow>("Оружие");
 
         private void OnEnable()
         {
+            minSize = new Vector2(560, 320);
             RefreshCatalog();
             if (catalog.Length > 0) SelectWeapon(catalog[0]);
             else NewDraft();
@@ -42,7 +43,6 @@ namespace SpaceMMO
                 .OrderBy(DisplayName, StringComparer.CurrentCultureIgnoreCase)
                 .ThenBy(AssetDatabase.GetAssetPath, StringComparer.Ordinal)
                 .ToArray();
-            catalogNames = new[] { "Новое оружие" }.Concat(catalog.Select(DisplayName)).ToArray();
         }
 
         private static string DisplayName(ItemDefinition entry) =>
@@ -53,6 +53,7 @@ namespace SpaceMMO
             ReleaseDraft();
             item = existing;
             weapon = existing.weapon;
+            scroll = Vector2.zero;
             BindProperties();
         }
 
@@ -67,6 +68,7 @@ namespace SpaceMMO
         private void NewDraft()
         {
             ReleaseDraft();
+            scroll = Vector2.zero;
             item = CreateInstance<ItemDefinition>();
             weapon = CreateInstance<RailgunConfig>();
             item.slot = ItemSlot.Weapon;
@@ -85,18 +87,11 @@ namespace SpaceMMO
         {
             if (item == null || weapon == null) NewDraft();
 
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                int current = Array.IndexOf(catalog, item) + 1;
-                int next = EditorGUILayout.Popup("Оружие", current, catalogNames);
-                if (next != current)
-                {
-                    if (next == 0) NewDraft();
-                    else SelectWeapon(catalog[next - 1]);
-                }
-                if (GUILayout.Button("Обновить", GUILayout.Width(80)))
-                    RefreshCatalog();
-            }
+            using var columns = new EditorGUILayout.HorizontalScope();
+            sidebar.Draw(catalog, item, DisplayName, entry => entry.id, SelectWeapon, RefreshCatalog, out bool create);
+            if (create) NewDraft();
+            using var details = new EditorGUILayout.VerticalScope(GUILayout.ExpandWidth(true));
+            CatalogSidebar<ItemDefinition>.DrawProjectButton(item);
 
             scroll = EditorGUILayout.BeginScrollView(scroll);
             itemProperties.Update();
@@ -135,7 +130,6 @@ namespace SpaceMMO
                     AssetDatabase.SaveAssets();
                     RefreshCatalog();
                 }
-                if (GUILayout.Button("Новое оружие")) NewDraft();
             }
             else
             {

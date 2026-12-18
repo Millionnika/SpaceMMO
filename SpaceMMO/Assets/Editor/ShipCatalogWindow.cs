@@ -12,8 +12,8 @@ namespace SpaceMMO
         private const string HullsFolder = "Assets/Configs/Hulls";
 
         private readonly List<HullDefinition> hulls = new List<HullDefinition>();
-        private string[] hullNames = Array.Empty<string>();
-        private int selectedIndex = -1;
+        private readonly CatalogSidebar<HullDefinition> sidebar = new();
+        private bool creating;
         private HullDefinition selected;
         private SerializedObject serialized;
         private string idError;
@@ -34,12 +34,14 @@ namespace SpaceMMO
         {
             var window = GetWindow<ShipCatalogWindow>("Корабли");
             window.RefreshHulls(hull);
+            if (hull != null) window.creating = false;
             window.Show();
             window.Focus();
         }
 
         private void OnEnable()
         {
+            minSize = new Vector2(560, 320);
             Undo.undoRedoPerformed += OnUndoRedo;
             RefreshHulls(selected);
         }
@@ -60,35 +62,35 @@ namespace SpaceMMO
 
         private void OnGUI()
         {
-            DrawSelection();
-            EditorGUILayout.Space(8);
-            DrawNewHull();
-            EditorGUILayout.Space(8);
-            EditorGUILayout.LabelField("Параметры корабля", EditorStyles.boldLabel);
-            scroll = EditorGUILayout.BeginScrollView(scroll);
-            DrawSelected();
-            EditorGUILayout.EndScrollView();
-        }
-
-        private void DrawSelection()
-        {
-            EditorGUILayout.LabelField("Корпуса кораблей", EditorStyles.boldLabel);
-            using (new EditorGUILayout.HorizontalScope())
+            using var columns = new EditorGUILayout.HorizontalScope();
+            sidebar.Draw(hulls, creating ? null : selected, DisplayName, hull => hull.id,
+                hull =>
+                {
+                    Select(hull);
+                    creating = false;
+                    scroll = Vector2.zero;
+                },
+                () => RefreshHulls(selected), out bool create);
+            if (create)
             {
-                if (hulls.Count > 0)
-                {
-                    int index = EditorGUILayout.Popup("Корабль", selectedIndex, hullNames);
-                    if (index != selectedIndex)
-                        Select(hulls[index]);
-                }
-                else
-                {
-                    EditorGUILayout.LabelField("Корпус", "Нет ассетов");
-                }
-                if (GUILayout.Button("Обновить", GUILayout.Width(80)))
-                    RefreshHulls(selected);
+                creating = true;
+                scroll = Vector2.zero;
+            }
+
+            using var details = new EditorGUILayout.VerticalScope(GUILayout.ExpandWidth(true));
+            using var content = new EditorGUILayout.ScrollViewScope(scroll);
+            scroll = content.scrollPosition;
+            if (creating || selected == null)
+                DrawNewHull();
+            else
+            {
+                CatalogSidebar<HullDefinition>.DrawProjectButton(selected);
+                DrawSelected();
             }
         }
+
+        private static string DisplayName(HullDefinition hull) =>
+            string.IsNullOrWhiteSpace(hull.displayName) ? hull.name : hull.displayName;
 
         private void DrawNewHull()
         {
@@ -104,6 +106,7 @@ namespace SpaceMMO
                     newName = newClass = "";
                     createError = null;
                     RefreshHulls(created);
+                    creating = false;
                     EditorGUIUtility.PingObject(created);
                     ShowNotification(new GUIContent("Корабль сохранён"));
                 }
@@ -227,14 +230,12 @@ namespace SpaceMMO
                     hulls.Add(hull);
             }
             hulls.Sort((a, b) => string.Compare(a.displayName, b.displayName, StringComparison.CurrentCultureIgnoreCase));
-            hullNames = hulls.Select(h => string.IsNullOrEmpty(h.displayName) ? h.name : h.displayName).ToArray();
 
             if (keep != null && hulls.Contains(keep))
                 selected = keep;
             else if (selected == null || !hulls.Contains(selected))
                 selected = hulls.Count > 0 ? hulls[0] : null;
 
-            selectedIndex = selected != null ? hulls.IndexOf(selected) : -1;
             serialized = selected != null ? new SerializedObject(selected) : null;
             idError = null;
         }
@@ -244,7 +245,6 @@ namespace SpaceMMO
             if (hull == null)
                 return;
             selected = hull;
-            selectedIndex = hulls.IndexOf(hull);
             serialized = new SerializedObject(hull);
             idError = null;
         }
