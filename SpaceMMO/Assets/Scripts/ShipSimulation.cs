@@ -39,6 +39,8 @@ namespace SpaceMMO
         public float Pitch { get; private set; }
         public float Bank { get; private set; }
         public const int MaxWaypoints = 16;
+        private const float RouteSpeedInTightTurn = .65f;
+        private const float RouteTurnRadiusMargin = .75f;
         internal readonly Vector2[] Waypoints = new Vector2[MaxWaypoints];
         public int WaypointCount { get; private set; }
         public Vector2? Destination => WaypointCount > 0 ? Waypoints[0] : (Vector2?)null;
@@ -76,8 +78,7 @@ namespace SpaceMMO
             Heading = heading;
             localVelocity = Vector2.zero;
             Pitch = Bank = 0f;
-            WaypointCount = 0;
-            PauseRoute();
+            CancelRoute();
         }
 
         public void SetDestination(Vector2 destination)
@@ -97,10 +98,16 @@ namespace SpaceMMO
 
         public void PauseRoute() => RouteActive = false;
 
+        private void CancelRoute()
+        {
+            WaypointCount = 0;
+            PauseRoute();
+        }
+
         public void Step(PilotCommand command, bool hasPilot, float deltaTime, Vector2? orbitVelocity = null)
         {
             if (hasPilot && command.IsActive)
-                PauseRoute();
+                CancelRoute();
 
             float previousHeading = Heading;
             Vector2 velocityTarget = Vector2.zero;
@@ -130,8 +137,12 @@ namespace SpaceMMO
                 {
                     float targetHeading = Mathf.Atan2(offset.x, offset.y) * Mathf.Rad2Deg;
                     Heading = Mathf.MoveTowardsAngle(Heading, targetHeading, turnRate * deltaTime);
-                    if (Mathf.Abs(Mathf.DeltaAngle(Heading, targetHeading)) <= 12f)
-                        velocityTarget.y = Mathf.Min(maxSpeed, Mathf.Sqrt(braking * distance));
+                    float headingError = Mathf.Abs(Mathf.DeltaAngle(Heading, targetHeading));
+                    float turnSpeedFactor = Mathf.Lerp(RouteSpeedInTightTurn, 1f, 1f - headingError / 180f);
+                    float approachSpeed = Mathf.Min(maxSpeed, Mathf.Sqrt(braking * distance));
+                    // Tighten the turn near a waypoint so the ship can still reach it cleanly.
+                    float turnRadiusSpeed = distance * turnRate * Mathf.Deg2Rad * RouteTurnRadiusMargin;
+                    velocityTarget.y = Mathf.Min(approachSpeed * turnSpeedFactor, turnRadiusSpeed);
                 }
             }
             else if (hasPilot)

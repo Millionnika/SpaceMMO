@@ -57,7 +57,7 @@ namespace SpaceMMO
         private static readonly Color Edge = new Color32(42, 116, 144, 255);
         private static readonly Color Slot = new Color32(27, 79, 112, 255);
 
-        public CargoPanel(Transform parent, CargoConfig config, HullDefinition hull, RailgunConfig[] guns,
+        public CargoPanel(Transform parent, CargoConfig config, HullDefinition hull, RailgunConfig[] guns, ItemDefinition[] items,
             Transform ship, Texture icon, Texture drive, Texture booster, Texture shield, TMP_FontAsset font, int generatorSlots)
         {
             this.font = font;
@@ -126,9 +126,20 @@ namespace SpaceMMO
             {
                 if (i >= guns.Length || guns[i] == null) continue;
                 var gun = guns[i];
-                weapons[i].Icon.texture = icon;
-                weapons[i].Icon.enabled = icon != null;
-                weapons[i].Tip = $"<color=#56E4DF>Рельсотрон М   /   {i+1:00}</color>\n\nУрон: {gun.damage}\nДальность: {gun.range:0.##} м\nПерезарядка: {gun.reload:0.##} с\nТочность: {gun.accuracy:P0}";
+                var item = items != null && i < items.Length ? items[i] : null;
+                string name = item != null && !string.IsNullOrWhiteSpace(item.displayName) ? item.displayName : "Рельсотрон М";
+                Sprite spriteIcon = item != null ? item.icon : null;
+                bool canUseSprite = spriteIcon != null && !spriteIcon.packed;
+                Texture weaponIcon = canUseSprite ? spriteIcon.texture : icon;
+                weapons[i].Icon.texture = weaponIcon;
+                weapons[i].Icon.enabled = weaponIcon != null;
+                if (canUseSprite)
+                {
+                    UnityEngine.Rect sprite = spriteIcon.rect;
+                    weapons[i].Icon.uvRect = new UnityEngine.Rect(sprite.x / weaponIcon.width, sprite.y / weaponIcon.height,
+                        sprite.width / weaponIcon.width, sprite.height / weaponIcon.height);
+                }
+                weapons[i].Tip = $"<color=#56E4DF>{name}   /   {i+1:00}</color>\n\nУрон: {gun.damage}\nДальность: {gun.range:0.##} м\nПерезарядка: {gun.reload:0.##} с\nТочность: {gun.accuracy:P0}";
             }
             generators = Section("ГЕНЕРАТОРЫ", generatorSlots, ref y, out generatorTitle);
             modules = Section("МОДУЛИ", hull.specialSlots, ref y, out _);

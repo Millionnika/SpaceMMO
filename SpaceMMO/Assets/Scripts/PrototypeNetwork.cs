@@ -16,7 +16,7 @@ namespace SpaceMMO
         private const int CrewPayloadSize = PointSize + 5 * sizeof(float);
         private const int ActionPayloadSize = sizeof(byte) + PointSize;
         private const int SnapshotPayloadSize =
-            9 * PointSize + 8 * sizeof(float) + 8 * sizeof(bool) + 3 * sizeof(byte) +
+            9 * PointSize + sizeof(uint) + 8 * sizeof(float) + 8 * sizeof(bool) + 3 * sizeof(byte) +
             3 * sizeof(ulong) + 13 * sizeof(int) + 4 * sizeof(byte) + CargoConfig.MaxSlots * sizeof(byte) + 3 * sizeof(byte) +
             DroneCombat.ProjectileCount * (sizeof(byte) + 2 * sizeof(bool) + sizeof(int) + sizeof(float) + 2 * PointSize);
 
@@ -44,6 +44,19 @@ namespace SpaceMMO
         internal bool HasLocalGun => (!IsRemoteClient || hasSnapshot) && Snapshot.Gunner == LocalId;
         internal string Status { get; private set; } = "Solo";
 
+        internal bool SessionActive => manager.IsListening || manager.ShutdownInProgress;
+        internal string MenuStatus => Status switch
+        {
+            "Host - waiting for crew" => "Хост запущен. Ожидание экипажа",
+            "Host - crew aboard" => "Хост запущен. Экипаж на борту",
+            "Connecting..." => "Подключение…",
+            "Connected - syncing" => "Синхронизация…",
+            "Connected" => "Подключено",
+            "Disconnected" => "Соединение прервано",
+            "Connection failed" => "Не удалось подключиться",
+            _ => "Одиночная игра"
+        };
+
         internal FlightSnapshot Snapshot
         {
             get
@@ -68,6 +81,7 @@ namespace SpaceMMO
                     Captain = authority.Captain,
                     Patrol = authority.Patrol,
                     SectorTime = authority.SectorTime,
+                    PatrolAliveMask = authority.PatrolAliveMask,
                     Protected = authority.Protected,
                     DronePosition = authority.DronePosition,
                     PilotTarget = authority.PilotTarget,
@@ -113,7 +127,7 @@ namespace SpaceMMO
         private enum ActionKind : byte
         {
             ClaimSeat, ReleaseSeat, Route, Resume, SelectTarget, Orbit, OrbitPreset, ClaimGunner,
-            WeaponLock, AutoFire, AutoRetarget, FireManual, ToggleRail, RailRetarget, MoveCargo, Dock, Sell, Buy, ClaimCaptain, CaptainTab, AppendRoute, Service, Generator
+            WeaponLock, AutoFire, AutoRetarget, FireManual, ToggleRail, RailRetarget, MoveCargo, Dock, Sell, Buy, ClaimCaptain, ReservedCaptainTab, AppendRoute, Service, Generator
         }
 
         internal void Initialize(FlightAuthority flightAuthority)
@@ -123,7 +137,7 @@ namespace SpaceMMO
             manager.NetworkConfig.NetworkTransport = GetComponent<UnityTransport>();
             manager.NetworkConfig.EnableSceneManagement = false;
             manager.NetworkConfig.ConnectionApproval = true;
-            manager.NetworkConfig.ProtocolVersion = 20;
+            manager.NetworkConfig.ProtocolVersion = 22;
             manager.ConnectionApprovalCallback = ApproveConnection;
             manager.OnClientConnectedCallback += Connected;
             manager.OnClientDisconnectCallback += Disconnected;
@@ -241,7 +255,6 @@ namespace SpaceMMO
         internal void SetOrbit(bool active) => SendAction(ActionKind.Orbit, new Vector2(active ? 1f : 0f, 0f));
         internal void SetOrbitPreset(byte preset) => SendAction(ActionKind.OrbitPreset, new Vector2(preset, 0f));
         internal void RequestCaptain() => SendAction(ActionKind.ClaimCaptain, LocalPosition);
-        internal void SelectCaptainTab(bool weapons) => SendAction(ActionKind.CaptainTab, new Vector2(weapons ? 1f : 0f, 0f));
         internal void RequestGun() => SendAction(ActionKind.ClaimGunner, LocalPosition);
         internal void SetWeaponLock(byte target) => SendAction(ActionKind.WeaponLock, new Vector2(target, 0f));
         internal void SetAutoFire(bool active) => SendAction(ActionKind.AutoFire, new Vector2(active ? 1f : 0f, 0f));
@@ -291,9 +304,6 @@ namespace SpaceMMO
                     break;
                 case ActionKind.ClaimCaptain when IsInsideBridge(point):
                     authority.ClaimCaptain(sender, point);
-                    break;
-                case ActionKind.CaptainTab when point.x is 0f or 1f:
-                    authority.SelectCaptainTab(sender, point.x == 1f);
                     break;
                 case ActionKind.ClaimSeat when IsInsideBridge(point):
                     authority.ClaimSeat(sender, point);
@@ -396,6 +406,7 @@ namespace SpaceMMO
             writer.WriteValueSafe(state.Pilot);
             writer.WriteValueSafe(state.Patrol);
             writer.WriteValueSafe(state.SectorTime);
+            writer.WriteValueSafe(state.PatrolAliveMask);
             writer.WriteValueSafe(state.Protected);
             writer.WriteValueSafe(state.DronePosition);
             writer.WriteValueSafe(state.PilotTarget);
@@ -472,6 +483,7 @@ namespace SpaceMMO
             reader.ReadValueSafe(out received.Pilot);
             reader.ReadValueSafe(out received.Patrol);
             reader.ReadValueSafe(out received.SectorTime);
+            reader.ReadValueSafe(out received.PatrolAliveMask);
             reader.ReadValueSafe(out received.Protected);
             reader.ReadValueSafe(out received.DronePosition);
             reader.ReadValueSafe(out received.PilotTarget);

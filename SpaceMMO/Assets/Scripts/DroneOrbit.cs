@@ -36,15 +36,18 @@ namespace SpaceMMO
             return center + new Vector2(path.x * Mathf.Cos(projected), path.y * Mathf.Sin(projected));
         }
 
-        public void RestartPatrol()
+        private float AngleAt(float seconds) =>
+            Mathf.Repeat(angularSpeed * seconds, 2f * Mathf.PI);
+
+        public Vector2 PositionAt(float seconds)
         {
-            angle = Mathf.Repeat(angle + Mathf.PI, 2f * Mathf.PI);
-            Step(0f);
+            float phase = AngleAt(seconds);
+            return center + new Vector2(path.x * Mathf.Cos(phase), path.y * Mathf.Sin(phase));
         }
 
-        public void Step(float deltaTime)
+        public void SetTime(float seconds)
         {
-            angle = Mathf.Repeat(angle + angularSpeed * deltaTime, 2f * Mathf.PI);
+            angle = AngleAt(seconds);
             float sine = Mathf.Sin(angle);
             float cosine = Mathf.Cos(angle);
             Position = center + new Vector2(path.x * cosine, path.y * sine);

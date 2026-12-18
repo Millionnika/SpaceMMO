@@ -27,6 +27,7 @@ namespace SpaceMMO
         [SerializeField] private GameObject targetIndicator;
         [SerializeField] private Vector2 dronePatrol = new Vector2(4f, 3f);
         [SerializeField, Min(2f)] private float dronePatrolPeriod = 28f;
+        [SerializeField, Min(.1f)] private float droneRespawnDelay = 3f;
         [SerializeField, Min(0.1f)] private float orbitSpeed = 4f;
         [SerializeField] private Vector3 orbitRadii = new Vector3(6f, 10f, 14f);
         [SerializeField, Min(1f)] private float droneClickRadius = 24f;
@@ -50,11 +51,20 @@ namespace SpaceMMO
         private bool piloting;
         private bool gunning;
         private bool sight;
+        private bool tacticalView;
+        private bool followingPointer;
+        private bool hidePointerRoute;
+        private float pointerPressedAt;
+        private const float PointerHoldDelay = .16f;
+        private Vector2 lastPointerDestination;
+        private float nextPointerCourseTime;
+        private const float PointerCourseInterval = .1f;
         [SerializeField] private CrewOverview overview;
         private Quaternion pilotCameraRotation;
         private float gunYaw;
         private float gunPitch;
-        [SerializeField] private RailgunConfig[] railguns;
+        [SerializeField] private ItemDefinition[] startingWeapons;
+        [SerializeField, HideInInspector] private RailgunConfig[] railguns;
         private readonly Transform[] railShells = new Transform[DroneCombat.ProjectileCount];
         private readonly float[] railAges = new float[DroneCombat.ProjectileCount];
         private readonly int[] lastShots = new int[DroneCombat.ProjectileCount];
@@ -66,12 +76,8 @@ namespace SpaceMMO
         private int displayedKills;
         private float shellAge;
         private bool cursorCaptured;
-        private int hudState = -1;
-        private bool hudAutoFire;
-        private bool hudAutoRetarget;
         private GameObject firstLeadMarker;
         private GameObject secondLeadMarker;
-        private string networkStatus;
         [SerializeField] private CargoConfig cargoConfig;
         [SerializeField] private Texture2D railIcon, driveIcon, boosterIcon, shieldIcon;
         [SerializeField] private TMPro.TMP_FontAsset inventoryFont;
@@ -87,7 +93,8 @@ namespace SpaceMMO
         };
         private DefenseConfig[] patrolTypes;
         private int displayedPatrol = -1;
-        private Vector3 droneScale, reserveScale;
+        private PatrolPresentation patrolPresentation;
+        private float flightFarClip, sectorFarClip;
         private SectorTraffic traffic;
         private Vector2 portPosition;
         [SerializeField] private Vector2 sectorSize = new Vector2(420f, 270f);
@@ -95,6 +102,28 @@ namespace SpaceMMO
         private bool atStore;
         private CargoPanel inventory;
         private bool restoreCursor;
+        private bool cursorReleased;
+        private bool menuCursorCaptured;
+        private GameMenu menu;
+
+        private RailgunConfig[] ResolveStartingWeapons()
+        {
+            var resolved = new RailgunConfig[DroneCombat.SlotCount];
+            int count = Mathf.Min(hull.weaponSlots, resolved.Length);
+            bool usesItems = startingWeapons != null && startingWeapons.Length > 0;
+            for (int i = 0; i < count; i++)
+            {
+                if (usesItems)
+                {
+                    var item = i < startingWeapons.Length ? startingWeapons[i] : null;
+                    if (item != null && item.slot == ItemSlot.Weapon)
+                        resolved[i] = item.weapon;
+                }
+                else if (railguns != null && i < railguns.Length)
+                    resolved[i] = railguns[i];
+            }
+            return resolved;
+        }
 
         private void Awake()
         {
@@ -104,6 +133,7 @@ namespace SpaceMMO
                 enabled = false;
                 return;
             }
+            railguns = ResolveStartingWeapons();
             var startingEquipment = shipDefense;
             if (startingEquipment != null)
             {
@@ -122,11 +152,13 @@ namespace SpaceMMO
             var simulation = new ShipSimulation(new Vector2(position.x, position.z), ship.eulerAngles.y,
                 hull.maxSpeed, hull.acceleration, hull.braking, hull.turnRate, hull.arrivalRadius,
                 hull.pilotPitchLimit, hull.pilotBank);
+            var firstPatrol = CreatePatrol(drone);
+            var secondPatrol = CreatePatrol(reserveDrone);
             var authority = new FlightAuthority(simulation, BridgePoint(console.position),
-                consoleRange, sectorSize * .5f, CreatePatrol(drone), CreatePatrol(reserveDrone));
+                consoleRange, sectorSize * .5f, firstPatrol, secondPatrol);
             authority.CaptainConsole = BridgePoint(captainConsole.position);
             authority.SetWeapons(BridgePoint(gunConsole.position), new DroneCombat(
-                shipDefense, droneDefense, shellDamage, gunRange, fireInterval, shellTravelTime, railguns, droneGun, alertRange));
+                shipDefense, shellDamage, gunRange, fireInterval, shellTravelTime, railguns, droneGun, alertRange));
             for (int i = 0; i < railShells.Length; i++)
             {
                 railShells[i] = Instantiate(shell);
@@ -137,17 +169,22 @@ namespace SpaceMMO
             authority.SetPort(portPosition, dockRadius);
             patrolTypes = new[] { droneDefense, droneDefense, droneDefense, escortDefense, escortDefense,
                 escortDefense, heavyDefense, heavyDefense, heavyDefense };
-            authority.ConfigureSector(patrolCenters, patrolTypes, safeRadius);
-            droneScale = drone.localScale;
-            reserveScale = reserveDrone.localScale;
+            authority.ConfigureSector(patrolCenters, patrolTypes, safeRadius, droneRespawnDelay);
+            patrolPresentation = new PatrolPresentation(transform, drone, reserveDrone, targetIndicator.transform,
+                firstPatrol, secondPatrol, patrolCenters);
+            flightFarClip = flightCamera.farClipPlane;
+            sectorFarClip = Mathf.Max(flightFarClip, sectorSize.magnitude);
+            if (windowCamera != null)
+                windowCamera.farClipPlane = Mathf.Max(windowCamera.farClipPlane, sectorFarClip);
             traffic = new SectorTraffic(ship, drone, shell, incomingMaterial);
             minimap.SetPort(portPosition, inventoryFont, dockRadius);
+            minimap.InitializePatrolMarkers(patrolPresentation.Count);
             cargoConfig = Instantiate(cargoConfig);
             cargoConfig.ConfigureHold(hull.cargoCapacity);
             authority.Cargo = new ShipCargo(cargoConfig);
             authority.Yard = cargoConfig;
             authority.GeneratorSlots = Mathf.Clamp(hull.generalSlots, 0, byte.MaxValue);
-            inventory = new CargoPanel(transform, cargoConfig, hull, railguns,
+            inventory = new CargoPanel(transform, cargoConfig, hull, railguns, startingWeapons,
                 ship, railIcon, driveIcon, boosterIcon, shieldIcon, inventoryFont, authority.GeneratorSlots);
             inventory.ServiceRequested += network.Service;
             inventory.GeneratorRequested += network.ChangeGenerator;
@@ -156,6 +193,8 @@ namespace SpaceMMO
             inventory.SellRequested += network.SellScrap;
             inventory.DepartRequested += network.ToggleDock;
             network.Initialize(authority);
+            menu = new GameMenu(transform, inventoryFont, () => StartNetwork(true), () => StartNetwork(false),
+                network.StopSession, QuitGame);
             cameraOffset = flightCamera.transform.position - position;
             pilotCameraRotation = flightCamera.transform.rotation;
             targetIndicator.layer = LayerMask.NameToLayer("UI");
@@ -163,7 +202,6 @@ namespace SpaceMMO
             secondLeadMarker = CreateLeadMarker("Second Drone Lead");
             SetStation(false, false);
             SetCursorCaptured(true);
-            RefreshHud();
         }
 
         private GameObject CreateLeadMarker(string markerName)
@@ -202,6 +240,28 @@ namespace SpaceMMO
         {
             var keyboard = Keyboard.current;
             var mouse = Mouse.current;
+            if (mouse?.leftButton.isPressed != true || mouse.leftButton.wasPressedThisFrame)
+                followingPointer = false;
+            bool escape = keyboard?.escapeKey.wasPressedThisFrame == true;
+            if (menu.Open)
+            {
+                if (escape)
+                {
+                    if (!menu.Back()) CloseGameMenu();
+                }
+                else
+                {
+                    menu.Update(network.MenuStatus, network.SessionActive,
+                        mouse?.position.ReadValue() ?? Vector2.negativeInfinity,
+                        mouse?.leftButton.wasPressedThisFrame == true);
+                }
+                return;
+            }
+            if (escape && !inventory.Open && sectorMap?.Open != true)
+            {
+                OpenGameMenu();
+                return;
+            }
             bool mapKey = keyboard?.mKey.wasPressedThisFrame == true;
             if (mapKey && !inventory.Open && sectorMap == null)
                 sectorMap = new SectorMap(inventoryFont, sectorSize, portPosition, dockRadius, safeRadius, patrolCenters);
@@ -225,7 +285,10 @@ namespace SpaceMMO
                 bool helm = network.HasLocalSeat && !flight.Docked;
                 if (helm && mouse != null && mouse.leftButton.wasPressedThisFrame &&
                     sectorMap.TryDestination(mouse.position.ReadValue(), out Vector2 destination))
+                {
+                    hidePointerRoute = false;
                     network.SetDestination(destination, keyboard?.shiftKey.isPressed == true);
+                }
                 sectorMap.Draw(network.Snapshot, helm);
                 return;
             }
@@ -275,14 +338,12 @@ namespace SpaceMMO
             Vector2 axes = Vector2.zero;
             if (keyboard != null)
             {
-                if (keyboard.f5Key.wasPressedThisFrame)
-                    StartNetwork(true);
-                if (keyboard.f6Key.wasPressedThisFrame)
-                    StartNetwork(false);
-                if (keyboard.f7Key.wasPressedThisFrame)
-                    network.StopSession();
-                if (keyboard.escapeKey.wasPressedThisFrame && !piloting && !gunning)
-                    SetCursorCaptured(false);
+                if (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame)
+                {
+                    cursorReleased = !cursorReleased;
+                    SetCursorCaptured(!cursorReleased && (piloting || sight || !gunning));
+                    pilotLookRate = Vector2.zero;
+                }
                 network.LocalPosition = BridgePoint(player.transform.position);
                 if (keyboard.eKey.wasPressedThisFrame)
                     InteractWithStation();
@@ -293,30 +354,29 @@ namespace SpaceMMO
             if (piloting != network.HasLocalSeat || gunning != network.HasLocalGun)
                 SetStation(network.HasLocalSeat, network.HasLocalGun);
             var snapshot = network.Snapshot;
-            bool captain = snapshot.Captain == network.LocalId && (piloting || gunning);
-            minimap.ShowCaptainTabs(captain, gunning, snapshot, network.LocalId, inventoryFont);
-            if (captain)
-            {
-                if (keyboard?.f1Key.wasPressedThisFrame == true) network.SelectCaptainTab(false);
-                else if (keyboard?.f2Key.wasPressedThisFrame == true) network.SelectCaptainTab(true);
-                if (!sight && mouse != null && mouse.leftButton.wasPressedThisFrame &&
-                    minimap.TryCaptainTab(mouse.position.ReadValue(), out bool weapons))
-                {
-                    network.SelectCaptainTab(weapons);
-                    return;
-                }
-            }
             bool canFire = gunning || (piloting && snapshot.Gunner == FlightAuthority.NoPilot);
             if (sight && !canFire)
                 SetSight(false);
             if (canFire && keyboard != null && keyboard.gKey.wasPressedThisFrame)
                 SetSight(!sight);
+            if (keyboard?.vKey.wasPressedThisFrame == true)
+            {
+                if (piloting)
+                {
+                    if (!sight) tacticalView = !tacticalView;
+                    SetSight(false);
+                }
+                else if (gunning)
+                    SetSight(!sight);
+                return;
+            }
+
             bool navigating = piloting && !sight;
-            bool usePointer = navigating && (keyboard?.leftAltKey.isPressed == true ||
+            bool usePointer = navigating && (tacticalView || cursorReleased || keyboard?.leftAltKey.isPressed == true ||
                 keyboard?.rightAltKey.isPressed == true || keyboard?.shiftKey.isPressed == true);
             network.LocalCommand = navigating ? ReadPilotCommand(axes, mouse, usePointer, snapshot.Docked) : default;
             if (sight)
-                UpdateGunnerControls(keyboard, mouse);
+                UpdateGunnerControls(keyboard, cursorCaptured ? mouse : null);
             else if (piloting || gunning)
             {
                 UpdatePilotControls(keyboard, !navigating || usePointer ? mouse : null);
@@ -328,14 +388,9 @@ namespace SpaceMMO
                 Vector3 move = player.transform.right * axes.x + player.transform.forward * axes.y;
                 player.SimpleMove(Vector3.ClampMagnitude(move, 1f) * walkSpeed);
             }
-            else if (mouse != null && mouse.leftButton.wasPressedThisFrame)
-            {
-                SetCursorCaptured(true);
-            }
 
             network.LocalPosition = BridgePoint(player.transform.position);
             network.LocalHeading = player.transform.localEulerAngles.y;
-            RefreshHud();
         }
 
         private PilotCommand ReadPilotCommand(Vector2 axes, Mouse mouse, bool usePointer, bool docked)
@@ -383,7 +438,7 @@ namespace SpaceMMO
                 UpdateGunCamera();
             }
             if (keyboard != null && keyboard.tabKey.wasPressedThisFrame)
-                network.SetWeaponLock((byte)((state.WeaponTarget + 1) % 3));
+                network.SetWeaponLock(NextContact(state, state.WeaponTarget));
             if (mouse != null && mouse.leftButton.wasPressedThisFrame)
             {
                 var ray = flightCamera.ViewportPointToRay(new Vector3(0.5f, 0.5f));
@@ -406,11 +461,11 @@ namespace SpaceMMO
 
         private byte DroneOnScreen(Vector2 cursor)
         {
-            Camera view = piloting && !sight ? windowCamera : flightCamera;
+            Camera view = piloting && !sight && !tacticalView ? windowCamera : flightCamera;
             Vector3 first = view.WorldToScreenPoint(drone.position);
             Vector3 second = view.WorldToScreenPoint(reserveDrone.position);
-            float firstDistance = first.z > 0f ? ((Vector2)first - cursor).sqrMagnitude : float.MaxValue;
-            float secondDistance = second.z > 0f ? ((Vector2)second - cursor).sqrMagnitude : float.MaxValue;
+            float firstDistance = drone.gameObject.activeSelf && first.z > 0f ? ((Vector2)first - cursor).sqrMagnitude : float.MaxValue;
+            float secondDistance = reserveDrone.gameObject.activeSelf && second.z > 0f ? ((Vector2)second - cursor).sqrMagnitude : float.MaxValue;
             if (Mathf.Min(firstDistance, secondDistance) > droneClickRadius * droneClickRadius)
                 return 0;
             return firstDistance <= secondDistance ? (byte)1 : (byte)2;
@@ -450,17 +505,42 @@ namespace SpaceMMO
                 else if (minimap.TryGetWorldPoint(cursor, out Vector2 point))
                 {
                     bool append = piloting && keyboard?.shiftKey.isPressed == true;
-                    byte target = append ? (byte)0 : minimap.DroneAt(cursor);
+                    byte target = append || (piloting && tacticalView) ? (byte)0 : minimap.DroneAt(cursor);
                     if (target != 0)
                         SelectContact(target);
                     else if (piloting)
+                    {
+                        hidePointerRoute = false;
                         network.SetDestination(point, append);
+                    }
                 }
                 else
                 {
                     byte target = DroneOnScreen(cursor);
                     if (target != 0)
                         SelectContact(target);
+                    else if (piloting && tacticalView && !state.Docked)
+                    {
+                        followingPointer = SetPointerCourse(cursor, true);
+                        if (followingPointer)
+                        {
+                            pointerPressedAt = Time.unscaledTime;
+                            hidePointerRoute = false;
+                        }
+                    }
+                }
+            }
+            else if (followingPointer && piloting && tacticalView && !state.Docked && mouse != null &&
+                Time.unscaledTime - pointerPressedAt >= PointerHoldDelay)
+            {
+                hidePointerRoute = true;
+                if (Time.unscaledTime >= nextPointerCourseTime)
+                {
+                    Vector2 cursor = mouse.position.ReadValue();
+                    if (!overview.Preview.Contains(cursor) && overview.PickRail(cursor) < 0 &&
+                        overview.Pick(cursor) == 0 && !overview.OnFireButton(cursor) &&
+                        !minimap.TryGetWorldPoint(cursor, out _))
+                        SetPointerCourse(cursor, false);
                 }
             }
 
@@ -471,7 +551,7 @@ namespace SpaceMMO
             if (keyboard.spaceKey.wasPressedThisFrame)
                 ToggleFire(state);
             if (keyboard.tabKey.wasPressedThisFrame)
-                SelectContact((byte)(((gunning ? state.WeaponTarget : state.PilotTarget) + 1) % 3));
+                SelectContact(NextContact(state, gunning ? state.WeaponTarget : state.PilotTarget));
             if (!piloting)
                 return;
             if (keyboard.bKey.wasPressedThisFrame)
@@ -487,6 +567,36 @@ namespace SpaceMMO
                 network.SetOrbitPreset(1);
             else if (keyboard.digit3Key.wasPressedThisFrame)
                 network.SetOrbitPreset(2);
+        }
+
+        private bool SetPointerCourse(Vector2 cursor, bool force)
+        {
+            Ray ray = flightCamera.ScreenPointToRay(cursor);
+            if (!new Plane(Vector3.up, Vector3.zero).Raycast(ray, out float distance))
+                return false;
+
+            Vector3 hit = ray.GetPoint(distance);
+            Vector2 point = new Vector2(hit.x, hit.z);
+            nextPointerCourseTime = Time.unscaledTime + PointerCourseInterval;
+            if (force || (point - lastPointerDestination).sqrMagnitude >= .25f)
+            {
+                network.SetDestination(point, false);
+                lastPointerDestination = point;
+            }
+            return true;
+        }
+
+        private static byte NextContact(FlightSnapshot state, byte selected)
+        {
+            if (state.DroneHealth <= 0)
+                return state.ReserveDroneHealth > 0 ? (byte)2 : (byte)0;
+            if (state.ReserveDroneHealth <= 0)
+                return 1;
+
+            float firstDistance = (state.DronePosition - state.Position).sqrMagnitude;
+            float secondDistance = (state.ReserveDronePosition - state.Position).sqrMagnitude;
+            byte closest = firstDistance <= secondDistance ? (byte)1 : (byte)2;
+            return selected == closest ? (byte)(3 - closest) : closest;
         }
 
         private void SelectContact(byte target)
@@ -518,7 +628,7 @@ namespace SpaceMMO
                 blend = 1f;
                 overview.ClearTargets();
             }
-            if (network.IsRemoteClient)
+            if (network.IsRemoteClient || (tacticalView && !sight))
             {
                 position = Vector3.Lerp(ship.position, position, blend);
                 rotation = Quaternion.Slerp(ship.rotation, rotation, blend);
@@ -534,15 +644,13 @@ namespace SpaceMMO
             {
                 displayedPatrol = state.Patrol;
                 overview.ClearTargets();
-                float size = state.Patrol < 3 ? 1f : state.Patrol < 6 ? 1.35f : 1.75f;
-                drone.localScale = droneScale * size;
-                reserveDrone.localScale = reserveScale * size;
+                drone = patrolPresentation.First(state.Patrol);
+                reserveDrone = patrolPresentation.Second(state.Patrol);
             }
             float droneBlend = !changed && network.IsRemoteClient && displayedKills == state.DronesDestroyed ? blend : 1f;
             displayedKills = state.DronesDestroyed;
-            MoveDrone(drone, state.DronePosition, droneBlend);
-            MoveDrone(reserveDrone, state.ReserveDronePosition, droneBlend);
-            drone.gameObject.SetActive(state.DroneHealth > 0);
+            float patrolBlend = network.IsRemoteClient ? blend : 1f;
+            patrolPresentation.Draw(state, droneBlend, patrolBlend);
             byte target = sight || gunning ? state.WeaponTarget : piloting ? state.PilotTarget : (byte)0;
             overview.Render(state, target, piloting || gunning, sight, gunning, patrolTypes[state.Patrol], railguns);
             minimap.ShowDefense(state, shipDefense);
@@ -552,11 +660,11 @@ namespace SpaceMMO
                 targetIndicator.transform.SetParent(targetModel, false);
             targetIndicator.SetActive(target != 0);
             bool expanded = overview.Preview.Expanded;
-            overview.Preview.Display(target, targetModel, state.Rails, inventoryFont, inventory.Open || sight || sectorMap?.Open == true);
+            overview.Preview.Display(target, targetModel, overview.ContactName(target), inventoryFont, inventory.Open || menu.Open || sight || sectorMap?.Open == true);
             if (gunning && expanded != overview.Preview.Expanded)
                 minimap.Layout(overview.Preview.Expanded && !sight, sight);
-            ShowLead(firstLeadMarker, state.DroneLead, state.DronePosition, state);
-            ShowLead(secondLeadMarker, state.ReserveLead, state.ReserveDronePosition, state);
+            ShowLead(firstLeadMarker, state.DroneLead, state.DronePosition, state, state.DroneHealth > 0);
+            ShowLead(secondLeadMarker, state.ReserveLead, state.ReserveDronePosition, state, state.ReserveDroneHealth > 0);
             UpdateShell(state);
             for (int i = 0; i < railShells.Length; i++)
             {
@@ -565,7 +673,8 @@ namespace SpaceMMO
                 lastShots[i] = rail.Sequence;
                 railAges[i] = age;
                 bool incoming = i >= DroneCombat.SlotCount;
-                float travel = incoming ? droneGun.travel : railguns[i].travel;
+                var gunConfig = incoming ? droneGun : railguns[i];
+                float travel = gunConfig != null ? gunConfig.travel : 0f;
                 bool visible = rail.Sequence > 0 && age < travel;
                 var projectile = railShells[i];
                 projectile.gameObject.SetActive(visible);
@@ -584,11 +693,12 @@ namespace SpaceMMO
                 Vector2 point = new Vector2(position.x, position.z);
                 minimap.ShowTarget(point, new Vector2(drone.position.x, drone.position.z),
                     new Vector2(reserveDrone.position.x, reserveDrone.position.z), state, gunning || sight, gunRange);
-                minimap.ShowQueue(state, piloting && !state.OrbitActive);
-                minimap.ShowRoute(point,
-                    piloting && state.HasDestination && !state.OrbitActive ? state.Destination : (Vector2?)null);
+                minimap.ShowPatrolMarkers(patrolPresentation, state, gunning || sight);
+                bool showRoute = piloting && !state.OrbitActive && !hidePointerRoute;
+                minimap.ShowQueue(state, showRoute);
+                minimap.ShowRoute(point, showRoute && state.HasDestination ? state.Destination : (Vector2?)null);
             }
-            if (!gunning && !sight)
+            if (!gunning && !sight && !tacticalView)
                 UpdateWindowView();
             UpdateCrew(blend);
         }
@@ -597,19 +707,13 @@ namespace SpaceMMO
             flightCamera.transform.SetPositionAndRotation(ship.TransformPoint(gunViewOffset),
                 Quaternion.Euler(gunPitch, gunYaw, 0f));
 
-        private void ShowLead(GameObject marker, Vector2 lead, Vector2 target, FlightSnapshot state)
+        private void ShowLead(GameObject marker, Vector2 lead, Vector2 target, FlightSnapshot state, bool alive)
         {
-            bool visible = sight &&
+            bool visible = alive && sight &&
                 (target - state.Position).sqrMagnitude <= gunRange * gunRange;
             marker.SetActive(visible);
             if (visible)
                 marker.transform.position = new Vector3(lead.x, 0.03f, lead.y);
-        }
-
-        private static void MoveDrone(Transform model, Vector2 point, float blend)
-        {
-            var position = new Vector3(point.x, model.position.y, point.y);
-            model.position = Vector3.Lerp(model.position, position, blend);
         }
 
         private void UpdateShell(FlightSnapshot state)
@@ -668,6 +772,7 @@ namespace SpaceMMO
             inventory?.Dispose();
             sectorMap?.Dispose();
             traffic?.Dispose();
+            patrolPresentation?.Dispose();
         }
 
         private void OnDisable() => SetCursorCaptured(false);
@@ -695,13 +800,14 @@ namespace SpaceMMO
         {
             piloting = atHelm;
             gunning = atGun;
+            tacticalView = false;
             SetSight(false);
         }
 
         private void SetSight(bool enabledSight)
         {
             sight = enabledSight;
-            hudState = -1;
+            followingPointer = false;
             if (sight)
             {
                 gunPitch = 9f;
@@ -709,6 +815,7 @@ namespace SpaceMMO
             }
             bool active = piloting || gunning;
             flightCamera.orthographic = !sight;
+            flightCamera.farClipPlane = sight ? sectorFarClip : flightFarClip;
             if (sight)
             {
                 flightCamera.fieldOfView = gunFieldOfView;
@@ -717,7 +824,7 @@ namespace SpaceMMO
             else
                 flightCamera.transform.rotation = pilotCameraRotation;
             gunReticle.SetActive(sight);
-            bool exterior = gunning || sight;
+            bool exterior = gunning || sight || (piloting && tacticalView);
             flightCamera.gameObject.SetActive(exterior);
             interiorCamera.gameObject.SetActive(!exterior);
             if (piloting && !sight)
@@ -736,7 +843,7 @@ namespace SpaceMMO
             minimap.Layout((piloting || (gunning && overview.Preview.Expanded)) && !sight, sight);
             minimap.SetMapVisible(active);
             pilotLookRate = Vector2.zero;
-            SetCursorCaptured(!active || sight || piloting);
+            SetCursorCaptured(!cursorReleased && (!active || sight || (piloting && !tacticalView)));
         }
 
         private void Look(Vector2 delta)
@@ -746,65 +853,29 @@ namespace SpaceMMO
             interiorCamera.transform.localRotation = Quaternion.Euler(pitch, 0f, 0f);
         }
 
-        private void RefreshHud()
+        private void OpenGameMenu()
         {
-            var shipState = network.Snapshot;
-            Transform station = NearestStation();
-            bool near = station == console;
-            int state = sight ? 11 : gunning ? 14 : !piloting && station == gunConsole
-                ? (shipState.Gunner == FlightAuthority.NoPilot ? 12 : 13)
-                : shipState.OrbitActive ? (piloting ? 8 : near && !network.SeatOccupied ? 9 : 10)
-                : piloting ? (shipState.RouteActive ? 3 : shipState.HasDestination ? 4 : 2)
-                : near ? (network.SeatOccupied ? 7 : shipState.RouteActive ? 5 : 1)
-                : shipState.RouteActive ? 6 : 0;
-            if (piloting && !sight)
-            {
-                if (shipState.Docked) state = 16;
-                else if (Vector2.Distance(shipState.Position, portPosition) <= dockRadius) state = 15;
-            }
-            if (!piloting && !gunning && station == captainConsole)
-                state = shipState.Captain == FlightAuthority.NoPilot ? 17 : 18;
-            bool autoRetarget = piloting ? shipState.PilotAutoRetarget : gunning && shipState.GunAutoRetarget;
-            if (state == hudState && networkStatus == network.Status && hudAutoFire == shipState.AutoFire &&
-                hudAutoRetarget == autoRetarget)
-                return;
+            menuCursorCaptured = cursorCaptured;
+            pilotLookRate = Vector2.zero;
+            network.LocalCommand = default;
+            SetCursorCaptured(false);
+            menu.Show();
+        }
 
-            hudState = state;
-            hudAutoFire = shipState.AutoFire;
-            hudAutoRetarget = autoRetarget;
-            networkStatus = network.Status;
-            string controls = state switch
-            {
-                15 => "B  Dock at station    |    E  Leave seat",
-                16 => "K  Market    |    I  Inventory    |    B  Undock    |    E  Leave",
-                17 => "E  Captain console",
-                18 => "Captain console occupied",
-                1 => "E  Pilot seat",
-                2 => "W/S  Forward/Reverse    |    A/D  Strafe    |    Mouse  Steer    |    E  Leave",
-                3 => "Autopilot active    |    WASD  Take over    |    E  Leave seat",
-                4 => "Course paused    |    R  Resume    |    Click map  New course    |    E  Leave seat",
-                5 => "E  Pilot seat    |    Autopilot active",
-                6 => "WASD  Walk    |    Autopilot active",
-                7 => "Pilot seat occupied",
-                8 => "Orbit active    |    WASD  Take over    |    E  Leave seat",
-                9 => "E  Pilot seat    |    Orbit active",
-                10 => "Orbit active",
-                11 => "Main gun    |    Mouse  Aim    |    LMB  Fire    |    Space  Rails    |    E  Leave",
-                12 => "E  Weapons station",
-                13 => "Weapons station occupied",
-                14 => "Weapons   |   Click target   |   Space  Auto-fire   |   G  Sight   |   E  Leave",
-                _ => "WASD  Walk    |    Mouse  Look    |    Esc  Release cursor"
-            };
-            if (!piloting && !gunning && shipState.AutoFire)
-                controls += "    |    Auto-fire";
-            string shortcuts = piloting || gunning
-                ? (autoRetarget ? "T  Auto-target ON" : "T  Auto-target OFF")
-                : "F5 Host    F6 Join    F7 Leave";
-            if (piloting && !sight)
-                shortcuts += "    |    Alt  Cursor   |   Shift + Click  Add   |   M  Map";
-            if (sight)
-                shortcuts += "    |    G  Overview";
-            minimap.SetControls(controls + "\n" + networkStatus + "    |    " + shortcuts);
+        private void CloseGameMenu()
+        {
+            menu.Hide();
+            SetCursorCaptured(menuCursorCaptured);
+        }
+
+        private void QuitGame()
+        {
+            network.StopSession();
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
         }
 
         private void SetCursorCaptured(bool captured)

@@ -10,7 +10,6 @@ namespace SpaceMMO
         [SerializeField] private RectTransform shipMarker;
         [SerializeField] private RectTransform destinationMarker;
         [SerializeField] private RectTransform routeLine;
-        [SerializeField] private TMP_Text controls;
         [SerializeField] private Image shipShield;
         [SerializeField] private Image shipArmor;
         [SerializeField] private TMP_Text defenseText;
@@ -34,7 +33,7 @@ namespace SpaceMMO
                 {
                     loot = new GameObject("Loot notice", typeof(RectTransform)).AddComponent<TextMeshProUGUI>();
                     var rect = loot.rectTransform;
-                    rect.SetParent(controls.canvas.rootCanvas.transform, false);
+                    rect.SetParent(defenseText.canvas.rootCanvas.transform, false);
                     rect.anchorMin = rect.anchorMax = new Vector2(.5f, .78f);
                     rect.sizeDelta = new Vector2(520, 42);
                     rect.anchoredPosition = Vector2.zero;
@@ -182,65 +181,10 @@ namespace SpaceMMO
             }
         }
 
-        private TMP_Text navigationTab, weaponsTab;
-        private int tabState = -1;
-
-        internal void ShowCaptainTabs(bool captain, bool weapons, FlightSnapshot state, ulong local,
-            TMP_FontAsset font)
-        {
-            if (captain && navigationTab == null)
-            {
-                navigationTab = CreateCaptainTab(font, -85);
-                weaponsTab = CreateCaptainTab(font, 85);
-            }
-            if (navigationTab == null) return;
-            navigationTab.gameObject.SetActive(captain);
-            weaponsTab.gameObject.SetActive(captain);
-            if (!captain) return;
-
-            bool navBusy = state.Pilot != FlightAuthority.NoPilot && state.Pilot != local;
-            bool gunBusy = state.Gunner != FlightAuthority.NoPilot && state.Gunner != local;
-            int mode = (weapons ? 1 : 0) | (navBusy ? 2 : 0) | (gunBusy ? 4 : 0);
-            if (mode == tabState) return;
-            tabState = mode;
-            navigationTab.text = navBusy ? "F1  Навигация занята" : "F1  Навигация";
-            weaponsTab.text = gunBusy ? "F2  Оружие занято" : "F2  Оружие";
-            navigationTab.color = navBusy ? Color.gray : weapons ? Color.white : Color.cyan;
-            weaponsTab.color = gunBusy ? Color.gray : weapons ? Color.cyan : Color.white;
-        }
-
-        private TMP_Text CreateCaptainTab(TMP_FontAsset font, float offset)
-        {
-            var background = new GameObject("Captain tab", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
-            var rect = background.rectTransform;
-            rect.SetParent(controls.canvas.rootCanvas.transform, false);
-            rect.anchorMin = rect.anchorMax = new Vector2(.5f, 1f);
-            rect.anchoredPosition = new Vector2(offset, -55f);
-            rect.sizeDelta = new Vector2(166f, 28f);
-            background.color = new Color(.05f, .11f, .17f, .95f);
-            background.raycastTarget = false;
-            var text = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI)).GetComponent<TMP_Text>();
-            text.rectTransform.SetParent(rect, false);
-            text.rectTransform.anchorMin = Vector2.zero;
-            text.rectTransform.anchorMax = Vector2.one;
-            text.rectTransform.sizeDelta = Vector2.zero;
-            text.font = font;
-            text.fontSize = 14f;
-            text.alignment = TextAlignmentOptions.Center;
-            text.raycastTarget = false;
-            return text;
-        }
-
-        internal bool TryCaptainTab(Vector2 point, out bool weapons)
-        {
-            weapons = RectTransformUtility.RectangleContainsScreenPoint(weaponsTab.rectTransform, point);
-            return weapons || RectTransformUtility.RectangleContainsScreenPoint(navigationTab.rectTransform, point);
-        }
-
         internal void Layout(bool helm, bool sight)
         {
             map.anchorMin = map.anchorMax = helm ? Vector2.zero : Vector2.one;
-            map.anchoredPosition = helm ? new Vector2(118, 118) : new Vector2(-122, sight ? -122 : -318);
+            map.anchoredPosition = helm ? new Vector2(118, 118) : new Vector2(-122, sight ? -182 : -368);
             var panel = (RectTransform)targetStatus.transform.parent;
             panel.anchorMin = panel.anchorMax = helm ? Vector2.up : Vector2.right;
             panel.pivot = helm ? Vector2.zero : Vector2.one;
@@ -249,18 +193,66 @@ namespace SpaceMMO
 
         public void SetMapVisible(bool visible) => map.gameObject.SetActive(visible);
 
-        public void SetControls(string message) => controls.text = message;
+        private RectTransform[] firstPatrolMarkers, secondPatrolMarkers;
+        private Image[] firstPatrolIcons, secondPatrolIcons;
+        private int currentPatrol;
+
+        internal void InitializePatrolMarkers(int count)
+        {
+            firstPatrolMarkers = new RectTransform[count];
+            secondPatrolMarkers = new RectTransform[count];
+            firstPatrolIcons = new Image[count];
+            secondPatrolIcons = new Image[count];
+            for (int i = 0; i < count; i++)
+            {
+                firstPatrolMarkers[i] = i == 0 ? droneMarker : Instantiate(droneMarker, map, false);
+                secondPatrolMarkers[i] = i == 0 ? reserveDroneMarker : Instantiate(reserveDroneMarker, map, false);
+                firstPatrolIcons[i] = i == 0 ? droneIcon : firstPatrolMarkers[i].GetComponentInChildren<Image>(true);
+                secondPatrolIcons[i] = i == 0 ? reserveDroneIcon : secondPatrolMarkers[i].GetComponentInChildren<Image>(true);
+            }
+            shipMarker.SetAsLastSibling();
+        }
+
+        internal void ShowPatrolMarkers(PatrolPresentation patrols, FlightSnapshot state, bool gunning)
+        {
+            currentPatrol = state.Patrol;
+            byte selected = gunning ? state.WeaponTarget : state.PilotTarget;
+            for (int i = 0; i < patrols.Count; i++)
+            {
+                DrawPatrolMarker(firstPatrolMarkers[i], firstPatrolIcons[i], patrols.First(i),
+                    i == currentPatrol && selected == 1);
+                DrawPatrolMarker(secondPatrolMarkers[i], secondPatrolIcons[i], patrols.Second(i),
+                    i == currentPatrol && selected == 2);
+            }
+        }
+
+        private void DrawPatrolMarker(RectTransform marker, Image icon, Transform drone, bool selected)
+        {
+            Vector3 position = drone.position;
+            Vector2 normalized = (new Vector2(position.x, position.z) - center) / viewRadius;
+            float edge = Mathf.Max(Mathf.Abs(normalized.x), Mathf.Abs(normalized.y));
+            bool visible = drone.gameObject.activeSelf && edge < 1f;
+            if (marker.gameObject.activeSelf != visible) marker.gameObject.SetActive(visible);
+            if (!visible) return;
+
+            marker.anchoredPosition = normalized * (map.rect.size * .5f - Vector2.one * 8f);
+            Color color = selected ? Color.yellow : new Color(1f, .43f, .22f);
+            color.a = Mathf.Clamp01((1f - edge) * 10f);
+            icon.color = color;
+        }
 
         internal byte DroneAt(Vector2 screenPoint)
         {
-            bool first = RectTransformUtility.RectangleContainsScreenPoint(droneMarker, screenPoint);
-            bool second = RectTransformUtility.RectangleContainsScreenPoint(reserveDroneMarker, screenPoint);
-            if (!first)
-                return second ? (byte)2 : (byte)0;
-            if (!second)
-                return 1;
-            return (screenPoint - (Vector2)droneMarker.position).sqrMagnitude <=
-                (screenPoint - (Vector2)reserveDroneMarker.position).sqrMagnitude ? (byte)1 : (byte)2;
+            var firstMarker = firstPatrolMarkers[currentPatrol];
+            var secondMarker = secondPatrolMarkers[currentPatrol];
+            bool first = firstMarker.gameObject.activeInHierarchy &&
+                RectTransformUtility.RectangleContainsScreenPoint(firstMarker, screenPoint);
+            bool second = secondMarker.gameObject.activeInHierarchy &&
+                RectTransformUtility.RectangleContainsScreenPoint(secondMarker, screenPoint);
+            if (!first) return second ? (byte)2 : (byte)0;
+            if (!second) return 1;
+            return (screenPoint - (Vector2)firstMarker.position).sqrMagnitude <=
+                (screenPoint - (Vector2)secondMarker.position).sqrMagnitude ? (byte)1 : (byte)2;
         }
 
         internal void ShowTarget(Vector2 shipPosition, Vector2 dronePosition, Vector2 reservePosition, FlightSnapshot state,
@@ -269,20 +261,15 @@ namespace SpaceMMO
             center = shipPosition;
             port.anchoredPosition = ToMapPoint(berth);
             portLabel.SetText(state.Docked ? "ВЕРФЬ   /   СТЫКОВКА" : state.Protected ? "БЕЗОПАСНАЯ ЗОНА" : "ВЕРФЬ   /   {0:0} м", Vector2.Distance(center, berth));
-            droneMarker.gameObject.SetActive(state.DroneHealth > 0);
-            if (state.DroneHealth <= 0)
+            if (state.DroneHealth <= 0 && state.ReserveDroneHealth <= 0)
             {
                 targetStatus.SetText("Drone destroyed  |  Waiting for next target");
                 return;
             }
-            droneMarker.anchoredPosition = ToMapPoint(dronePosition);
-            reserveDroneMarker.anchoredPosition = ToMapPoint(reservePosition);
             byte target = gunning ? state.WeaponTarget : state.PilotTarget;
             bool selected = target != 0;
-            Color idle = new Color(1f, 0.43f, 0.22f);
-            droneIcon.color = target == 1 ? Color.yellow : idle;
-            reserveDroneIcon.color = target == 2 ? Color.yellow : idle;
-            float distance = Vector2.Distance(shipPosition, target == 2 ? reservePosition : dronePosition);
+            bool useReserve = target == 2 || (target == 0 && state.DroneHealth <= 0);
+            float distance = Vector2.Distance(shipPosition, useReserve ? reservePosition : dronePosition);
             int armor = target == 2 ? state.ReserveDroneHealth : state.DroneHealth;
             int shield = target == 2 ? state.ReserveDroneShield : state.DroneShield;
             if (gunning)

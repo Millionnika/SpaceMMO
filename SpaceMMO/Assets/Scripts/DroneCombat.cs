@@ -41,13 +41,14 @@ namespace SpaceMMO
         public Vector2 ShotOrigin { get; private set; }
         public Vector2 ShotEnd { get; private set; }
 
-        public DroneCombat(DefenseConfig shipConfig, DefenseConfig droneConfig, int damage, float range, float interval,
+        public DroneCombat(DefenseConfig shipConfig, int damage, float range, float interval,
             float flightTime, RailgunConfig[] weapons, RailgunConfig enemyGun, float alertRange)
         {
             this.enemyGun = enemyGun;
             this.alertRange = alertRange;
             this.weapons = weapons;
-            defenses = new[] { new Defense(shipConfig), new Defense(droneConfig), new Defense(droneConfig) };
+            defenses = new Defense[3];
+            defenses[0] = new Defense(shipConfig);
             this.damage = damage;
             this.range = range;
             this.interval = Mathf.Max(interval, flightTime);
@@ -57,10 +58,9 @@ namespace SpaceMMO
         public int Health(byte target) => defenses[target].Armor;
         public int Shield(byte target) => defenses[target].Shield;
 
-        public void RestoreTarget(byte target) => defenses[target].Restore();
-
         public void Assign(int index, byte target, bool armed)
         {
+            if (weapons[index] == null) return;
             Rails[index].Armed = armed;
             Rails[index].Target = armed ? target : (byte)0;
         }
@@ -80,7 +80,10 @@ namespace SpaceMMO
                 if (impacts[i] == destroyed)
                     impacts[i] = 0;
                 if (Rails[i].Target == destroyed)
-                    Assign(i, Rails[i].Retarget ? (byte)(3 - destroyed) : (byte)0, true);
+                {
+                    byte other = (byte)(3 - destroyed);
+                    Assign(i, Rails[i].Retarget && Health(other) > 0 ? other : (byte)0, true);
+                }
             }
             if (shotTarget == destroyed)
                 willHit = false;
@@ -88,8 +91,7 @@ namespace SpaceMMO
 
         public void Step(float dt, Vector2 ship, float heading, DroneOrbit first, DroneOrbit second)
         {
-            foreach (var defense in defenses)
-                defense.Step(dt);
+            ShipDefense.Step(dt);
             if (protectedArea) return;
             float previousAge = ShotAge;
             ShotAge += dt;
@@ -105,6 +107,7 @@ namespace SpaceMMO
             {
                 ref RailState rail = ref Rails[i];
                 var config = weapons[i];
+                if (config == null) continue;
                 rail.Age += dt;
                 if (impacts[i] != 0 && rail.Age >= config.travel)
                 {
@@ -158,21 +161,12 @@ namespace SpaceMMO
             shot.End = ship + new Vector2(-offset.y, offset.x).normalized * 2f;
         }
 
-        private Defense[][] patrols;
         private bool protectedArea;
 
-        public void ConfigurePatrols(DefenseConfig[] types)
+        public void SetContacts(Defense first, Defense second)
         {
-            patrols = new Defense[types.Length][];
-            for (int i = 0; i < types.Length; i++)
-                patrols[i] = new[] { new Defense(types[i]), new Defense(types[i]) };
-            SetPatrol(0);
-        }
-
-        public void SetPatrol(int index)
-        {
-            defenses[1] = patrols[index][0];
-            defenses[2] = patrols[index][1];
+            defenses[1] = first;
+            defenses[2] = second;
             Disengage();
         }
 

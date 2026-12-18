@@ -12,11 +12,7 @@ namespace SpaceMMO
         public RectTransform panel;
         [SerializeField, Range(3f, 16f)] private float initialDistance = 6f;
         private float yaw, elevation, distance, desiredDistance;
-        private Vector3 previousPosition;
-        private float speed, shotUntil;
-        private int lastSequence, shownSpeed = -1;
-        private bool showingShot;
-        private TMP_Text status;
+        private TMP_Text contactName;
         private Camera view;
         private RenderTexture texture;
         private byte current;
@@ -39,7 +35,7 @@ namespace SpaceMMO
             view.allowHDR = false;
             view.allowMSAA = false;
             view.useOcclusionCulling = false;
-            var strip = new GameObject("Contact telemetry", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            var strip = new GameObject("Contact title", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
             strip.color = new Color(.02f, .05f, .09f, .86f);
             strip.raycastTarget = false;
             var rect = strip.rectTransform;
@@ -48,15 +44,16 @@ namespace SpaceMMO
             rect.anchorMax = Vector2.right;
             rect.pivot = Vector2.zero;
             rect.sizeDelta = new Vector2(0, 17);
-            status = new GameObject("Activity", typeof(RectTransform), typeof(TextMeshProUGUI)).GetComponent<TMP_Text>();
-            status.rectTransform.SetParent(rect, false);
-            status.rectTransform.anchorMin = Vector2.zero;
-            status.rectTransform.anchorMax = Vector2.one;
-            status.rectTransform.sizeDelta = Vector2.zero;
-            status.font = font;
-            status.fontSize = 11;
-            status.alignment = TextAlignmentOptions.Center;
-            status.raycastTarget = false;
+            contactName = new GameObject("Ship name", typeof(RectTransform), typeof(TextMeshProUGUI)).GetComponent<TMP_Text>();
+            contactName.rectTransform.SetParent(rect, false);
+            contactName.rectTransform.anchorMin = Vector2.zero;
+            contactName.rectTransform.anchorMax = Vector2.one;
+            contactName.rectTransform.sizeDelta = Vector2.zero;
+            contactName.font = font;
+            contactName.fontSize = 11;
+            contactName.color = new Color(.83f, .92f, .96f);
+            contactName.alignment = TextAlignmentOptions.Center;
+            contactName.raycastTarget = false;
             view.clearFlags = CameraClearFlags.SolidColor;
             view.backgroundColor = new Color(.035f, .075f, .11f);
             view.targetTexture = texture;
@@ -81,7 +78,7 @@ namespace SpaceMMO
             return model;
         }
 
-        internal void Display(byte target, Transform model, RailState[] shots, TMP_FontAsset font, bool blocked)
+        internal void Display(byte target, Transform model, string title, TMP_FontAsset font, bool blocked)
         {
             bool visible = target != 0 && !blocked && gameObject.activeInHierarchy;
             if (view != null) view.enabled = visible;
@@ -98,7 +95,7 @@ namespace SpaceMMO
             }
 
             if (view == null) Initialize(font);
-            var shot = shots[DroneCombat.SlotCount + target - 1];
+            if (contactName.text != title) contactName.text = title;
             if (current != target)
             {
                 current = target;
@@ -106,10 +103,6 @@ namespace SpaceMMO
                 yaw = -32f;
                 elevation = 24f;
                 distance = desiredDistance = initialDistance;
-                previousPosition = model.position;
-                lastSequence = shot.Sequence;
-                shotUntil = 0;
-                speed = 0;
                 dragging = false;
             }
 
@@ -118,30 +111,6 @@ namespace SpaceMMO
             var rotation = Quaternion.Euler(elevation, yaw, 0);
             Vector3 center = model.position + Vector3.up * .08f;
             view.transform.SetPositionAndRotation(center - rotation * Vector3.forward * distance, rotation);
-            UpdateStatus(model.position, shot.Sequence);
-        }
-
-        private void UpdateStatus(Vector3 position, int sequence)
-        {
-            float dt = Time.deltaTime;
-            if (dt > 0)
-            {
-                float measured = Vector3.Distance(previousPosition, position) / dt;
-                speed = Mathf.Lerp(speed, measured, 1f - Mathf.Exp(-5f * dt));
-            }
-            previousPosition = position;
-            if (sequence != lastSequence)
-            {
-                lastSequence = sequence;
-                if (sequence > 0) shotUntil = Time.time + .6f;
-            }
-            bool firing = Time.time < shotUntil;
-            int rounded = Mathf.RoundToInt(speed * 10);
-            if (rounded == shownSpeed && firing == showingShot) return;
-            shownSpeed = rounded;
-            showingShot = firing;
-            status.color = firing ? new Color(1f, .55f, .24f) : new Color(.38f, .94f, .93f);
-            status.SetText(firing ? "ОГОНЬ    /    {0:1} м/с" : "LIVE    /    {0:1} м/с", rounded * .1f);
         }
 
         private void HandlePointer()

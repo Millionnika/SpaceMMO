@@ -19,6 +19,19 @@ namespace SpaceMMO
         [SerializeField] private TMP_Text[] labels;
         [SerializeField] private TMP_Text[] assignments;
         private int patrol = -1;
+        private readonly string[] contactNames = new string[2];
+
+        internal string ContactName(byte target) => target == 0 ? string.Empty : contactNames[target - 1];
+
+        private void Awake()
+        {
+            for (int i = 0; i < cards.Length; i++)
+            {
+                var rect = cards[i].rectTransform;
+                rect.localScale = new Vector3(.82f, .82f, 1f);
+                rect.anchoredPosition = new Vector2(i == 0 ? -60f : 60f, -35f);
+            }
+        }
         private readonly string[] numbers = { "1 ", "2 ", "3 ", "4 " };
 
         internal void ClearTargets() => pinned[0] = pinned[1] = false;
@@ -65,7 +78,7 @@ namespace SpaceMMO
                 string type = patrol < 3 ? "Drone" : patrol < 6 ? "Escort" : "Heavy";
                 for (int i = 0; i < 2; i++)
                 {
-                    string name = type + "  D-" + (i + 1);
+                    string name = contactNames[i] = type + "  D-" + (i + 1);
                     foreach (var label in rows[i].GetComponentsInChildren<TMP_Text>(true))
                         if (label != distances[i] && label.text.Contains("D-")) label.text = name;
                     foreach (var label in cards[i].GetComponentsInChildren<TMP_Text>(true))
@@ -103,6 +116,13 @@ namespace SpaceMMO
             {
                 var rail = state.Rails[i];
                 var config = configs[i];
+                if (config == null)
+                {
+                    slots[i].color = Color.gray;
+                    cooldowns[i].fillAmount = 0f;
+                    labels[i].SetText("RG {0}   EMPTY", i + 1);
+                    continue;
+                }
                 Vector2 point = rail.Target == 1 ? state.DronePosition : state.ReserveDronePosition;
                 bool far = (point - state.Position).sqrMagnitude > config.range * config.range;
                 slots[i].color = !available ? Color.gray : rail.Armed ? selected : idle;

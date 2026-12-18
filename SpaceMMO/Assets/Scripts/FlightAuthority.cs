@@ -10,57 +10,63 @@ namespace SpaceMMO
         private readonly float rangeSquared;
         private DroneOrbit drone;
         private DroneOrbit reserveDrone;
-        private DroneOrbit[] firstPatrols, secondPatrols;
-        private Vector2[] centers;
+        private SectorPatrols sector;
         private float safeRadius;
         public byte Patrol { get; private set; }
         public bool Protected => (Ship.Position - berth).sqrMagnitude <= safeRadius * safeRadius;
-        public float SectorTime { get; private set; }
+        public float SectorTime => sector.Time;
+        public uint PatrolAliveMask => sector.AliveMask;
 
-        public void ConfigureSector(Vector2[] positions, DefenseConfig[] types, float safe)
+        public void ConfigureSector(Vector2[] positions, DefenseConfig[] types, float safe, float respawnDelay)
         {
             safeRadius = safe;
-            centers = positions;
-            Combat.ConfigurePatrols(types);
-            firstPatrols = new DroneOrbit[centers.Length];
-            secondPatrols = new DroneOrbit[centers.Length];
-            for (int i = 0; i < centers.Length; i++)
-            {
-                firstPatrols[i] = drone.At(centers[i] + drone.Center - centers[0]);
-                secondPatrols[i] = reserveDrone.At(centers[i] + reserveDrone.Center - centers[0]);
-            }
+            sector = new SectorPatrols(positions, types, drone, reserveDrone, respawnDelay);
+            SetPatrolContacts();
+        }
+
+        private void SetPatrolContacts()
+        {
+            var first = sector.GetMob(Patrol, 1);
+            var second = sector.GetMob(Patrol, 2);
+            drone = first.Orbit;
+            reserveDrone = second.Orbit;
+            Combat.SetContacts(first.Defense, second.Defense);
         }
 
         private void UpdateSector(float dt)
         {
-            SectorTime += dt;
-            for (int i = 0; i < centers.Length; i++)
-            {
-                firstPatrols[i].Step(dt);
-                secondPatrols[i].Step(dt);
-            }
-            float distance = Vector2.Distance(Ship.Position, centers[Patrol]);
-            byte nearest = Patrol;
-            if (distance > 36f)
-            {
-                for (byte i = 0; i < centers.Length; i++)
-                {
-                    float candidate = Vector2.Distance(Ship.Position, centers[i]);
-                    if (candidate + 5f >= distance) continue;
-                    nearest = i;
-                    distance = candidate;
-                }
-            }
+            uint previouslyAlive = sector.AliveMask;
+            sector.Step(dt);
+            byte nearest = sector.FindNearbyPatrol(Ship.Position, Patrol);
             if (nearest != Patrol)
             {
                 Patrol = nearest;
-                Combat.SetPatrol(Patrol);
+                SetPatrolContacts();
                 PilotTarget = 0;
                 OrbitActive = false;
             }
-            drone = firstPatrols[Patrol];
-            reserveDrone = secondPatrols[Patrol];
+            else
+            {
+                uint respawned = ((sector.AliveMask & ~previouslyAlive) >> (Patrol * 2)) & 3u;
+                if (respawned != 0 && !Protected)
+                    RetargetRespawned((byte)((respawned & 1u) != 0 ? 1 : 2));
+            }
             Combat.SetProtected(Protected);
+        }
+
+        private void RetargetRespawned(byte target)
+        {
+            if (GunAutoRetarget && Combat.Target == 0)
+                Combat.Target = target;
+            if (PilotAutoRetarget && PilotTarget == 0)
+                PilotTarget = target;
+
+            for (int i = 0; i < DroneCombat.SlotCount; i++)
+            {
+                var rail = Combat.Rails[i];
+                if (rail.Armed && rail.Target == 0 && rail.Retarget)
+                    Combat.Assign(i, target, true);
+            }
         }
         private Vector2 gunConsole;
         private PilotCommand manual;
@@ -89,6 +95,7 @@ namespace SpaceMMO
             float best = AimAssistRadius * AimAssistRadius;
             for (byte id = 1; id <= 2; id++)
             {
+                if (Combat.Health(id) == 0) continue;
                 var candidate = GetDrone(id);
                 Vector2 lead = candidate.PredictPosition(Combat.FlightTime);
                 float error = (lead - aim).sqrMagnitude;
@@ -132,30 +139,10 @@ namespace SpaceMMO
             if (Pilot != NoPilot && Gunner != NoPilot)
                 return;
             Captain = player;
-            SelectCaptainTab(player, Pilot != NoPilot);
-        }
-
-        public void SelectCaptainTab(ulong player, bool weapons)
-        {
-            if (player == NoPilot || Captain != player)
-                return;
-            ulong owner = weapons ? Gunner : Pilot;
-            if (owner != NoPilot)
-                return;
-            if (weapons)
-            {
-                if (Pilot == player)
-                {
-                    Pilot = NoPilot;
-                    manual = default;
-                }
-                Gunner = player;
-            }
-            else
-            {
-                if (Gunner == player) Gunner = NoPilot;
+            if (Pilot == NoPilot)
                 Pilot = player;
-            }
+            else
+                Gunner = player;
         }
 
         public void ClaimSeat(ulong player, Vector2 position)
@@ -182,7 +169,7 @@ namespace SpaceMMO
 
         public void SetWeaponLock(ulong player, byte target)
         {
-            if (!ControlsGun(player) || target > 2)
+            if (!ControlsGun(player) || !CanSelectTarget(target))
                 return;
             Combat.Target = target;
             Combat.AssignWaiting(target);
@@ -390,7 +377,7 @@ namespace SpaceMMO
 
         public void SelectTarget(ulong player, byte target)
         {
-            if (Pilot != player || target > 2)
+            if (Pilot != player || !CanSelectTarget(target))
                 return;
             PilotTarget = target;
             if (ControlsGun(player))
@@ -433,20 +420,19 @@ namespace SpaceMMO
                 Combat.Step(deltaTime, Ship.Position, Ship.Heading, drone, reserveDrone);
                 for (byte destroyed = 1; destroyed <= 2; destroyed++)
                 {
-                    if (Combat.Health(destroyed) != 0)
+                    if (!sector.ScheduleRespawn(Patrol, destroyed))
                         continue;
                     Combat.ReplaceTarget(destroyed);
                     DronesDestroyed++;
                     Cargo?.Collect();
-                    GetDrone(destroyed).RestartPatrol();
-                    Combat.RestoreTarget(destroyed);
-                    byte next = (byte)(3 - destroyed);
+                    byte other = (byte)(3 - destroyed);
+                    byte next = Combat.Health(other) > 0 ? other : (byte)0;
                     if (Combat.Target == destroyed)
                         Combat.Target = GunAutoRetarget ? next : (byte)0;
                     if (PilotTarget == destroyed)
                     {
                         PilotTarget = PilotAutoRetarget ? next : (byte)0;
-                        if (!PilotAutoRetarget)
+                        if (PilotTarget == 0)
                         {
                             brakingAfterTargetLoss = OrbitActive;
                             OrbitActive = false;
@@ -473,6 +459,9 @@ namespace SpaceMMO
             Combat.SetProtected(Protected);
         }
 
+        private bool CanSelectTarget(byte target) =>
+            target == 0 || (target <= 2 && Combat.Health(target) > 0);
+
         private DroneOrbit GetDrone(byte target) => target == 2 ? reserveDrone : drone;
     }
 
@@ -498,6 +487,7 @@ namespace SpaceMMO
         public Vector2 ReserveLead;
         public byte Patrol;
         public float SectorTime;
+        public uint PatrolAliveMask;
         public bool Protected;
         public int DronesDestroyed;
         public int Credits, Gold, Scrap;
