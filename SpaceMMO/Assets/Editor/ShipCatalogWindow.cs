@@ -17,7 +17,6 @@ namespace SpaceMMO
         private HullDefinition selected;
         private SerializedObject serialized;
         private string idError;
-        private string newId = "";
         private string newName = "";
         private string newClass = "";
         private string createError;
@@ -94,16 +93,15 @@ namespace SpaceMMO
         private void DrawNewHull()
         {
             EditorGUILayout.LabelField("Новый корабль", EditorStyles.boldLabel);
-            newId = EditorGUILayout.TextField("ID", newId);
             newName = EditorGUILayout.TextField("Название", newName);
             newClass = EditorGUILayout.TextField("Класс", newClass);
             if (!string.IsNullOrEmpty(createError))
                 EditorGUILayout.HelpBox(createError, MessageType.Error);
             if (GUILayout.Button("Создать корабль"))
             {
-                if (TryCreateHull(newId, newName, newClass, out var created, out createError))
+                if (TryCreateHull(null, newName, newClass, out var created, out createError))
                 {
-                    newId = newName = newClass = "";
+                    newName = newClass = "";
                     createError = null;
                     RefreshHulls(created);
                     EditorGUIUtility.PingObject(created);
@@ -139,7 +137,12 @@ namespace SpaceMMO
             Property("displayName", "Название");
             Property("shipClass", "Класс");
             Property("description", "Описание");
-            Property("hullModel", "Модель / префаб корпуса");
+            Property("portrait", "2D-картинка (Sprite)");
+            EditorGUILayout.Space(6);
+            EditorGUILayout.LabelField("Префабы и комплектация", EditorStyles.boldLabel);
+            Property("hullModel", "Внешний корпус");
+            Property("interiorPrefab", "Интерьер");
+            Property("startingWeapons", "Стартовое оружие");
             Property("price", "Цена (кредиты)");
 
             EditorGUILayout.Space(6);
@@ -185,7 +188,7 @@ namespace SpaceMMO
                 return;
             }
             string before = property.stringValue;
-            EditorGUILayout.PropertyField(property, new GUIContent("ID"));
+            EditorGUILayout.PropertyField(property, new GUIContent("ID", property.tooltip));
             if (property.stringValue != before)
             {
                 if (IsValidId(property.stringValue, selected))
@@ -210,7 +213,7 @@ namespace SpaceMMO
                 EditorGUILayout.HelpBox($"Поле {propertyName} не найдено.", MessageType.Error);
                 return;
             }
-            EditorGUILayout.PropertyField(property, new GUIContent(label), true);
+            EditorGUILayout.PropertyField(property, new GUIContent(label, property.tooltip), true);
         }
 
         private void RefreshHulls(HullDefinition keep)
@@ -224,7 +227,7 @@ namespace SpaceMMO
                     hulls.Add(hull);
             }
             hulls.Sort((a, b) => string.Compare(a.displayName, b.displayName, StringComparison.CurrentCultureIgnoreCase));
-            hullNames = hulls.Select(h => string.IsNullOrEmpty(h.displayName) ? h.name : $"{h.displayName} ({h.id})").ToArray();
+            hullNames = hulls.Select(h => string.IsNullOrEmpty(h.displayName) ? h.name : h.displayName).ToArray();
 
             if (keep != null && hulls.Contains(keep))
                 selected = keep;
@@ -260,10 +263,7 @@ namespace SpaceMMO
             displayName = displayName?.Trim();
             shipClass = shipClass?.Trim();
             if (string.IsNullOrEmpty(id))
-            {
-                error = "Укажите ID корпуса.";
-                return false;
-            }
+                id = Guid.NewGuid().ToString("N");
             if (string.IsNullOrEmpty(displayName))
             {
                 error = "Укажите название корпуса.";
@@ -276,7 +276,14 @@ namespace SpaceMMO
             }
 
             EnsureHullsFolder();
-            string path = AssetDatabase.GenerateUniqueAssetPath($"{HullsFolder}/Hull_{SafeFileName(id)}.asset");
+            string folderName = SafeFileName(displayName);
+            string folderId = AssetDatabase.CreateFolder(HullsFolder, folderName);
+            if (string.IsNullOrEmpty(folderId))
+            {
+                error = "Не удалось создать папку корабля. Проверь название.";
+                return false;
+            }
+            string path = AssetDatabase.GUIDToAssetPath(folderId) + "/Hull.asset";
             var hull = CreateInstance<HullDefinition>();
             hull.id = id;
             hull.displayName = displayName;
@@ -319,8 +326,8 @@ namespace SpaceMMO
         private static string SafeFileName(string value)
         {
             var invalid = Path.GetInvalidFileNameChars();
-            string safe = new string(value.Select(c => invalid.Contains(c) || char.IsWhiteSpace(c) ? '_' : c).ToArray());
-            safe = safe.Trim('_');
+            string safe = new string(value.Select(c => invalid.Contains(c) ? '_' : c).ToArray());
+            safe = safe.Trim(' ', '.', '_');
             return string.IsNullOrEmpty(safe) ? "Ship" : safe;
         }
     }

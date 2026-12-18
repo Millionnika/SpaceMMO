@@ -10,14 +10,21 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 13d840c7b3cbc984f936f965cab13ce4, type: 3}
-  m_Name: Hull_Iskra
+  m_Name: Hull
   m_EditorClassIdentifier: Assembly-CSharp::SpaceMMO.HullDefinition
   id: iskra
   displayName: "\u0418\u0441\u043A\u0440\u0430"
   shipClass: "\u041B\u0451\u0433\u043A\u0438\u0439 \u0438\u0441\u0442\u0440\u0435\u0431\u0438\u0442\u0435\u043B\u044C"
   description: "\u041B\u0451\u0433\u043A\u0438\u0439 \u0441\u0442\u0430\u0440\u0442\u043E\u0432\u044B\u0439
     \u0438\u0441\u0442\u0440\u0435\u0431\u0438\u0442\u0435\u043B\u044C."
-  hullModel: {fileID: 0}
+  hullModel: {fileID: 1026702375100701804, guid: aacac55a2a2c1a84eadea14b53a343a8, type: 3}
+  interiorPrefab: {fileID: 936194415628511573, guid: aab34fe06542776418980c16b00e8517, type: 3}
+  portrait: {fileID: 0}
+  startingWeapons:
+  - {fileID: 11400000, guid: c1457d32b152a6d49945d44ca8caf0df, type: 2}
+  - {fileID: 11400000, guid: c1457d32b152a6d49945d44ca8caf0df, type: 2}
+  - {fileID: 11400000, guid: c1457d32b152a6d49945d44ca8caf0df, type: 2}
+  - {fileID: 11400000, guid: c1457d32b152a6d49945d44ca8caf0df, type: 2}
   price: 0
   maxSpeed: 8
   acceleration: 5

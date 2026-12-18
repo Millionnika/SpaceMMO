@@ -1,6 +1,7 @@
 using UnityEditor;
 using UnityEngine;
 using System;
+using System.Linq;
 using System.Text.RegularExpressions;
 
 namespace SpaceMMO
@@ -14,11 +15,46 @@ namespace SpaceMMO
         private SerializedObject itemProperties, weaponProperties;
         private Vector2 scroll;
         private string error;
+        private ItemDefinition[] catalog = Array.Empty<ItemDefinition>();
+        private string[] catalogNames = Array.Empty<string>();
 
         [MenuItem("SpaceMMO/Оружие")]
         private static void Open() => GetWindow<WeaponEditorWindow>("Оружие");
 
-        private void OnEnable() => NewDraft();
+        private void OnEnable()
+        {
+            RefreshCatalog();
+            if (catalog.Length > 0) SelectWeapon(catalog[0]);
+            else NewDraft();
+        }
+
+        private void OnProjectChange()
+        {
+            RefreshCatalog();
+            Repaint();
+        }
+
+        private void RefreshCatalog()
+        {
+            catalog = AssetDatabase.FindAssets("t:ItemDefinition", new[] { ParentFolder })
+                .Select(guid => AssetDatabase.LoadAssetAtPath<ItemDefinition>(AssetDatabase.GUIDToAssetPath(guid)))
+                .Where(entry => entry != null && entry.slot == ItemSlot.Weapon && entry.weapon != null)
+                .OrderBy(DisplayName, StringComparer.CurrentCultureIgnoreCase)
+                .ThenBy(AssetDatabase.GetAssetPath, StringComparer.Ordinal)
+                .ToArray();
+            catalogNames = new[] { "Новое оружие" }.Concat(catalog.Select(DisplayName)).ToArray();
+        }
+
+        private static string DisplayName(ItemDefinition entry) =>
+            string.IsNullOrWhiteSpace(entry.displayName) ? entry.name : entry.displayName;
+
+        private void SelectWeapon(ItemDefinition existing)
+        {
+            ReleaseDraft();
+            item = existing;
+            weapon = existing.weapon;
+            BindProperties();
+        }
 
         private void OnDisable() => ReleaseDraft();
 
@@ -49,22 +85,17 @@ namespace SpaceMMO
         {
             if (item == null || weapon == null) NewDraft();
 
-            EditorGUI.BeginChangeCheck();
-            var existing = (ItemDefinition)EditorGUILayout.ObjectField(
-                "Открыть оружие", EditorUtility.IsPersistent(item) ? item : null, typeof(ItemDefinition), false);
-            if (EditorGUI.EndChangeCheck() && existing != item)
+            using (new EditorGUILayout.HorizontalScope())
             {
-                if (existing == null)
-                    NewDraft();
-                else if (existing.slot == ItemSlot.Weapon && existing.weapon != null)
+                int current = Array.IndexOf(catalog, item) + 1;
+                int next = EditorGUILayout.Popup("Оружие", current, catalogNames);
+                if (next != current)
                 {
-                    ReleaseDraft();
-                    item = existing;
-                    weapon = existing.weapon;
-                    BindProperties();
+                    if (next == 0) NewDraft();
+                    else SelectWeapon(catalog[next - 1]);
                 }
-                else
-                    error = "Выбери предмет оружия с назначенными параметрами.";
+                if (GUILayout.Button("Обновить", GUILayout.Width(80)))
+                    RefreshCatalog();
             }
 
             scroll = EditorGUILayout.BeginScrollView(scroll);
@@ -99,7 +130,11 @@ namespace SpaceMMO
             if (saved)
             {
                 EditorGUILayout.LabelField(AssetDatabase.GetAssetPath(item), EditorStyles.miniLabel);
-                if (GUILayout.Button("Сохранить изменения")) AssetDatabase.SaveAssets();
+                if (GUILayout.Button("Сохранить изменения"))
+                {
+                    AssetDatabase.SaveAssets();
+                    RefreshCatalog();
+                }
                 if (GUILayout.Button("Новое оружие")) NewDraft();
             }
             else
@@ -110,6 +145,7 @@ namespace SpaceMMO
                         try
                         {
                             SaveNewWeapon(item, weapon);
+                            RefreshCatalog();
                             EditorGUIUtility.PingObject(item);
                         }
                         catch (InvalidOperationException failure)

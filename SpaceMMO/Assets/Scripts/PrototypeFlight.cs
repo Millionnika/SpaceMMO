@@ -11,6 +11,8 @@ namespace SpaceMMO
         [SerializeField] private Camera windowCamera;
         [SerializeField] private HullDefinition hull;
         private Vector2 pilotLookRate;
+        private ShipInteriorLayout interiorLayout;
+        private ShipExteriorLayout exteriorLayout;
         [SerializeField, Range(0f, 20f)] private float pilotLookDown = 7f;
         [SerializeField] private Transform bridgeInterior;
         [SerializeField] private Vector3 bridgeOffsetOnShip = new Vector3(0f, 0f, -3.4f);
@@ -125,6 +127,50 @@ namespace SpaceMMO
             return resolved;
         }
 
+        private void ApplyHullPrefabs()
+        {
+            if (hull.hullModel != null)
+            {
+                Transform previous = ship;
+                ship = Instantiate(hull.hullModel, previous.position, previous.rotation, previous.parent).transform;
+                exteriorLayout = ship.GetComponent<ShipExteriorLayout>();
+                if (windowCamera != null && windowCamera.transform.IsChildOf(previous))
+                    windowCamera.transform.SetParent(ship, true);
+                previous.gameObject.SetActive(false);
+            }
+
+            if (hull.interiorPrefab == null) return;
+            if (!hull.interiorPrefab.TryGetComponent<ShipInteriorLayout>(out var layout) || layout.captainConsole == null)
+            {
+                Debug.LogWarning("Интерьер корпуса требует ShipInteriorLayout и точки пульта капитана. Используется мостик сцены.", hull);
+                return;
+            }
+
+            Transform sceneBridge = bridgeInterior;
+            interiorLayout = Instantiate(layout, sceneBridge.position, sceneBridge.rotation, sceneBridge.parent);
+            bridgeInterior = interiorLayout.transform;
+            player.transform.SetParent(bridgeInterior, false);
+            otherCrew.SetParent(bridgeInterior, false);
+            SetInteriorSpawn(interiorLayout.playerSpawn);
+            console = interiorLayout.pilotConsole;
+            gunConsole = interiorLayout.gunnerConsole;
+            captainConsole = interiorLayout.captainConsole;
+            sceneBridge.gameObject.SetActive(false);
+        }
+
+        private void SetInteriorSpawn(Transform point)
+        {
+            if (point == null) return;
+            bool enabledBefore = player.enabled;
+            player.enabled = false;
+            player.transform.SetPositionAndRotation(point.position, point.rotation);
+            player.enabled = enabledBefore;
+        }
+
+        private Vector2 StationPoint(Transform station) => station != null
+            ? BridgePoint(station.position)
+            : new Vector2(float.PositiveInfinity, float.PositiveInfinity);
+
         private void Awake()
         {
             if (hull == null)
@@ -133,6 +179,9 @@ namespace SpaceMMO
                 enabled = false;
                 return;
             }
+            ApplyHullPrefabs();
+            if (hull.startingWeapons != null && hull.startingWeapons.Length > 0)
+                startingWeapons = hull.startingWeapons;
             railguns = ResolveStartingWeapons();
             var startingEquipment = shipDefense;
             if (startingEquipment != null)
@@ -154,10 +203,10 @@ namespace SpaceMMO
                 hull.pilotPitchLimit, hull.pilotBank);
             var firstPatrol = CreatePatrol(drone);
             var secondPatrol = CreatePatrol(reserveDrone);
-            var authority = new FlightAuthority(simulation, BridgePoint(console.position),
+            var authority = new FlightAuthority(simulation, StationPoint(console),
                 consoleRange, sectorSize * .5f, firstPatrol, secondPatrol);
-            authority.CaptainConsole = BridgePoint(captainConsole.position);
-            authority.SetWeapons(BridgePoint(gunConsole.position), new DroneCombat(
+            authority.CaptainConsole = StationPoint(captainConsole);
+            authority.SetWeapons(StationPoint(gunConsole), new DroneCombat(
                 shipDefense, shellDamage, gunRange, fireInterval, shellTravelTime, railguns, droneGun, alertRange));
             for (int i = 0; i < railShells.Length; i++)
             {
@@ -231,7 +280,10 @@ namespace SpaceMMO
             if (network.StartSession(host) && !host)
             {
                 player.enabled = false;
-                player.transform.localPosition = new Vector3(1.5f, 0.03f, -2f);
+                if (interiorLayout != null)
+                    SetInteriorSpawn(interiorLayout.guestSpawn != null ? interiorLayout.guestSpawn : interiorLayout.playerSpawn);
+                else
+                    player.transform.localPosition = new Vector3(1.5f, 0.03f, -2f);
                 player.enabled = true;
             }
         }
@@ -419,11 +471,11 @@ namespace SpaceMMO
         {
             if (piloting || gunning)
                 network.RequestSeat(true);
-            else if (NearestStation() == captainConsole)
+            else if (captainConsole != null && NearestStation() == captainConsole)
                 network.RequestCaptain();
-            else if (NearestStation() == gunConsole)
+            else if (gunConsole != null && NearestStation() == gunConsole)
                 network.RequestGun();
-            else if (NearestStation() == console)
+            else if (console != null && NearestStation() == console)
                 network.RequestSeat(false);
         }
 
@@ -704,7 +756,8 @@ namespace SpaceMMO
         }
 
         private void UpdateGunCamera() =>
-            flightCamera.transform.SetPositionAndRotation(ship.TransformPoint(gunViewOffset),
+            flightCamera.transform.SetPositionAndRotation(
+                exteriorLayout != null && exteriorLayout.gunView != null ? exteriorLayout.gunView.position : ship.TransformPoint(gunViewOffset),
                 Quaternion.Euler(gunPitch, gunYaw, 0f));
 
         private void ShowLead(GameObject marker, Vector2 lead, Vector2 target, FlightSnapshot state, bool alive)
@@ -758,10 +811,14 @@ namespace SpaceMMO
                 return;
 
             Transform eyes = interiorCamera.transform;
-            Vector3 localEyes = bridgeInterior.InverseTransformPoint(eyes.position);
-            Quaternion localLook = Quaternion.Inverse(bridgeInterior.rotation) * eyes.rotation;
+            Transform origin = interiorLayout != null && interiorLayout.bridgeOrigin != null
+                ? interiorLayout.bridgeOrigin : bridgeInterior;
+            Vector3 localEyes = origin.InverseTransformPoint(eyes.position);
+            Quaternion localLook = Quaternion.Inverse(origin.rotation) * eyes.rotation;
+            Transform anchor = exteriorLayout != null ? exteriorLayout.bridgeAnchor : null;
             windowCamera.transform.SetPositionAndRotation(
-                ship.TransformPoint(localEyes + bridgeOffsetOnShip), ship.rotation * localLook);
+                anchor != null ? anchor.TransformPoint(localEyes) : ship.TransformPoint(localEyes + bridgeOffsetOnShip),
+                (anchor != null ? anchor.rotation : ship.rotation) * localLook);
         }
 
         private void OnDestroy()
@@ -780,9 +837,9 @@ namespace SpaceMMO
         private Transform NearestStation()
         {
             Vector3 position = player.transform.position;
-            float helmDistance = (position - console.position).sqrMagnitude;
-            float gunDistance = (position - gunConsole.position).sqrMagnitude;
-            float captainDistance = (position - captainConsole.position).sqrMagnitude;
+            float helmDistance = console != null ? (position - console.position).sqrMagnitude : float.PositiveInfinity;
+            float gunDistance = gunConsole != null ? (position - gunConsole.position).sqrMagnitude : float.PositiveInfinity;
+            float captainDistance = captainConsole != null ? (position - captainConsole.position).sqrMagnitude : float.PositiveInfinity;
             float nearest = Mathf.Min(Mathf.Min(helmDistance, gunDistance), captainDistance);
             if (nearest > consoleRange * consoleRange)
                 return null;
@@ -830,8 +887,10 @@ namespace SpaceMMO
             if (piloting && !sight)
             {
                 interiorCamera.transform.SetPositionAndRotation(
-                    bridgeInterior.TransformPoint(new Vector3(0, 1.65f, 3.35f)),
-                    bridgeInterior.rotation * Quaternion.Euler(pilotLookDown, 0f, 0f));
+                    interiorLayout != null && interiorLayout.pilotView != null
+                        ? interiorLayout.pilotView.position : bridgeInterior.TransformPoint(new Vector3(0, 1.65f, 3.35f)),
+                    interiorLayout != null && interiorLayout.pilotView != null
+                        ? interiorLayout.pilotView.rotation : bridgeInterior.rotation * Quaternion.Euler(pilotLookDown, 0f, 0f));
             }
             else
             {
