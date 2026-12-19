@@ -59,14 +59,28 @@ namespace SpaceMMO
             (title ?? "").IndexOf(filter, StringComparison.CurrentCultureIgnoreCase) >= 0 ||
             (id ?? "").IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0;
 
-        public static void DrawProjectButton(T asset)
+        public static T CopyDraft(T source)
         {
-            if (asset == null || !EditorUtility.IsPersistent(asset)) return;
+            var draft = UnityEngine.Object.Instantiate(source);
+            using var fields = new SerializedObject(draft);
+            fields.FindProperty("id").stringValue = "";
+            fields.FindProperty("displayName").stringValue += " 1";
+            fields.ApplyModifiedPropertiesWithoutUndo();
+            return draft;
+        }
+
+        public static bool DrawActions(T asset)
+        {
+            if (asset == null || !EditorUtility.IsPersistent(asset)) return false;
+            using var row = new EditorGUILayout.HorizontalScope();
             if (GUILayout.Button("Показать в Project"))
             {
                 EditorUtility.FocusProjectWindow();
                 EditorGUIUtility.PingObject(asset);
             }
+            if (!GUILayout.Button(new GUIContent("Скопировать", "Создать черновик с новым именем. Папка появится после создания."))) return false;
+            GUI.FocusControl(null);
+            return true;
         }
     }
 }

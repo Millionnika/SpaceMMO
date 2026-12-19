@@ -16,11 +16,16 @@ namespace SpaceMMO
         public bool Protected => (Ship.Position - berth).sqrMagnitude <= safeRadius * safeRadius;
         public float SectorTime => sector.Time;
         public uint PatrolAliveMask => sector.AliveMask;
+        public DroneOrbit StartingOrbit => sector.GetMob(0, 1).Orbit;
 
-        public void ConfigureSector(Vector2[] positions, DefenseConfig[] types, float safe, float respawnDelay)
+        private MobDefinition startingMob;
+
+        public void ConfigureSector(Vector2[] positions, DefenseConfig[] types, float safe, float respawnDelay,
+            DroneOrbit startOrbit = null, DefenseConfig startDefense = null, MobDefinition firstMob = null)
         {
             safeRadius = safe;
-            sector = new SectorPatrols(positions, types, drone, reserveDrone, respawnDelay);
+            startingMob = firstMob;
+            sector = new SectorPatrols(positions, types, drone, reserveDrone, respawnDelay, startOrbit, startDefense);
             SetPatrolContacts();
         }
 
@@ -30,14 +35,18 @@ namespace SpaceMMO
             var second = sector.GetMob(Patrol, 2);
             drone = first.Orbit;
             reserveDrone = second.Orbit;
-            Combat.SetContacts(first.Defense, second.Defense);
+            Combat.SetContacts(first.Defense, second.Defense, Patrol == 0 ? startingMob : null);
         }
 
         private void UpdateSector(float dt)
         {
             uint previouslyAlive = sector.AliveMask;
-            sector.Step(dt);
-            byte nearest = sector.FindNearbyPatrol(Ship.Position, Patrol);
+            Combat.SetProtected(Protected);
+            if (Combat.Pursuing && (Ship.Position - StartingOrbit.Center).sqrMagnitude >
+                startingMob.pursuitRange * startingMob.pursuitRange)
+                Combat.EndPursuit();
+            sector.Step(dt, startingMob, Ship.Position, Combat.Pursuing);
+            byte nearest = Combat.Pursuing ? Patrol : sector.FindNearbyPatrol(Ship.Position, Patrol);
             if (nearest != Patrol)
             {
                 Patrol = nearest;
@@ -51,7 +60,6 @@ namespace SpaceMMO
                 if (respawned != 0 && !Protected)
                     RetargetRespawned((byte)((respawned & 1u) != 0 ? 1 : 2));
             }
-            Combat.SetProtected(Protected);
         }
 
         private void RetargetRespawned(byte target)
@@ -424,7 +432,7 @@ namespace SpaceMMO
                         continue;
                     Combat.ReplaceTarget(destroyed);
                     DronesDestroyed++;
-                    Cargo?.Collect();
+                    Cargo?.Collect(Patrol == 0 && destroyed == 1 && startingMob != null ? startingMob.credits : null);
                     byte other = (byte)(3 - destroyed);
                     byte next = Combat.Health(other) > 0 ? other : (byte)0;
                     if (Combat.Target == destroyed)
@@ -488,6 +496,8 @@ namespace SpaceMMO
         public byte Patrol;
         public float SectorTime;
         public uint PatrolAliveMask;
+        public Vector2 StartingPosition;
+        public float StartingHeading;
         public bool Protected;
         public int DronesDestroyed;
         public int Credits, Gold, Scrap;

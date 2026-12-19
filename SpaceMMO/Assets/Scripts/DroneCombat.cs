@@ -136,35 +136,47 @@ namespace SpaceMMO
             StepEnemy(1, second.Position, ship, dt);
         }
 
+        private MobDefinition firstMob;
+        public bool Pursuing => firstMob != null && alerted[0] && Health(1) > 0;
+        public void EndPursuit() => alerted[0] = false;
+
         private void StepEnemy(int index, Vector2 position, Vector2 ship, float dt)
         {
+            var mob = index == 0 ? firstMob : null;
+            var gun = mob != null ? mob.PrimaryGun : enemyGun;
+            if (gun == null || (mob != null && mob.disposition == MobDisposition.Peaceful)) return;
             ref var shot = ref Rails[SlotCount + index];
             float previous = shot.Age;
             shot.Age += dt;
-            if (shot.Sequence > 0 && previous < enemyGun.travel && shot.Age >= enemyGun.travel && shot.Target != 0)
-                ShipDefense.Hit(enemyGun.damage);
+            if (shot.Sequence > 0 && previous < gun.travel && shot.Age >= gun.travel && shot.Target != 0)
+                ShipDefense.Hit(mob != null ? Mathf.RoundToInt(gun.damage * mob.damageMultiplier) : gun.damage);
 
             Vector2 offset = ship - position;
-            if (offset.sqrMagnitude > enemyGun.range * enemyGun.range)
-                alerted[index] = false;
-            else if (offset.sqrMagnitude <= alertRange * alertRange)
+            float detection = mob != null ? mob.detectionRange : alertRange;
+            if (offset.sqrMagnitude > gun.range * gun.range)
+            {
+                if (mob == null) alerted[index] = false;
+                return;
+            }
+            else if ((mob == null || mob.disposition == MobDisposition.Aggressive) && offset.sqrMagnitude <= detection * detection)
                 alerted[index] = true;
 
             if (!alerted[index] || Health((byte)(index + 1)) == 0 || ShipDefense.Armor == 0 ||
-                (shot.Sequence > 0 && shot.Age < Mathf.Max(enemyGun.travel, enemyGun.reload)))
+                (shot.Sequence > 0 && shot.Age < Mathf.Max(gun.travel, gun.reload)))
                 return;
 
             shot.Sequence++;
             shot.Age = 0;
             shot.Origin = position;
-            shot.Target = random.NextDouble() < enemyGun.accuracy ? (byte)1 : (byte)0;
+            shot.Target = random.NextDouble() < gun.accuracy ? (byte)1 : (byte)0;
             shot.End = ship + new Vector2(-offset.y, offset.x).normalized * 2f;
         }
 
         private bool protectedArea;
 
-        public void SetContacts(Defense first, Defense second)
+        public void SetContacts(Defense first, Defense second, MobDefinition mob = null)
         {
+            firstMob = mob;
             defenses[1] = first;
             defenses[2] = second;
             Disengage();

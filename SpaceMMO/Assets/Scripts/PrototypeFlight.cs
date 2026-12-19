@@ -25,6 +25,9 @@ namespace SpaceMMO
         [SerializeField] private PrototypeNetwork network;
         [SerializeField] private Transform otherCrew;
         [SerializeField] private Transform drone;
+        [SerializeField] private MobDefinition startingMob;
+        [SerializeField] private Transform startingMobPoint;
+        private DefenseConfig startingDefense;
         [SerializeField] private Transform reserveDrone;
         [SerializeField] private GameObject targetIndicator;
         [SerializeField] private Vector2 dronePatrol = new Vector2(4f, 3f);
@@ -218,7 +221,18 @@ namespace SpaceMMO
             authority.SetPort(portPosition, dockRadius);
             patrolTypes = new[] { droneDefense, droneDefense, droneDefense, escortDefense, escortDefense,
                 escortDefense, heavyDefense, heavyDefense, heavyDefense };
-            authority.ConfigureSector(patrolCenters, patrolTypes, safeRadius, droneRespawnDelay);
+            if (startingMob != null && startingMobPoint != null && startingMob.prefab != null)
+            {
+                startingDefense = Instantiate(droneDefense);
+                startingDefense.armor = startingMob.armor;
+                startingDefense.shield = startingMob.shield;
+                startingDefense.rechargeDelay = startingMob.rechargeDelay;
+                startingDefense.rechargePerSecond = startingMob.rechargePerSecond;
+                overview.SetStartingContact(startingMob.displayName, inventoryFont, startingDefense);
+            }
+            var startOrbit = startingDefense != null ? CreatePatrol(startingMobPoint) : null;
+            authority.ConfigureSector(patrolCenters, patrolTypes, safeRadius, droneRespawnDelay,
+                startOrbit, startingDefense, startingDefense != null ? startingMob : null);
             patrolPresentation = new PatrolPresentation(transform, drone, reserveDrone, targetIndicator.transform,
                 firstPatrol, secondPatrol, patrolCenters);
             flightFarClip = flightCamera.farClipPlane;
@@ -226,6 +240,11 @@ namespace SpaceMMO
             if (windowCamera != null)
                 windowCamera.farClipPlane = Mathf.Max(windowCamera.farClipPlane, sectorFarClip);
             traffic = new SectorTraffic(ship, drone, shell, incomingMaterial);
+            if (startOrbit != null)
+            {
+                patrolPresentation.ReplaceFirst(startingMob.prefab, startOrbit);
+                drone = patrolPresentation.First(0);
+            }
             minimap.SetPort(portPosition, inventoryFont, dockRadius);
             minimap.InitializePatrolMarkers(patrolPresentation.Count);
             cargoConfig = Instantiate(cargoConfig);
@@ -726,6 +745,8 @@ namespace SpaceMMO
                 railAges[i] = age;
                 bool incoming = i >= DroneCombat.SlotCount;
                 var gunConfig = incoming ? droneGun : railguns[i];
+                if (startingDefense != null && state.Patrol == 0 && i == DroneCombat.SlotCount)
+                    gunConfig = startingMob.PrimaryGun;
                 float travel = gunConfig != null ? gunConfig.travel : 0f;
                 bool visible = rail.Sequence > 0 && age < travel;
                 var projectile = railShells[i];
@@ -823,6 +844,7 @@ namespace SpaceMMO
 
         private void OnDestroy()
         {
+            if (startingDefense != null) Destroy(startingDefense);
             if (ownsShipDefense && shipDefense != null)
                 Destroy(shipDefense);
             if (inventory != null) Destroy(cargoConfig);

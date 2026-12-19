@@ -1438,6 +1438,8 @@ MonoBehaviour:
   network: {fileID: 780010261}
   otherCrew: {fileID: 120068854}
   drone: {fileID: 1371394715}
+  startingMob: {fileID: 11400000, guid: f38b1d64856c15e4aaa3debe6e459b77, type: 2}
+  startingMobPoint: {fileID: 1304195766}
   reserveDrone: {fileID: 1707042577}
   targetIndicator: {fileID: 1233229055}
   dronePatrol: {x: 4, y: 3}
@@ -8394,6 +8396,38 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1303721051}
   m_CullTransparentMesh: 1
+--- !u!1 &1304195765
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1304195766}
+  m_Layer: 0
+  m_Name: "\u0414\u0440\u043E\u043D \u0422\u0435\u0441\u0442 \u0432.1 \u2014 \u0446\u0435\u043D\u0442\u0440
+    \u043F\u0430\u0442\u0440\u0443\u043B\u044F"
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1304195766
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1304195765}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -4, y: 0, z: 10}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1329718779
 GameObject:
   m_ObjectHideFlags: 0
@@ -15391,3 +15425,4 @@ SceneRoots:
   - {fileID: 589525054}
   - {fileID: 1707042577}
   - {fileID: 1198336952}
+  - {fileID: 1304195766}

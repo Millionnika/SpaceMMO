@@ -20,6 +20,23 @@ namespace SpaceMMO
         [SerializeField] private TMP_Text[] assignments;
         private int patrol = -1;
         private readonly string[] contactNames = new string[2];
+        private string startingName;
+        private DefenseConfig startingDefense;
+
+        internal void SetStartingContact(string title, TMP_FontAsset font, DefenseConfig defense)
+        {
+            startingName = title;
+            startingDefense = defense;
+            foreach (var panel in new[] { rows[0], cards[0] })
+                foreach (var label in panel.GetComponentsInChildren<TMP_Text>(true))
+                    if (label.text.Contains("D-"))
+                    {
+                        if (font != null) label.font = font;
+                        label.enableAutoSizing = true;
+                        label.fontSizeMax = label.fontSize;
+                        label.fontSizeMin = 8;
+                    }
+        }
 
         internal string ContactName(byte target) => target == 0 ? string.Empty : contactNames[target - 1];
 
@@ -78,11 +95,12 @@ namespace SpaceMMO
                 string type = patrol < 3 ? "Drone" : patrol < 6 ? "Escort" : "Heavy";
                 for (int i = 0; i < 2; i++)
                 {
-                    string name = contactNames[i] = type + "  D-" + (i + 1);
+                    string name = contactNames[i] = i == 0 && patrol == 0 && startingDefense != null
+                        ? startingName : type + "  D-" + (i + 1);
                     foreach (var label in rows[i].GetComponentsInChildren<TMP_Text>(true))
-                        if (label != distances[i] && label.text.Contains("D-")) label.text = name;
+                        if (label != distances[i] && label.name.Contains("D-")) label.text = name;
                     foreach (var label in cards[i].GetComponentsInChildren<TMP_Text>(true))
-                        if (label != assignments[i] && label.text.Contains("D-")) label.text = name;
+                        if (label != assignments[i] && label.name.Contains("D-")) label.text = name;
                 }
             }
             for (int i = 0; i < 2; i++)
@@ -107,8 +125,9 @@ namespace SpaceMMO
                 Vector2 point = i == 0 ? state.DronePosition : state.ReserveDronePosition;
                 float distance = Vector2.Distance(state.Position, point);
                 distances[i].SetText("{0:0} км", distance);
-                health[i].fillAmount = (float)(i == 0 ? state.DroneHealth : state.ReserveDroneHealth) / defense.armor;
-                shields[i].fillAmount = (float)(i == 0 ? state.DroneShield : state.ReserveDroneShield) / defense.shield;
+                var stats = i == 0 && patrol == 0 && startingDefense != null ? startingDefense : defense;
+                health[i].fillAmount = (float)(i == 0 ? state.DroneHealth : state.ReserveDroneHealth) / stats.armor;
+                shields[i].fillAmount = (float)(i == 0 ? state.DroneShield : state.ReserveDroneShield) / Mathf.Max(1, stats.shield);
             }
 
             bool available = !state.Protected && (gunner || state.Gunner == FlightAuthority.NoPilot);

@@ -7,6 +7,7 @@ namespace SpaceMMO
         private readonly Transform root;
         private readonly Transform[] firstModels, secondModels;
         private readonly DroneOrbit[] firstOrbits, secondOrbits;
+        private bool customFirst;
 
         public PatrolPresentation(Transform parent, Transform first, Transform second, Transform indicator,
             DroneOrbit firstOrbit, DroneOrbit secondOrbit, Vector2[] centers)
@@ -41,6 +42,17 @@ namespace SpaceMMO
 
         public int Count => firstModels.Length;
 
+        public void ReplaceFirst(GameObject prefab, DroneOrbit orbit)
+        {
+            var template = firstModels[0];
+            template.gameObject.SetActive(false);
+            var point = orbit.Position;
+            firstModels[0] = Object.Instantiate(prefab, new Vector3(point.x, template.position.y, point.y),
+                prefab.transform.rotation, root).transform;
+            firstOrbits[0] = orbit;
+            customFirst = true;
+        }
+
         public Transform First(int patrol) => firstModels[patrol];
         public Transform Second(int patrol) => secondModels[patrol];
 
@@ -54,6 +66,13 @@ namespace SpaceMMO
                     firstOrbits[i].PositionAt(state.SectorTime);
                 Vector2 second = active ? state.ReserveDronePosition :
                     secondOrbits[i].PositionAt(state.SectorTime);
+                if (i == 0 && customFirst)
+                {
+                    first = state.StartingPosition;
+                    // The test prefab's sensor faces local -Z.
+                    var facing = Quaternion.Euler(0, state.StartingHeading + 180f, 0);
+                    firstModels[i].rotation = Quaternion.Slerp(firstModels[i].rotation, facing, blend);
+                }
                 DrawModel(firstModels[i], first, (state.PatrolAliveMask & (1u << (i * 2))) != 0, blend);
                 DrawModel(secondModels[i], second, (state.PatrolAliveMask & (2u << (i * 2))) != 0, blend);
             }

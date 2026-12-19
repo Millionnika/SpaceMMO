@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 834b142169eed7149940979854ae2661, type: 3}
+  m_Name: "\u0414\u0440\u043E\u043D \u0422\u0435\u0441\u0442 \u0432_1"
+  m_EditorClassIdentifier: Assembly-CSharp::SpaceMMO.MobDefinition
+  id: 3e65e4cef8c441b7b95b7f3fa3d0f15c
+  displayName: "\u0414\u0440\u043E\u043D \u0422\u0435\u0441\u0442 \u0432.1"
+  description: "\u0423\u0447\u0435\u0431\u043D\u044B\u0439 \u0434\u0440\u043E\u043D
+    \u0441 \u0436\u0451\u043B\u0442\u044B\u043C\u0438 \u0441\u0442\u0430\u0431\u0438\u043B\u0438\u0437\u0430\u0442\u043E\u0440\u0430\u043C\u0438.
+    \u041E\u0442\u0432\u0435\u0447\u0430\u0435\u0442 \u043D\u0430 \u043F\u043E\u043F\u0430\u0434\u0430\u043D\u0438\u0435."
+  icon: {fileID: 0}
+  prefab: {fileID: 6898009159112730758, guid: 18c0e915ba320cf449541a86c5d3a92a, type: 3}
+  faction: "\u0423\u0447\u0435\u0431\u043D\u044B\u0439 \u043F\u043E\u043B\u0438\u0433\u043E\u043D"
+  level: 1
+  rank: 0
+  armor: 60
+  shield: 40
+  rechargeDelay: 5
+  rechargePerSecond: 8
+  speed: 5
+  acceleration: 4
+  turnRate: 130
+  evasion: 0
+  disposition: 1
+  tactic: 0
+  detectionRange: 9
+  pursuitRange: 80
+  preferredRange: 12
+  fleeBelow: 0
+  damageMultiplier: 0.5
+  weapons:
+  - item: {fileID: 11400000, guid: 65cf6790c4f80584e8850e2323d44c06, type: 2}
+    count: 1
+  experience: 0
+  credits: 100
+  loot: []

@@ -14,7 +14,7 @@ namespace SpaceMMO
         public uint AliveMask { get; private set; }
 
         public SectorPatrols(Vector2[] centers, DefenseConfig[] types, DroneOrbit first, DroneOrbit second,
-            float respawnDelay)
+            float respawnDelay, DroneOrbit startOrbit = null, DefenseConfig startDefense = null)
         {
             if (centers.Length == 0 || centers.Length != types.Length ||
                 centers.Length > sizeof(uint) * 8 / MobsPerPatrol)
@@ -26,7 +26,9 @@ namespace SpaceMMO
             for (int i = 0; i < centers.Length; i++)
             {
                 Vector2 offset = centers[i] - centers[0];
-                mobs[i * MobsPerPatrol] = new Mob(first.At(first.Center + offset), types[i]);
+                mobs[i * MobsPerPatrol] = i == 0 && startOrbit != null
+                    ? new Mob(startOrbit, startDefense)
+                    : new Mob(first.At(first.Center + offset), types[i]);
                 mobs[i * MobsPerPatrol + 1] = new Mob(second.At(second.Center + offset), types[i]);
             }
             RefreshAliveMask();
@@ -50,7 +52,7 @@ namespace SpaceMMO
             return nearest;
         }
 
-        public void Step(float dt)
+        public void Step(float dt, MobDefinition firstMob, Vector2 ship, bool engaged)
         {
             Time += dt;
             foreach (var mob in mobs)
@@ -65,7 +67,9 @@ namespace SpaceMMO
                 else if (float.IsPositiveInfinity(mob.RespawnAt))
                     mob.RespawnAt = Time + respawnDelay;
 
-                mob.Orbit.SetTime(Time);
+                if (mob == mobs[0] && firstMob != null)
+                    mob.Orbit.StepMob(Time, dt, firstMob, ship, engaged, mob.Defense.Armor > 0);
+                else mob.Orbit.SetTime(Time);
             }
             RefreshAliveMask();
         }

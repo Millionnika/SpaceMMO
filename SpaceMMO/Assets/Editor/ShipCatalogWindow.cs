@@ -49,6 +49,14 @@ namespace SpaceMMO
         private void OnDisable()
         {
             Undo.undoRedoPerformed -= OnUndoRedo;
+            ReleaseCopy();
+        }
+
+        private bool Copying => selected != null && !EditorUtility.IsPersistent(selected);
+
+        private void ReleaseCopy()
+        {
+            if (Copying) DestroyImmediate(selected);
         }
 
         private void OnUndoRedo()
@@ -70,9 +78,10 @@ namespace SpaceMMO
                     creating = false;
                     scroll = Vector2.zero;
                 },
-                () => RefreshHulls(selected), out bool create);
+                () => { if (!Copying) RefreshHulls(selected); }, out bool create);
             if (create)
             {
+                ReleaseCopy();
                 creating = true;
                 scroll = Vector2.zero;
             }
@@ -84,7 +93,23 @@ namespace SpaceMMO
                 DrawNewHull();
             else
             {
-                CatalogSidebar<HullDefinition>.DrawProjectButton(selected);
+                if (CatalogSidebar<HullDefinition>.DrawActions(selected))
+                {
+                    Select(CatalogSidebar<HullDefinition>.CopyDraft(selected));
+                    scroll = Vector2.zero;
+                    createError = null;
+                }
+                if (Copying)
+                {
+                    EditorGUILayout.LabelField("Черновик копии", EditorStyles.boldLabel);
+                    if (createError != null) EditorGUILayout.HelpBox(createError, MessageType.Warning);
+                    if (GUILayout.Button("Создать корабль") &&
+                        TryCreateHull(null, selected.displayName, selected.shipClass, out var saved, out createError, selected))
+                    {
+                        RefreshHulls(saved);
+                        EditorGUIUtility.PingObject(saved);
+                    }
+                }
                 DrawSelected();
             }
         }
@@ -129,14 +154,14 @@ namespace SpaceMMO
             if (EditorGUI.EndChangeCheck())
             {
                 serialized.ApplyModifiedProperties();
-                AssetDatabase.SaveAssets();
+                if (!Copying) AssetDatabase.SaveAssetIfDirty(selected);
             }
         }
 
         private void DrawGroups()
         {
             EditorGUILayout.LabelField("Основное", EditorStyles.boldLabel);
-            DrawIdField();
+            if (!Copying) DrawIdField();
             Property("displayName", "Название");
             Property("shipClass", "Класс");
             Property("description", "Описание");
@@ -244,6 +269,7 @@ namespace SpaceMMO
         {
             if (hull == null)
                 return;
+            ReleaseCopy();
             selected = hull;
             serialized = new SerializedObject(hull);
             idError = null;
@@ -256,7 +282,7 @@ namespace SpaceMMO
         }
 
         public static bool TryCreateHull(string id, string displayName, string shipClass,
-            out HullDefinition created, out string error)
+            out HullDefinition created, out string error, HullDefinition draft = null)
         {
             created = null;
             id = id?.Trim();
@@ -277,6 +303,12 @@ namespace SpaceMMO
 
             EnsureHullsFolder();
             string folderName = SafeFileName(displayName);
+            if (AssetDatabase.IsValidFolder(HullsFolder + "/" + folderName) ||
+                (draft != null && EditorUtility.IsPersistent(draft)))
+            {
+                error = "Папка уже существует или корпус уже сохранён. Укажите новое название для копии.";
+                return false;
+            }
             string folderId = AssetDatabase.CreateFolder(HullsFolder, folderName);
             if (string.IsNullOrEmpty(folderId))
             {
@@ -284,7 +316,7 @@ namespace SpaceMMO
                 return false;
             }
             string path = AssetDatabase.GUIDToAssetPath(folderId) + "/Hull.asset";
-            var hull = CreateInstance<HullDefinition>();
+            var hull = draft != null ? draft : CreateInstance<HullDefinition>();
             hull.id = id;
             hull.displayName = displayName;
             hull.shipClass = shipClass ?? "";

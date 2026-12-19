@@ -46,9 +46,9 @@ namespace SpaceMMO
 
         public ShipCargo(CargoConfig config) => this.config = config;
 
-        public void Collect()
+        public void Collect(int? creditReward = null)
         {
-            Credits += config.credits;
+            Credits += creditReward ?? config.credits;
             if (random.Next(100) < config.goldChance)
                 Gold += random.Next(config.minGold, Mathf.Max(config.minGold, config.maxGold) + 1);
             AddScrap();

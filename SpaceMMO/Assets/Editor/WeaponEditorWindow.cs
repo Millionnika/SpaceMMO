@@ -21,6 +21,18 @@ namespace SpaceMMO
         [MenuItem("SpaceMMO/Оружие")]
         private static void Open() => GetWindow<WeaponEditorWindow>("Оружие");
 
+        internal static void OpenItem(ItemDefinition entry, bool copy = false)
+        {
+            var window = GetWindow<WeaponEditorWindow>("Оружие");
+            if (window.item != null && !EditorUtility.IsPersistent(window.item)
+                && !string.IsNullOrWhiteSpace(window.item.displayName)
+                && !EditorUtility.DisplayDialog("Черновик оружия", "Сбросить текущий черновик?", "Сбросить", "Отмена"))
+                return;
+            if (copy) window.NewDraft(entry);
+            else if (entry != null) window.SelectWeapon(entry);
+            else window.NewDraft();
+        }
+
         private void OnEnable()
         {
             minSize = new Vector2(560, 320);
@@ -65,12 +77,12 @@ namespace SpaceMMO
             if (weapon != null && !EditorUtility.IsPersistent(weapon)) DestroyImmediate(weapon);
         }
 
-        private void NewDraft()
+        private void NewDraft(ItemDefinition source = null)
         {
             ReleaseDraft();
             scroll = Vector2.zero;
-            item = CreateInstance<ItemDefinition>();
-            weapon = CreateInstance<RailgunConfig>();
+            item = source != null ? CatalogSidebar<ItemDefinition>.CopyDraft(source) : CreateInstance<ItemDefinition>();
+            weapon = source != null && source.weapon != null ? Instantiate(source.weapon) : CreateInstance<RailgunConfig>();
             item.slot = ItemSlot.Weapon;
             item.weapon = weapon;
             BindProperties();
@@ -91,7 +103,7 @@ namespace SpaceMMO
             sidebar.Draw(catalog, item, DisplayName, entry => entry.id, SelectWeapon, RefreshCatalog, out bool create);
             if (create) NewDraft();
             using var details = new EditorGUILayout.VerticalScope(GUILayout.ExpandWidth(true));
-            CatalogSidebar<ItemDefinition>.DrawProjectButton(item);
+            if (CatalogSidebar<ItemDefinition>.DrawActions(item)) NewDraft(item);
 
             scroll = EditorGUILayout.BeginScrollView(scroll);
             itemProperties.Update();
@@ -101,6 +113,7 @@ namespace SpaceMMO
             Draw(itemProperties, "description", "Описание");
             Draw(itemProperties, "icon", "Иконка 2D (Sprite)");
             Draw(itemProperties, "price", "Цена в кредитах");
+            Draw(itemProperties, "rarity", "Редкость");
             EditorGUILayout.Space();
             EditorGUILayout.LabelField("Боевые параметры", EditorStyles.boldLabel);
             Draw(weaponProperties, "damage", "Урон за выстрел");

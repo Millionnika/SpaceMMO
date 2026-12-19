@@ -16,7 +16,7 @@ namespace SpaceMMO
         private const int CrewPayloadSize = PointSize + 5 * sizeof(float);
         private const int ActionPayloadSize = sizeof(byte) + PointSize;
         private const int SnapshotPayloadSize =
-            9 * PointSize + sizeof(uint) + 8 * sizeof(float) + 8 * sizeof(bool) + 3 * sizeof(byte) +
+            10 * PointSize + sizeof(uint) + 9 * sizeof(float) + 8 * sizeof(bool) + 3 * sizeof(byte) +
             3 * sizeof(ulong) + 13 * sizeof(int) + 4 * sizeof(byte) + CargoConfig.MaxSlots * sizeof(byte) + 3 * sizeof(byte) +
             DroneCombat.ProjectileCount * (sizeof(byte) + 2 * sizeof(bool) + sizeof(int) + sizeof(float) + 2 * PointSize);
 
@@ -82,6 +82,8 @@ namespace SpaceMMO
                     Patrol = authority.Patrol,
                     SectorTime = authority.SectorTime,
                     PatrolAliveMask = authority.PatrolAliveMask,
+                    StartingPosition = authority.StartingOrbit.Position,
+                    StartingHeading = authority.StartingOrbit.Heading,
                     Protected = authority.Protected,
                     DronePosition = authority.DronePosition,
                     PilotTarget = authority.PilotTarget,
@@ -137,7 +139,7 @@ namespace SpaceMMO
             manager.NetworkConfig.NetworkTransport = GetComponent<UnityTransport>();
             manager.NetworkConfig.EnableSceneManagement = false;
             manager.NetworkConfig.ConnectionApproval = true;
-            manager.NetworkConfig.ProtocolVersion = 22;
+            manager.NetworkConfig.ProtocolVersion = 23;
             manager.ConnectionApprovalCallback = ApproveConnection;
             manager.OnClientConnectedCallback += Connected;
             manager.OnClientDisconnectCallback += Disconnected;
@@ -407,6 +409,8 @@ namespace SpaceMMO
             writer.WriteValueSafe(state.Patrol);
             writer.WriteValueSafe(state.SectorTime);
             writer.WriteValueSafe(state.PatrolAliveMask);
+            writer.WriteValueSafe(state.StartingPosition);
+            writer.WriteValueSafe(state.StartingHeading);
             writer.WriteValueSafe(state.Protected);
             writer.WriteValueSafe(state.DronePosition);
             writer.WriteValueSafe(state.PilotTarget);
@@ -484,6 +488,8 @@ namespace SpaceMMO
             reader.ReadValueSafe(out received.Patrol);
             reader.ReadValueSafe(out received.SectorTime);
             reader.ReadValueSafe(out received.PatrolAliveMask);
+            reader.ReadValueSafe(out received.StartingPosition);
+            reader.ReadValueSafe(out received.StartingHeading);
             reader.ReadValueSafe(out received.Protected);
             reader.ReadValueSafe(out received.DronePosition);
             reader.ReadValueSafe(out received.PilotTarget);
