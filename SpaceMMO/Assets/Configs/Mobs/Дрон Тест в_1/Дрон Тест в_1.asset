@@ -40,6 +40,18 @@ MonoBehaviour:
   weapons:
   - item: {fileID: 11400000, guid: 65cf6790c4f80584e8850e2323d44c06, type: 2}
     count: 1
-  experience: 0
+  experience: 35
   credits: 100
-  loot: []
+  loot:
+  - item: {fileID: 11400000, guid: daae3af4be88a2e42848f94f54e67fde, type: 2}
+    min: 1
+    max: 3
+    chance: 10000
+  - item: {fileID: 11400000, guid: 941061f4422187f4b917d9a5a0559a5b, type: 2}
+    min: 1
+    max: 1
+    chance: 500
+  - item: {fileID: 11400000, guid: a09689b64d3d9e540aaf1ff507b699ee, type: 2}
+    min: 1
+    max: 1
+    chance: 100

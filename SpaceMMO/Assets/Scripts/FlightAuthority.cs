@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace SpaceMMO
 {
-    internal sealed class FlightAuthority
+    internal sealed partial class FlightAuthority
     {
         internal const ulong NoPilot = ulong.MaxValue;
 
@@ -302,99 +302,14 @@ namespace SpaceMMO
         public ModuleState Booster { get; private set; }
 
         public int GeneratorSlots { get; set; }
-        public byte SpeedOwned { get; private set; }
         public byte SpeedFitted { get; private set; }
-        public byte ShieldOwned { get; private set; }
         public byte ShieldFitted { get; private set; }
-
-        public void ChangeGenerator(ulong player, bool shield, int operation)
-        {
-            if (!Docked || player != Pilot || player == NoPilot) return;
-            byte owned = shield ? ShieldOwned : SpeedOwned;
-            byte fitted = shield ? ShieldFitted : SpeedFitted;
-            if (operation == -1)
-            {
-                if (fitted == 0) return;
-                fitted--;
-            }
-            else
-            {
-                if (SpeedFitted + ShieldFitted >= GeneratorSlots) return;
-                if (operation == 1)
-                {
-                    if (fitted >= owned) return;
-                }
-                else if (operation == 2)
-                {
-                    if (owned >= GeneratorSlots || !Cargo.Spend(shield ? Yard.shieldGeneratorPrice : Yard.speedGeneratorPrice)) return;
-                    owned++;
-                }
-                else return;
-                fitted++;
-            }
-
-            if (shield)
-            {
-                ShieldOwned = owned;
-                ShieldFitted = fitted;
-                Combat.ShipDefense.SetShieldBonus(ShieldFitted * Yard.generatorShield);
-            }
-            else
-            {
-                SpeedOwned = owned;
-                SpeedFitted = fitted;
-            }
-            ApplyDrive();
-        }
-
-        public void Service(ulong player, YardAction action)
-        {
-            if (!Docked || player != Pilot || player == NoPilot) return;
-            switch (action)
-            {
-                case YardAction.BuyEngine when Engine == ModuleState.Unowned:
-                    if (Cargo.Spend(Yard.enginePrice)) Engine = ModuleState.Installed;
-                    break;
-                case YardAction.BuyBooster when Booster == ModuleState.Unowned:
-                    if (Cargo.Spend(Yard.boosterPrice)) Booster = ModuleState.Installed;
-                    break;
-                case YardAction.RemoveEngine when Engine == ModuleState.Installed:
-                    Engine = ModuleState.Stored;
-                    break;
-                case YardAction.RemoveBooster when Booster == ModuleState.Installed:
-                    Booster = ModuleState.Stored;
-                    break;
-                case YardAction.FitEngine when Engine == ModuleState.Stored:
-                    Engine = ModuleState.Installed;
-                    break;
-                case YardAction.FitBooster when Booster == ModuleState.Stored:
-                    Booster = ModuleState.Installed;
-                    break;
-                case YardAction.Repair:
-                    var defense = Combat.ShipDefense;
-                    if (Cargo.Spend(defense.MissingArmor * Yard.repairPerPoint)) defense.Repair();
-                    return;
-                default:
-                    return;
-            }
-            ApplyDrive();
-        }
 
         private void ApplyDrive()
         {
             float engineBonus = Engine == ModuleState.Installed ? Yard.speedBonus : 0f;
             Ship.ApplyDrive(engineBonus + SpeedFitted * Yard.generatorSpeed,
                 Booster == ModuleState.Installed ? Yard.accelerationBonus : 0f);
-        }
-
-        public void BuyScrap(ulong player, int count)
-        {
-            if (Docked && player == Pilot && Pilot != NoPilot) Cargo.BuyScrap(count);
-        }
-
-        public void SellScrap(ulong player)
-        {
-            if (Docked && player == Pilot && Pilot != NoPilot) Cargo.SellScrap();
         }
 
         public void SetManual(ulong player, PilotCommand command)
@@ -464,7 +379,7 @@ namespace SpaceMMO
             uint next = Nearest();
             Combat.ReplaceTarget(deadId, next);
             DronesDestroyed++;
-            Cargo?.Collect(victim == sector[0] && startingMob != null ? startingMob.credits : null);
+            Cargo?.Collect(victim == sector[0] ? startingMob : null);
             if (Combat.Target == deadId) Combat.Target = GunAutoRetarget ? next : 0;
             if (PilotTarget != deadId) return;
             PilotTarget = PilotAutoRetarget ? next : 0;
@@ -514,9 +429,7 @@ namespace SpaceMMO
              (Ship.Position - mob.Orbit.Position).sqrMagnitude <= SensorRange * SensorRange);
     }
 
-    internal enum ModuleState : byte { Unowned, Stored, Installed }
-    internal enum YardAction : byte { BuyEngine, BuyBooster, RemoveEngine, RemoveBooster, FitEngine, FitBooster, Repair }
-
+    internal enum ModuleState : byte { Unowned, Installed }
     internal struct FlightSnapshot
     {
         public Vector2 Position;
@@ -533,8 +446,12 @@ namespace SpaceMMO
         public float SectorTime, SensorRange;
         public bool Protected;
         public int DronesDestroyed;
-        public int Credits, Gold, Scrap;
+        public int Credits, Gold, CargoUsed;
         public byte[] CargoSlots;
+        public ushort[] Items, Weapons;
+        public bool[] Owned;
+        public int Experience, Missed, Revision;
+        public Receipt Result;
         public uint ShipId, HostPlayerId, GuestPlayerId;
         public SectorContacts Contacts;
         public uint PilotTargetId, WeaponTargetId;
@@ -547,7 +464,7 @@ namespace SpaceMMO
         public ulong Gunner;
         public ulong Captain;
         public int ShipShield, MaxShipShield;
-        public byte SpeedOwned, SpeedFitted, ShieldOwned, ShieldFitted;
+        public byte SpeedFitted, ShieldFitted;
         public int ShipArmor;
         public ModuleState Engine, Booster;
         public int Respawns;

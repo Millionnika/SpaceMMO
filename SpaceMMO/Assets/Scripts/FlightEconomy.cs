@@ -1,0 +1,114 @@
+using System;
+using UnityEngine;
+
+namespace SpaceMMO
+{
+    internal sealed partial class FlightAuthority
+    {
+        public PilotProfile Profile { get; private set; }
+        public void LoadProfile(PilotProfile profile)
+        {
+            Profile = profile;
+            var hold = profile.Restore(this);
+            Engine = hold.engine ? ModuleState.Installed : ModuleState.Unowned;
+            Booster = hold.booster ? ModuleState.Installed : ModuleState.Unowned;
+            SpeedFitted = (byte)Mathf.Min(GeneratorSlots, hold.speed);
+            ShieldFitted = (byte)Mathf.Min(GeneratorSlots - SpeedFitted, hold.shield);
+            ApplyModules();
+            for (int i = 0; i < Cargo.Weapons.Length; i++)
+                Combat.Equip(i, Cargo.Goods[Cargo.Weapons[i]]?.weapon);
+        }
+
+        private void ApplyModules()
+        {
+            Combat.ShipDefense.SetShieldBonus(ShieldFitted * Yard.generatorShield);
+            ApplyDrive();
+        }
+
+        public void Trade(ulong player, Deal deal, int index, ushort expected, bool stack)
+        {
+            if (!Docked || player != Pilot || player == NoPilot) return;
+            if (player != HostPlayerId) { Cargo.Result = Receipt.OwnerOnly; Cargo.Revision++; return; }
+            Cargo.Result = deal switch
+            {
+                Deal.Buy => Cargo.Buy(index),
+                Deal.Sell => Cargo.Sell(index, expected, stack),
+                Deal.Hull => Cargo.BuyHull(index),
+                Deal.Install => Install(index, expected),
+                Deal.RemoveWeapon => RemoveWeapon(index),
+                Deal.RemoveModule => RemoveModule(index),
+                Deal.Repair => RepairArmor(),
+                _ => Receipt.Unavailable
+            };
+            if (Cargo.Result is Receipt.Done or Receipt.ShipAdded) Cargo.Changed();
+            else Cargo.Revision++;
+        }
+
+        private Receipt RepairArmor()
+        {
+            long cost = (long)Combat.ShipDefense.MissingArmor * Yard.repairPerPoint;
+            if (cost <= 0) return Receipt.Unavailable;
+            if (cost > Cargo.Credits) return Receipt.Funds;
+            Cargo.Credits -= (int)cost;
+            Combat.ShipDefense.Repair();
+            return Receipt.Done;
+        }
+
+        private Receipt Install(int slot, ushort code)
+        {
+            if ((uint)slot >= Yard.slots || code == 0 || Cargo.Items[slot] != code) return Receipt.Unavailable;
+            var item = Cargo.Goods[code];
+            int special = Cargo.Goods.Hulls[HullIndex].specialSlots;
+            if (item.slot == ItemSlot.Weapon && item.weapon)
+            {
+                int i = Array.IndexOf(Cargo.Weapons, (ushort)0);
+                if (i < 0) return Receipt.NoSlot;
+                Combat.Equip(i, item.weapon);
+                Cargo.Weapons[i] = code;
+            }
+            else switch (item.id)
+            {
+                case "engine" when special > 0 && Engine != ModuleState.Installed: Engine = ModuleState.Installed; break;
+                case "booster" when special > 1 && Booster != ModuleState.Installed: Booster = ModuleState.Installed; break;
+                case "speed-gen" when SpeedFitted + ShieldFitted < GeneratorSlots: SpeedFitted++; break;
+                case "shield-gen" when SpeedFitted + ShieldFitted < GeneratorSlots: ShieldFitted++; break;
+                default: return Receipt.NoSlot;
+            }
+            Cargo.Remove(slot, 1);
+            ApplyModules();
+            return Receipt.Done;
+        }
+
+        private Receipt RemoveWeapon(int index)
+        {
+            if ((uint)index >= Cargo.Weapons.Length || Cargo.Weapons[index] == 0) return Receipt.Unavailable;
+            if (Cargo.Add(Cargo.Weapons[index], 1) != 0) return Receipt.Full;
+            Combat.Equip(index, null);
+            Cargo.Weapons[index] = 0;
+            return Receipt.Done;
+        }
+
+        private Receipt RemoveModule(int index)
+        {
+            string id = index switch
+            {
+                0 when Engine == ModuleState.Installed => "engine",
+                1 when Booster == ModuleState.Installed => "booster",
+                2 when SpeedFitted > 0 => "speed-gen",
+                3 when ShieldFitted > 0 => "shield-gen",
+                _ => null
+            };
+            if (id == null) return Receipt.Unavailable;
+            if (Cargo.Add(Cargo.Goods.Code(id), 1) != 0) return Receipt.Full;
+            switch (index)
+            {
+                case 0: Engine = ModuleState.Unowned; break;
+                case 1: Booster = ModuleState.Unowned; break;
+                case 2: SpeedFitted--; break;
+                case 3: ShieldFitted--; break;
+            }
+            ApplyModules();
+            return Receipt.Done;
+        }
+    }
+}

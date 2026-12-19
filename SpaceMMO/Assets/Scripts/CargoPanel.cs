@@ -10,11 +10,15 @@ namespace SpaceMMO
         private readonly GameObject root;
         private RectTransform panel;
         private readonly RectTransform close, fill, inventory, viewport, content, thumb;
-        private readonly EquipmentCell[] stock = new EquipmentCell[4];
+        private readonly EquipmentCell[] weapons;
+        private readonly Goods goods;
+        private readonly Texture railIcon;
+        private readonly TMP_Text message;
+        private readonly RawImage[] pictures = new RawImage[CargoConfig.MaxSlots];
+        private readonly ushort[] shown = new ushort[CargoConfig.MaxSlots];
+        public event System.Action<Deal,int,ushort,bool> Requested;
         private readonly System.Collections.Generic.List<EquipmentCell> slots = new();
-        private readonly TMP_Text tradeWallet, manifest;
         private bool docked;
-        public bool Trading => store.gameObject.activeSelf;
         private readonly TMP_Text wallet, defense, capacity;
         private readonly TMP_Text[] counts;
         private readonly GameObject[] stacks;
@@ -27,21 +31,13 @@ namespace SpaceMMO
         public bool Open => root.activeSelf;
 
         private readonly TMP_FontAsset font;
-        private readonly TMP_Text tooltip, performance, equipment, repair, generatorTitle;
+        private readonly TMP_Text tooltip, performance, equipment, generatorTitle;
         private readonly RectTransform tooltipFrame;
         private readonly EquipmentCell[] modules, generators;
-        private readonly EquipmentCell[] offers = new EquipmentCell[4];
         private readonly Texture[] icons;
         private readonly string[] itemDetails;
         private string currentTip;
         private readonly int generatorSlots;
-        public event System.Action<bool, int> GeneratorRequested;
-        public event System.Action<YardAction> ServiceRequested;
-        private readonly RectTransform store;
-        private bool canBuyOne, canBuyFive;
-        private readonly TMP_Text sell, buyOne, buyFive, depart, status;
-        public event System.Action<int> BuyRequested;
-        public event System.Action SellRequested, DepartRequested;
         private readonly RectTransform preview;
         private readonly Camera camera;
         private readonly Transform model;
@@ -51,15 +47,18 @@ namespace SpaceMMO
         private readonly byte[] displayed = new byte[CargoConfig.MaxSlots];
         private readonly RectTransform[] cells;
         private readonly RectTransform ghost, highlight;
+        private readonly RawImage ghostIcon;
         private readonly TMP_Text ghostCount;
         private int source = -1;
         private bool rotating;
         private static readonly Color Edge = new Color32(42, 116, 144, 255);
         private static readonly Color Slot = new Color32(27, 79, 112, 255);
 
-        public CargoPanel(Transform parent, CargoConfig config, HullDefinition hull, RailgunConfig[] guns, ItemDefinition[] items,
+        public CargoPanel(Transform parent, CargoConfig config, HullDefinition hull, Goods goods,
             Transform ship, Texture icon, Texture drive, Texture booster, Texture shield, TMP_FontAsset font, int generatorSlots)
         {
+            this.goods = goods;
+            railIcon = icon;
             this.font = font;
             this.config = config;
             this.hull = hull;
@@ -121,26 +120,7 @@ namespace SpaceMMO
             content = Rect(viewport, 0, 0, 433, 530);
             panel = content;
             int y = 0;
-            var weapons = Section("ОРУЖИЕ", hull.weaponSlots, ref y, out _);
-            for (int i = 0; i < weapons.Length; i++)
-            {
-                if (i >= guns.Length || guns[i] == null) continue;
-                var gun = guns[i];
-                var item = items != null && i < items.Length ? items[i] : null;
-                string name = item != null && !string.IsNullOrWhiteSpace(item.displayName) ? item.displayName : "Рельсотрон М";
-                Sprite spriteIcon = item != null ? item.icon : null;
-                bool canUseSprite = spriteIcon != null && !spriteIcon.packed;
-                Texture weaponIcon = canUseSprite ? spriteIcon.texture : icon;
-                weapons[i].Icon.texture = weaponIcon;
-                weapons[i].Icon.enabled = weaponIcon != null;
-                if (canUseSprite)
-                {
-                    UnityEngine.Rect sprite = spriteIcon.rect;
-                    weapons[i].Icon.uvRect = new UnityEngine.Rect(sprite.x / weaponIcon.width, sprite.y / weaponIcon.height,
-                        sprite.width / weaponIcon.width, sprite.height / weaponIcon.height);
-                }
-                weapons[i].Tip = $"<color=#56E4DF>{name}   /   {i+1:00}</color>\n\nУрон: {gun.damage}\nДальность: {gun.range:0.##} км\nПерезарядка: {gun.reload:0.##} с\nТочность: {gun.accuracy:P0}";
-            }
+            weapons = Section("ОРУЖИЕ", hull.weaponSlots, ref y, out _);
             generators = Section("ГЕНЕРАТОРЫ", generatorSlots, ref y, out generatorTitle);
             modules = Section("МОДУЛИ", hull.specialSlots, ref y, out _);
             Section("РАКЕТОМЁТЫ", hull.missileSlots, ref y, out _);
@@ -172,41 +152,18 @@ namespace SpaceMMO
                     var plate = Box(stack, 12, 17 - j * 5, 24, 7, j == 2 ? Color.white : Muted);
                     plate.localRotation = Quaternion.Euler(0, 0, -16);
                 }
+                pictures[i] = Rect(stack, 6, 4, 38, 35).gameObject.AddComponent<RawImage>();
                 counts[i] = Label(x + 10, yCell + 29, 39, 19, "", 14, Cyan);
             }
             highlight = Box(panel, 0, 0, 50, 50, new Color(.3f, 1f, .9f, .35f));
             ghost = Object.Instantiate(stacks[0], panel).GetComponent<RectTransform>();
+            ghostIcon = ghost.GetChild(3).GetComponent<RawImage>();
             ghostCount = Object.Instantiate(counts[0], ghost);
             ghostCount.rectTransform.anchoredPosition = new Vector2(26, -29);
-            Label(788, 425, 330, 30, "ЗАПАСНОЕ ОСНАЩЕНИЕ", 17, Color.white);
-            for (int i = 0; i < stock.Length; i++)
-                stock[i] = MakeCell(789 + i * 55, 472, 50);
-            Label(788, 540, 332, 56, "Снимать и устанавливать модули\nможно на верфи.", 15, Muted);
-            Center(20, 626, 1120, 42, "ЛКМ  ·  перетащить груз или вращать корабль       /       Колесо  ·  прокрутить оснащение       /       I  ·  закрыть", 16, Muted);
+            message = Label(788, 410, 332, 54, "", 16, Cyan);
+            Label(788, 474, 330, 124, "В доке нажмите на снаряжение в трюме, чтобы установить его.\nНажмите на занятый слот, чтобы снять предмет.", 16, Muted);
+            Center(20, 626, 1120, 42, "Перетаскивайте груз мышью       /       Колесо  ·  прокрутка       /       I  ·  закрыть", 16, Muted);
 
-            store = panel = Rect(window, 0, 0, 1160, 680);
-            Label(24, 10, 600, 46, "ТОРГОВЛЯ   /   АСТЕР", 24, Color.white);
-            tradeWallet = Label(665, 12, 340, 42, "", 17, Cyan);
-            Frame(22, 68, 550, 550);
-            Frame(588, 68, 550, 550);
-            Label(48, 90, 490, 34, "ВАШ ГРУЗ   /   " + hull.displayName, 19, Cyan);
-            manifest = Label(48, 142, 492, 105, "", 18, Color.white);
-            sell = StoreRow(262, 494, 34, Slot);
-            Label(48, 356, 490, 32, "ОБСЛУЖИВАНИЕ", 17, Muted);
-            repair = StoreRow(406, 494, 34, Tile);
-            depart = StoreRow(542, 494, 34, Tile);
-            depart.text = "Отстыковаться   [B]";
-            Label(614, 90, 490, 34, "ТОВАРЫ СТАНЦИИ", 19, Cyan);
-            Label(614, 150, 490, 38, "Лом", 19, Color.white);
-            status = StoreRow(200, 494, 600, Ink);
-            buyOne = StoreRow(262, 240, 600, Slot);
-            buyFive = StoreRow(262, 240, 854, Slot);
-            Label(614, 356, 490, 32, "ОСНАЩЕНИЕ ВЕРФИ", 17, Muted);
-            for (int i = 0; i < offers.Length; i++)
-                offers[i] = MakeCell(615 + i * 85, 406, 72);
-            Label(614, 492, 498, 80, "ЛКМ  ·  купить и установить.\nСначала используются запасы корабля.", 16, Muted);
-            Center(20, 626, 1120, 42, "I  ·  инвентарь         /         K  ·  закрыть торговлю", 16, Muted);
-            store.gameObject.SetActive(false);
             panel = window;
             tooltipFrame = Frame(0, 0, 302, 151);
             tooltip = Label(0, 0, 276, 129, "", 16, Color.white);
@@ -278,7 +235,7 @@ namespace SpaceMMO
 
         public void Scroll(Vector2 point, float delta)
         {
-            if (Trading || delta == 0 || !Hit(viewport, point)) return;
+            if (delta == 0 || !Hit(viewport, point)) return;
             float limit = content.rect.height - viewport.rect.height;
             if (limit <= 0) return;
             float offset = Mathf.Clamp(content.anchoredPosition.y - Mathf.Sign(delta) * 53, 0, limit);
@@ -295,73 +252,31 @@ namespace SpaceMMO
             float acceleration = hull.acceleration + (booster ? config.accelerationBonus : 0f);
             performance.text = $"Скорость: {speed:0.#} км/с\nУскорение: {acceleration:0.#} км/с²\nТорможение: {hull.braking:0.#} км/с²\nПоворот: {hull.turnRate:0.#}°/с";
             equipment.text = $"Захват целей: {hull.maxLockedTargets}\nЭкипаж: {hull.crewCapacity}\nБазовый щит: {hull.shield}";
-            if (!Trading) return;
-            int cost = (hull.armor - state.ShipArmor) * config.repairPerPoint;
-            repair.color = cost > 0 && state.Credits >= cost ? Cyan : Muted;
-            repair.text = cost == 0 ? "Броня полностью восстановлена" :
-                state.Credits < cost ? $"Для ремонта нужно {cost} кр." : $"Восстановить броню за {cost} кр.";
-        }
-
-        private bool CanChangeGenerator(FlightSnapshot state, int type, int action)
-        {
-            if (!docked) return false;
-            int fitted = type == 0 ? state.SpeedFitted : state.ShieldFitted;
-            int owned = type == 0 ? state.SpeedOwned : state.ShieldOwned;
-            int price = type == 0 ? config.speedGeneratorPrice : config.shieldGeneratorPrice;
-            if (action == 0) return fitted > 0;
-            if (state.SpeedFitted + state.ShieldFitted >= generatorSlots) return false;
-            return action == 1 ? owned > fitted : owned < generatorSlots && state.Credits >= price;
         }
 
         private void RefreshGenerators(FlightSnapshot state)
         {
-            string remove = docked ? "ЛКМ  ·  снять в запас" : "Установлен";
+            string remove = docked ? "ЛКМ  ·  снять в трюм" : "Установлен";
             int used = state.SpeedFitted + state.ShieldFitted;
             if (generatorTitle != null) generatorTitle.text = $"ГЕНЕРАТОРЫ   {used} / {generatorSlots}";
             if (modules.Length > 0) Paint(modules[0], state.Engine == ModuleState.Installed ? 0 : -1,
                 state.Engine == ModuleState.Installed ? remove : "Свободный слот двигателя");
             if (modules.Length > 1) Paint(modules[1], state.Booster == ModuleState.Installed ? 1 : -1,
                 state.Booster == ModuleState.Installed ? remove : "Свободный слот ускорителя");
-            for (int i = 0; i < stock.Length; i++)
-            {
-                int n = i switch {
-                    0 => state.Engine == ModuleState.Stored ? 1 : 0,
-                    1 => state.Booster == ModuleState.Stored ? 1 : 0,
-                    2 => state.SpeedOwned - state.SpeedFitted,
-                    _ => state.ShieldOwned - state.ShieldFitted
-                };
-                bool fits = i < 2 ? i < modules.Length : used < generatorSlots;
-                Paint(stock[i], n > 0 ? i : -1, n == 0 ? "Нет в запасе" :
-                    !docked ? "Установка на верфи" : fits ? "ЛКМ  ·  установить" : "Нет свободного слота",
-                    fits, $"×{n}");
-            }
             for (int i = 0; i < generators.Length; i++)
             {
                 int item = GeneratorItem(state, i);
                 Paint(generators[i], item, item >= 0 ? remove : "Общий слот генераторов скорости и щита");
             }
-            if (!Trading) return;
-            PaintModuleOffer(0, state.Engine, config.enginePrice, state.Credits);
-            PaintModuleOffer(1, state.Booster, config.boosterPrice, state.Credits);
-            for (int type = 0; type < 2; type++)
+            for (int i = 0; i < weapons.Length; i++)
             {
-                int spare = type == 0 ? state.SpeedOwned - state.SpeedFitted : state.ShieldOwned - state.ShieldFitted;
-                int action = spare > 0 ? 1 : 2;
-                int price = type == 0 ? config.speedGeneratorPrice : config.shieldGeneratorPrice;
-                string note = used >= generatorSlots ? "Все слоты заняты" :
-                    spare > 0 ? $"ЛКМ  ·  установить со склада ({spare})" : $"ЛКМ  ·  купить и установить за {price} кр.";
-                Paint(offers[type + 2], type + 2, note, CanChangeGenerator(state, type, action),
-                    spare > 0 ? $"×{spare}" : price.ToString());
+                var cell = weapons[i];
+                var item = goods[state.Weapons[i]];
+                var gun = item?.weapon;
+                cell.Icon.texture = item && item.icon ? item.icon.texture : railIcon;
+                cell.Icon.enabled = gun != null;
+                cell.Tip = gun ? $"{item.displayName}\nУрон: {gun.damage}     Точность: {gun.accuracy:P0}\nДальность: {gun.range:0.##} км\nПерезарядка: {gun.reload:0.##} с\n{remove}" : "Свободный слот оружия";
             }
-        }
-
-        private void PaintModuleOffer(int index, ModuleState module, int price, int balance)
-        {
-            if (index >= modules.Length) { Paint(offers[index], index, "Нет слота", false); return; }
-            string note = module == ModuleState.Installed ? "Уже установлен" : module == ModuleState.Stored
-                ? "ЛКМ  ·  установить со склада" : $"ЛКМ  ·  купить и установить за {price} кр.";
-            Paint(offers[index], index, note, module == ModuleState.Stored || (module == ModuleState.Unowned && balance >= price),
-                module == ModuleState.Unowned ? price.ToString() : module == ModuleState.Stored ? "×1" : "");
         }
 
         private static int GeneratorItem(FlightSnapshot state, int index) =>
@@ -380,41 +295,15 @@ namespace SpaceMMO
 
         private bool TryEquipmentClick(Vector2 point)
         {
-            if (!Trading && Hit(viewport, point))
-            {
-                int module = HitCell(modules, point);
-                if (module == 0 && previous.Engine == ModuleState.Installed) RequestModule(true);
-                if (module == 1 && previous.Booster == ModuleState.Installed) RequestModule(false);
-                int generator = HitCell(generators, point);
-                if (generator >= 0)
-                {
-                    int item = GeneratorItem(previous, generator);
-                    if (item >= 0) GeneratorRequested?.Invoke(item == 3, -1);
-                }
-                return true;
-            }
-            if (!Trading)
-            {
-                int spare = HitCell(stock, point);
-                if (spare < 0) return false;
-                if (spare == 0 && modules.Length > 0 && previous.Engine == ModuleState.Stored) RequestModule(true);
-                if (spare == 1 && modules.Length > 1 && previous.Booster == ModuleState.Stored) RequestModule(false);
-                if (spare >= 2 && CanChangeGenerator(previous, spare - 2, 1))
-                    GeneratorRequested?.Invoke(spare == 3, 1);
-                return true;
-            }
-            int index = HitCell(offers, point);
-            if (index < 0) return false;
-            if (index < 2)
-            {
-                var state = index == 0 ? previous.Engine : previous.Booster;
-                if (index < modules.Length && state != ModuleState.Installed) RequestModule(index == 0);
-                return true;
-            }
-            int type = index - 2;
-            int action = CanChangeGenerator(previous, type, 1) ? 1 : 2;
-            if (CanChangeGenerator(previous, type, action))
-                GeneratorRequested?.Invoke(type == 1, action);
+            if (!Hit(viewport, point)) return false;
+            int weapon = HitCell(weapons, point);
+            if (weapon >= 0 && previous.Weapons[weapon] != 0)
+                Requested?.Invoke(Deal.RemoveWeapon, weapon, 0, false);
+            int module = HitCell(modules, point);
+            if (module == 0 || module == 1) Requested?.Invoke(Deal.RemoveModule, module, 0, false);
+            int generator = HitCell(generators, point);
+            if (generator >= 0 && GeneratorItem(previous, generator) >= 0)
+                Requested?.Invoke(Deal.RemoveModule, GeneratorItem(previous, generator), 0, false);
             return true;
         }
 
@@ -423,18 +312,19 @@ namespace SpaceMMO
             string tip = null;
             if (source < 0 && !rotating)
             {
-                if (!Trading && Hit(viewport, point))
+                if (Hit(viewport, point))
                 {
                     foreach (var cell in slots)
                         if (Hit(cell.Rect, point)) { tip = cell.Tip; break; }
                 }
                 else
                 {
-                    var items = Trading ? offers : stock;
-                    int index = HitCell(items, point);
-                    if (index >= 0) tip = items[index].Tip;
-                    else if (!Trading && (index = CellAt(point)) >= 0 && displayed[index] > 0)
-                        tip = "Лом";
+                    int index = CellAt(point);
+                    if (index >= 0 && shown[index] != 0)
+                    {
+                        var item = goods[shown[index]];
+                        tip = item.displayName + "\n" + item.description;
+                    }
                 }
             }
             tooltipFrame.gameObject.SetActive(tip != null);
@@ -453,55 +343,12 @@ namespace SpaceMMO
             tooltipFrame.anchoredPosition = new Vector2(x, -y);
         }
 
-        private void RequestModule(bool engine)
-        {
-            var module = engine ? previous.Engine : previous.Booster;
-            if (module == ModuleState.Unowned && !Trading) return;
-            if (module == ModuleState.Unowned && previous.Credits < (engine ? config.enginePrice : config.boosterPrice))
-                return;
-            YardAction action = module switch
-            {
-                ModuleState.Installed => engine ? YardAction.RemoveEngine : YardAction.RemoveBooster,
-                ModuleState.Stored => engine ? YardAction.FitEngine : YardAction.FitBooster,
-                _ => engine ? YardAction.BuyEngine : YardAction.BuyBooster
-            };
-            ServiceRequested?.Invoke(action);
-        }
-
-        private TMP_Text StoreRow(int y, int width, int dx, Color color)
-        {
-            var row = Box(store, 14 + dx, y, width, 40, color);
-            var text = Label(0, 0, width, 40, "", 16, Color.white);
-            text.rectTransform.SetParent(row, false);
-            text.alignment = TextAlignmentOptions.Center;
-            return text;
-        }
-
         public void SetDocked(bool active)
         {
             docked = active;
             tooltipFrame.gameObject.SetActive(false);
             previous.Credits = -1;
         }
-
-        private void UpdateStore(FlightSnapshot state)
-        {
-            tradeWallet.text = $"Баланс   {state.Credits:N0} кр.";
-            manifest.text = $"Лом   ×{state.Scrap}     /     {config.scrapPrice} кр. за ед.\n\nТрюм   {state.Scrap} / {config.Capacity}";
-            int price = config.PurchasePrice;
-            status.text = state.Scrap >= config.Capacity ? "АСТЕР   /   Трюм полон"
-                : state.Credits < price ? "АСТЕР   /   Мало кредитов" : "АСТЕР   /   Рынок лома";
-            status.color = Cyan;
-            sell.text = $"Продать весь лом ({state.Scrap})   +{state.Scrap * config.scrapPrice} кр.";
-            sell.color = state.Scrap > 0 ? Color.white : Muted;
-            buyOne.text = $"Купить 1   {price} кр.";
-            buyFive.text = $"Купить 5   {price * 5} кр.";
-            canBuyOne = state.Credits >= price && state.Scrap < config.Capacity;
-            buyOne.color = canBuyOne ? Cyan : Color.gray;
-            canBuyFive = state.Credits >= price * 5 && state.Scrap + 5 <= config.Capacity;
-            buyFive.color = canBuyFive ? Cyan : Color.gray;
-        }
-
 
         private int CellAt(Vector2 point)
         {
@@ -524,23 +371,15 @@ namespace SpaceMMO
             if (pressed)
             {
                 if (docked && TryEquipmentClick(point)) return;
-                if (Trading)
-                {
-                    if (RectTransformUtility.RectangleContainsScreenPoint(repair.rectTransform, point) &&
-                        previous.ShipArmor < hull.armor && previous.Credits >= (hull.armor - previous.ShipArmor) * config.repairPerPoint)
-                        ServiceRequested?.Invoke(YardAction.Repair);
-                    bool Clicked(TMP_Text button) => RectTransformUtility.RectangleContainsScreenPoint(button.rectTransform, point);
-                    if (Clicked(sell) && previous.Scrap > 0) SellRequested?.Invoke();
-                    else if (Clicked(buyOne) && canBuyOne) BuyRequested?.Invoke(1);
-                    else if (Clicked(buyFive) && canBuyFive) BuyRequested?.Invoke(5);
-                    else if (Clicked(depart)) DepartRequested?.Invoke();
-                    return;
-                }
                 rotating = RectTransformUtility.RectangleContainsScreenPoint(preview, point);
                 int cell = CellAt(point);
                 if (cell >= 0 && displayed[cell] > 0)
                 {
                     source = cell;
+                    for (int j = 0; j < 3; j++) ghost.GetChild(j).gameObject.SetActive(pictures[cell].texture == null);
+                    var picture = ghostIcon;
+                    picture.texture = pictures[cell].texture;
+                    picture.enabled = picture.texture != null;
                     ghostCount.text = counts[cell].text;
                     ghost.gameObject.SetActive(true);
                 }
@@ -552,6 +391,8 @@ namespace SpaceMMO
                 {
                     if (target >= 0 && target != source)
                         MoveRequested?.Invoke(source, target);
+                    else if (target == source && docked && shown[source] != 0 && goods[shown[source]].slot != ItemSlot.None)
+                        Requested?.Invoke(Deal.Install, source, shown[source], false);
                     CancelDrag();
                     return;
                 }
@@ -586,39 +427,35 @@ namespace SpaceMMO
         private void Center(int x, int y, int w, int h, string text, int size, Color color) =>
             Label(x, y, w, h, text, size, color).alignment = TextAlignmentOptions.Center;
 
-        public void Show(FlightSnapshot state, bool trade)
+        public void Show(FlightSnapshot state)
         {
             Hide();
-            trade = trade && docked;
-            inventory.gameObject.SetActive(!trade);
-            store.gameObject.SetActive(trade);
             root.SetActive(true);
-            camera.enabled = !trade;
-            previous.Credits = previous.Scrap = previous.ShipArmor = -1;
+            camera.enabled = true;
+            previous.Credits = previous.CargoUsed = previous.ShipArmor = previous.Revision = -1;
+            message.text = "";
             Refresh(state);
         }
 
         public void Refresh(FlightSnapshot state)
         {
-            if (previous.Credits != state.Credits || previous.ShipArmor != state.ShipArmor ||
-                previous.Engine != state.Engine || previous.Booster != state.Booster ||
-                previous.SpeedFitted != state.SpeedFitted || previous.ShieldFitted != state.ShieldFitted ||
-                previous.SpeedOwned != state.SpeedOwned || previous.ShieldOwned != state.ShieldOwned)
+            if (state.Weapons == null) return;
+            if (previous.Revision != state.Revision || previous.Credits != state.Credits)
+            {
                 RefreshYard(state);
-            if (Trading && (previous.Credits != state.Credits || previous.Scrap != state.Scrap))
-                UpdateStore(state);
-            if (!Trading && (previous.Credits != state.Credits || previous.Gold != state.Gold))
-                wallet.text = $"<color=#56E4DF>Кредиты</color>  {state.Credits:N0}\n<color=#FFCE71>Золото</color>  {state.Gold:N0}";
+                if (previous.Revision >= 0) message.text = DockPanel.Feedback(state.Result);
+                wallet.text = $"<color=#56E4DF>Кредиты</color>  {state.Credits:N0}\n<color=#FFCE71>Золото</color>  {state.Gold:N0}     Опыт  {state.Experience:N0}";
+            }
             if (previous.ShipArmor != state.ShipArmor || previous.ShipShield != state.ShipShield || previous.MaxShipShield != state.MaxShipShield)
                 defense.text = $"Щит: {state.ShipShield} / {state.MaxShipShield}\nБроня: {state.ShipArmor} / {hull.armor}";
-            if (!Trading && previous.Scrap != state.Scrap)
+            if (previous.CargoUsed != state.CargoUsed)
             {
-                bool full = state.Scrap >= config.Capacity;
-                capacity.text = (full ? "<color=#FFCE71>ЗАПОЛНЕНО    </color>" : "") + $"Грузовой отсек    {state.Scrap} / {config.Capacity}";
-                fill.localScale = new Vector3((float)state.Scrap / Mathf.Max(1, config.Capacity), 1, 1);
+                bool full = state.CargoUsed >= config.Capacity;
+                capacity.text = (full ? "<color=#FFCE71>ЗАПОЛНЕНО    </color>" : "") + $"Грузовой отсек    {state.CargoUsed} / {config.Capacity}";
+                fill.localScale = new Vector3((float)state.CargoUsed / Mathf.Max(1, config.Capacity), 1, 1);
             }
             previous = state;
-            if (!Trading) RefreshCargo(state);
+            RefreshCargo(state);
         }
 
         private void RefreshCargo(FlightSnapshot state)
@@ -626,7 +463,18 @@ namespace SpaceMMO
             for (int i = 0; i < stacks.Length; i++)
             {
                 byte n = state.CargoSlots?[i] ?? 0;
-                if (displayed[i] == n) continue;
+                ushort code = state.Items[i];
+                if (displayed[i] == n && shown[i] == code) continue;
+                shown[i] = code;
+                var item = goods[code];
+                Texture image = item && item.icon ? item.icon.texture : item?.slot switch
+                {
+                    ItemSlot.Weapon => railIcon, ItemSlot.Engine => icons[0], ItemSlot.Booster => icons[1],
+                    ItemSlot.General => icons[2], ItemSlot.Shield => icons[3], _ => null
+                };
+                pictures[i].texture = image;
+                pictures[i].enabled = image != null;
+                for (int j = 0; j < 3; j++) stacks[i].transform.GetChild(j).gameObject.SetActive(image == null);
                 if (source == i) CancelDrag();
                 displayed[i] = n;
                 stacks[i].SetActive(n > 0);

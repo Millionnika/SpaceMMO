@@ -22,6 +22,7 @@ namespace SpaceMMO
         [SerializeField, Min(0)] private float visibilityMargin = 10;
         internal PeerShip[] Peers { get; private set; }
         internal int PeerCount { get; private set; }
+        internal byte HullIndex => authority.HullIndex;
         internal bool Synced => !IsRemoteClient || hasSnapshot;
 
         [SerializeField] private string address = "127.0.0.1";
@@ -31,7 +32,7 @@ namespace SpaceMMO
         private NetworkManager manager;
         private FlightAuthority authority;
         private FlightSnapshot received;
-        private float nextSend, radarRadius;
+        private float nextSend, radarRadius, nextSave;
         private bool hasSnapshot;
 
         internal Vector2 LocalPosition { private get; set; }
@@ -95,8 +96,8 @@ namespace SpaceMMO
                 Gunner = authority.Gunner,
                 ShipShield = combat.ShipDefense.Shield,
                 MaxShipShield = combat.ShipDefense.MaxShield,
-                SpeedOwned = authority.SpeedOwned, SpeedFitted = authority.SpeedFitted,
-                ShieldOwned = authority.ShieldOwned, ShieldFitted = authority.ShieldFitted,
+                SpeedFitted = authority.SpeedFitted,
+                ShieldFitted = authority.ShieldFitted,
                 ShipArmor = combat.ShipDefense.Armor,
                 Engine = authority.Engine,
                 Booster = authority.Booster,
@@ -104,7 +105,10 @@ namespace SpaceMMO
                 Respawns = authority.Respawns,
                 Credits = authority.Cargo.Credits,
                 Gold = authority.Cargo.Gold,
-                Scrap = authority.Cargo.Scrap,
+                CargoUsed = authority.Cargo.Used,
+                Experience = authority.Cargo.Experience, Missed = authority.Cargo.Missed,
+                Revision = authority.Cargo.Revision, Result = authority.Cargo.Result,
+                Items = authority.Cargo.Items, Weapons = authority.Cargo.Weapons, Owned = authority.Cargo.Owned,
                 CargoSlots = authority.Cargo.Slots,
                 WeaponTargetId = combat.Target,
                 AutoFire = combat.AutoFire,
@@ -121,7 +125,7 @@ namespace SpaceMMO
         private enum ActionKind : byte
         {
             ClaimSeat, ReleaseSeat, Route, Resume, SelectTarget, Orbit, OrbitPreset, ClaimGunner,
-            WeaponLock, AutoFire, AutoRetarget, FireManual, ToggleRail, RailRetarget, MoveCargo, Dock, Sell, Buy, ClaimCaptain, ReservedCaptainTab, AppendRoute, Service, Generator
+            WeaponLock, AutoFire, AutoRetarget, FireManual, ToggleRail, RailRetarget, MoveCargo, Dock, Trade, ClaimCaptain, AppendRoute
         }
 
         internal void Initialize(FlightAuthority flightAuthority, HullDefinition[] catalog,
@@ -137,7 +141,7 @@ namespace SpaceMMO
             manager.NetworkConfig.NetworkTransport = GetComponent<UnityTransport>();
             manager.NetworkConfig.EnableSceneManagement = false;
             manager.NetworkConfig.ConnectionApproval = true;
-            manager.NetworkConfig.ProtocolVersion = 27;
+            manager.NetworkConfig.ProtocolVersion = 28;
             manager.ConnectionApprovalCallback = ApproveConnection;
             manager.OnClientConnectedCallback += Connected;
             manager.OnClientDisconnectCallback += Disconnected;
@@ -152,9 +156,14 @@ namespace SpaceMMO
             authority.Release(authority.HostPlayerId);
             nextSend = Time.unscaledTime;
             hasSnapshot = false;
-            received = new FlightSnapshot { Waypoints = new Vector2[ShipSimulation.MaxWaypoints], CargoSlots = new byte[CargoConfig.MaxSlots], Contacts = new SectorContacts(new MobState[authority.Contacts.Mobs.Length]), Rails = new RailState[authority.Combat.Rails.Length], Captain = FlightAuthority.NoPilot, Pilot = FlightAuthority.NoPilot, Gunner = FlightAuthority.NoPilot };
+            received = new FlightSnapshot { Waypoints = new Vector2[ShipSimulation.MaxWaypoints], CargoSlots = new byte[CargoConfig.MaxSlots], Items = new ushort[CargoConfig.MaxSlots], Weapons = new ushort[authority.Combat.SlotCount], Owned = new bool[hulls.Length], Contacts = new SectorContacts(new MobState[authority.Contacts.Mobs.Length]), Rails = new RailState[authority.Combat.Rails.Length], Captain = FlightAuthority.NoPilot, Pilot = FlightAuthority.NoPilot, Gunner = FlightAuthority.NoPilot };
             GetComponent<UnityTransport>().SetConnectionData(address, port, address);
-            manager.NetworkConfig.ConnectionData = new[] { authority.HullIndex, (byte)(crew ? 1 : 0) };
+            authority.Profile?.Flush(authority);
+            var payload = new byte[18];
+            payload[0] = authority.HullIndex;
+            payload[1] = (byte)(crew ? 1 : 0);
+            authority.Profile?.Key.ToByteArray().CopyTo(payload, 2);
+            manager.NetworkConfig.ConnectionData = payload;
             if (host && !dedicated) fleet.AddHost(authority.HullIndex);
             if (!(host ? (dedicated ? manager.StartServer() : manager.StartHost()) : manager.StartClient()))
             {
@@ -200,13 +209,20 @@ namespace SpaceMMO
                 }
                 if (i == 40 && !crew && authority.HullIndex == 0) SetDestination(new Vector2(115,-60), false);
                 var mob = received.Contacts.Mobs[0];
-                Debug.Log($"PROBE t={received.SectorTime:F2} id={received.ShipId} player={LocalId} seat={HasLocalSeat} gun={HasLocalGun} crew={HasOther} peers={PeerCount} position={received.Position} target={received.PilotTargetId} weapon={received.WeaponTargetId} mob={mob.Id}/{mob.Armor}/{mob.Shield} shots={received.Rails[0].Sequence} kills={received.DronesDestroyed}");
+                Debug.Log($"PROBE t={received.SectorTime:F2} id={received.ShipId} player={LocalId} seat={HasLocalSeat} gun={HasLocalGun} crew={HasOther} peers={PeerCount} position={received.Position} target={received.PilotTargetId} weapon={received.WeaponTargetId} mob={mob.Id}/{mob.Armor}/{mob.Shield} shots={received.Rails[0].Sequence} kills={received.DronesDestroyed} credits={received.Credits} xp={received.Experience} cargo={received.CargoUsed} guns={received.Weapons.Length}");
             }
             StopSession();
             yield return new WaitForSecondsRealtime(.5f);
             Application.Quit();
         }
 #endif
+
+        internal void FlushProfiles()
+        {
+            if (fleet == null) return;
+            foreach (var actor in fleet.Ships) actor.Profile?.Flush(actor);
+            authority.Profile?.Flush(authority);
+        }
 
         internal void StopSession()
         {
@@ -224,10 +240,32 @@ namespace SpaceMMO
         {
             var data = request.Payload;
             response.Approved = request.ClientNetworkId == NetworkManager.ServerClientId ||
-                (data != null && data.Length == 2 && data[0] < hulls.Length && data[1] <= 1 &&
-                 fleet.Connect(request.ClientNetworkId, data[0], data[1] == 1));
+                (data != null && data.Length == 18 && data[0] < hulls.Length && data[1] <= 1 &&
+                 Join(request.ClientNetworkId, data));
             response.CreatePlayerObject = false;
             response.Reason = response.Approved ? string.Empty : "No free ship or compatible crew seat.";
+        }
+
+        private bool Join(ulong id, byte[] payload)
+        {
+            if (payload[1] == 1) return fleet.Connect(id, payload[0], true);
+            var key = new System.Guid(new System.ReadOnlySpan<byte>(payload, 2, 16));
+            if (key == System.Guid.Empty) return false;
+            foreach (var active in fleet.Ships)
+                if (active.Profile?.Key == key) return false;
+            try
+            {
+                var profile = PilotProfile.Load(key, authority.Cargo.Goods);
+                if (!profile.Owns(hulls[payload[0]]) || !fleet.Connect(id, payload[0], false)) return false;
+                fleet.Clients[id].Ship.LoadProfile(profile);
+                return true;
+            }
+            catch (System.Exception e)
+            {
+                fleet.Disconnect(id);
+                Debug.LogError(e.Message);
+                return false;
+            }
         }
 
         private void Connected(ulong id)
@@ -246,6 +284,8 @@ namespace SpaceMMO
             }
             else
             {
+                if (authority.Profile != null && !dedicated && !manager.IsHost)
+                    authority.LoadProfile(PilotProfile.Load(authority.Profile.Key, authority.Cargo.Goods));
                 PeerCount = 0;
                 hasSnapshot = false;
                 received.Pilot = FlightAuthority.NoPilot;
@@ -274,6 +314,15 @@ namespace SpaceMMO
             }
             else if (!IsRemoteClient && !dedicated) authority.Step(deltaTime);
 
+            if (Time.unscaledTime >= nextSave)
+            {
+                nextSave = Time.unscaledTime + 1;
+                if (manager.IsServer)
+                {
+                    foreach (var actor in fleet.Ships) actor.Profile?.Flush(actor);
+                }
+                else if (!IsRemoteClient) authority.Profile?.Flush(authority);
+            }
             if (Time.unscaledTime < nextSend) return;
             nextSend = Mathf.Max(nextSend, Time.unscaledTime - SendInterval) + SendInterval;
             if (manager.IsConnectedClient && IsRemoteClient) SendCrew();
@@ -289,12 +338,8 @@ namespace SpaceMMO
         }
 
         internal void ToggleDock() => SendAction(ActionKind.Dock, default);
-        internal void ChangeGenerator(bool shield, int operation) =>
-            SendAction(ActionKind.Generator, new Vector2(shield ? 1f : 0f, operation));
-
-        internal void Service(YardAction action) => SendAction(ActionKind.Service, new Vector2((byte)action, 0));
-        internal void BuyScrap(int count) => SendAction(ActionKind.Buy, new Vector2(count, 0));
-        internal void SellScrap() => SendAction(ActionKind.Sell, default);
+        internal void Trade(Deal deal, int index, ushort expected = 0, bool stack = false) =>
+            SendAction(ActionKind.Trade, new Vector2((int)deal, index), (uint)expected | (stack ? 65536u : 0));
         internal void MoveCargo(int from, int to) => SendAction(ActionKind.MoveCargo, new Vector2(from, to));
         internal void RequestSeat(bool release) =>
             SendAction(release ? ActionKind.ReleaseSeat : ActionKind.ClaimSeat, LocalPosition);
@@ -338,19 +383,12 @@ namespace SpaceMMO
                 case ActionKind.Dock:
                     authority.ToggleDock(sender);
                     break;
-                case ActionKind.Buy when point.x is 1f or 5f:
-                    authority.BuyScrap(sender, (int)point.x);
+                case ActionKind.Trade when point.x >= 0 && point.x <= (int)Deal.Repair && point.x == (int)point.x &&
+                    point.y >= 0 && point.y <= ushort.MaxValue && point.y == (int)point.y:
+                    authority.Trade(sender, (Deal)(int)point.x, (int)point.y, (ushort)targetId, (targetId & 65536) != 0);
+                    authority.Profile?.Flush(authority);
                     break;
-                case ActionKind.Generator when (point.x is 0f or 1f) && (point.y is -1f or 1f or 2f):
-                    authority.ChangeGenerator(sender, point.x == 1f, (int)point.y);
-                    break;
-                case ActionKind.Service when point.x >= 0 && point.x <= (byte)YardAction.Repair && point.x == (int)point.x:
-                    authority.Service(sender, (YardAction)(byte)point.x);
-                    break;
-                case ActionKind.Sell:
-                    authority.SellScrap(sender);
-                    break;
-                case ActionKind.MoveCargo when point.x == (int)point.x && point.y == (int)point.y:
+                case ActionKind.MoveCargo when sender == authority.HostPlayerId && point.x == (int)point.x && point.y == (int)point.y:
                     authority.Cargo.Move((int)point.x, (int)point.y);
                     break;
                 case ActionKind.ClaimCaptain when IsInsideBridge(point):
@@ -532,9 +570,7 @@ namespace SpaceMMO
             writer.WriteValueSafe(state.Captain);
             writer.WriteValueSafe(state.ShipShield);
             writer.WriteValueSafe(state.MaxShipShield);
-            writer.WriteValueSafe(state.SpeedOwned);
             writer.WriteValueSafe(state.SpeedFitted);
-            writer.WriteValueSafe(state.ShieldOwned);
             writer.WriteValueSafe(state.ShieldFitted);
             writer.WriteValueSafe(state.ShipArmor);
             writer.WriteValueSafe((byte)state.Engine);
@@ -543,9 +579,18 @@ namespace SpaceMMO
             writer.WriteValueSafe(state.Respawns);
             writer.WriteValueSafe(state.Credits);
             writer.WriteValueSafe(state.Gold);
-            writer.WriteValueSafe(state.Scrap);
+            writer.WriteValueSafe(state.CargoUsed);
+            writer.WriteValueSafe(state.Experience);
+            writer.WriteValueSafe(state.Missed);
+            writer.WriteValueSafe(state.Revision);
+            writer.WriteValueSafe((byte)state.Result);
+            foreach (bool owned in state.Owned) writer.WriteValueSafe(owned);
+            foreach (ushort code in state.Weapons) writer.WriteValueSafe(code);
             for (int i = 0; i < CargoConfig.MaxSlots; i++)
+            {
                 writer.WriteValueSafe(state.CargoSlots[i]);
+                if (state.CargoSlots[i] > 0) writer.WriteValueSafe(state.Items[i]);
+            }
             writer.WriteValueSafe(state.WeaponTargetId);
             writer.WriteValueSafe(state.AutoFire);
             for (int i = 0; i < authority.Combat.SlotCount; i++)
@@ -642,9 +687,7 @@ namespace SpaceMMO
             reader.ReadValueSafe(out received.Captain);
             reader.ReadValueSafe(out received.ShipShield);
             reader.ReadValueSafe(out received.MaxShipShield);
-            reader.ReadValueSafe(out received.SpeedOwned);
             reader.ReadValueSafe(out received.SpeedFitted);
-            reader.ReadValueSafe(out received.ShieldOwned);
             reader.ReadValueSafe(out received.ShieldFitted);
             reader.ReadValueSafe(out received.ShipArmor);
             reader.ReadValueSafe(out byte engine);
@@ -655,9 +698,20 @@ namespace SpaceMMO
             reader.ReadValueSafe(out received.Respawns);
             reader.ReadValueSafe(out received.Credits);
             reader.ReadValueSafe(out received.Gold);
-            reader.ReadValueSafe(out received.Scrap);
+            reader.ReadValueSafe(out received.CargoUsed);
+            reader.ReadValueSafe(out received.Experience);
+            reader.ReadValueSafe(out received.Missed);
+            reader.ReadValueSafe(out received.Revision);
+            reader.ReadValueSafe(out byte receipt);
+            received.Result = (Receipt)receipt;
+            for (int i = 0; i < received.Owned.Length; i++) reader.ReadValueSafe(out received.Owned[i]);
+            for (int i = 0; i < slots; i++) reader.ReadValueSafe(out received.Weapons[i]);
             for (int i = 0; i < CargoConfig.MaxSlots; i++)
+            {
                 reader.ReadValueSafe(out received.CargoSlots[i]);
+                if (received.CargoSlots[i] > 0) reader.ReadValueSafe(out received.Items[i]);
+                else received.Items[i] = 0;
+            }
             reader.ReadValueSafe(out received.WeaponTargetId);
             reader.ReadValueSafe(out received.AutoFire);
             for (int i = 0; i < authority.Combat.SlotCount; i++)

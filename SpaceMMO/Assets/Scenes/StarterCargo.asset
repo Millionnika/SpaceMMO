@@ -12,9 +12,27 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 4a53c3d47c0302449b2e6b12b412ec73, type: 3}
   m_Name: StarterCargo
   m_EditorClassIdentifier: Assembly-CSharp::SpaceMMO.CargoConfig
+  initialCredits: 500
+  experience: 25
+  resalePercent: 60
+  offers:
+  - {fileID: 11400000, guid: c1457d32b152a6d49945d44ca8caf0df, type: 2}
+  - {fileID: 11400000, guid: a09689b64d3d9e540aaf1ff507b699ee, type: 2}
+  - {fileID: 11400000, guid: 42cd39255c6251e4291dbb3114e24edf, type: 2}
+  - {fileID: 11400000, guid: efbf2c5f1eb544745a7f16af4709e823, type: 2}
+  - {fileID: 11400000, guid: f5aa140bafa3fea40ab0a42c610f6972, type: 2}
+  - {fileID: 11400000, guid: 941061f4422187f4b917d9a5a0559a5b, type: 2}
+  - {fileID: 11400000, guid: daae3af4be88a2e42848f94f54e67fde, type: 2}
   slots: 24
   scrapPerSlot: 5
   credits: 100
   goldChance: 25
   minGold: 2
   maxGold: 5
+  scrapPrice: 10
+  buyPrice: 15
+  speedBonus: 2
+  accelerationBonus: 2
+  repairPerPoint: 1
+  generatorSpeed: 0.5
+  generatorShield: 20

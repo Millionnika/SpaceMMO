@@ -20,7 +20,7 @@ namespace SpaceMMO
 
         private TMP_Text loot;
         private byte[] trackedSlots;
-        private int credits, gold, scrap, kills;
+        private int credits, gold, scrap, kills, xp;
         private float hideLootAt;
 
         internal void ShowLoot(FlightSnapshot state, TMP_FontAsset font)
@@ -44,9 +44,10 @@ namespace SpaceMMO
                 }
                 string text = $"<color=#56E4DF>+{state.Credits - credits} кр.</color>";
                 if (state.Gold > gold) text += $"    <color=#FFCE71>+{state.Gold - gold} золота</color>";
-                if (state.Scrap > scrap) text += $"    Лом +{state.Scrap - scrap}";
-                if (state.Scrap - scrap < state.DronesDestroyed - kills)
-                    text += "    <color=#FF9966>Трюм полон</color>";
+                if (state.CargoUsed > scrap) text += $"    Груз +{state.CargoUsed - scrap}";
+                if (state.Experience > xp) text += $"    Опыт +{state.Experience-xp}";
+                if (state.Missed > 0)
+                    text += $"    <color=#FF9966>Не вошло: {state.Missed}</color>";
                 loot.text = text;
                 loot.enabled = true;
                 hideLootAt = Time.unscaledTime + 2.5f;
@@ -54,7 +55,8 @@ namespace SpaceMMO
             trackedSlots = state.CargoSlots;
             credits = state.Credits;
             gold = state.Gold;
-            scrap = state.Scrap;
+            xp = state.Experience;
+            scrap = state.CargoUsed;
             kills = state.DronesDestroyed;
         }
 

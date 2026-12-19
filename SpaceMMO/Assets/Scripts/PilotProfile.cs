@@ -1,0 +1,137 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
+
+namespace SpaceMMO
+{
+    // One wallet per pilot, one hold and loadout per hull. Only stable catalog IDs go to disk.
+    [Serializable]
+    internal sealed class PilotProfile
+    {
+        [Serializable]
+        internal sealed class Hold
+        {
+            public string hull;
+            public string[] items = new string[CargoConfig.MaxSlots];
+            public int[] counts = new int[CargoConfig.MaxSlots];
+            public string[] guns;
+            public byte speed, shield;
+            public bool engine, booster;
+        }
+
+        public int version = 1;
+        public int credits, experience, gold;
+        public List<Hold> ships = new();
+        [NonSerialized] public Guid Key;
+        private string path;
+        private Hold active;
+
+        public static Guid LocalKey()
+        {
+            string[] args = Environment.GetCommandLineArgs();
+            int index = Array.IndexOf(args, "-spaceProfile");
+            if (index >= 0 && index + 1 < args.Length && Guid.TryParse(args[index+1], out var test)) return test;
+            if (Application.isBatchMode && Array.IndexOf(args, "-spaceProbe") >= 0) return Guid.NewGuid();
+            const string name = "SpaceMMO.Profile";
+            if (Guid.TryParse(PlayerPrefs.GetString(name), out var key)) return key;
+            key = Guid.NewGuid();
+            PlayerPrefs.SetString(name, key.ToString("N"));
+            PlayerPrefs.Save();
+            return key;
+        }
+
+        public static PilotProfile Load(Guid key, Goods goods)
+        {
+            var folder = Path.Combine(Application.persistentDataPath, "Profiles");
+            Directory.CreateDirectory(folder);
+            string file = Path.Combine(folder, key.ToString("N") + ".json");
+            var data = File.Exists(file) ? JsonUtility.FromJson<PilotProfile>(File.ReadAllText(file)) :
+                new PilotProfile { credits = goods.Config.initialCredits,
+                    ships = new List<Hold> { new Hold { hull = goods.Hulls[0].id } } };
+            if (data == null || data.version != 1 || data.ships == null || data.ships.Count == 0)
+                throw new InvalidDataException("Invalid SpaceMMO profile");
+            data.Key = key;
+            data.path = file;
+            return data;
+        }
+
+        public bool Owns(HullDefinition hull) => ships.Exists(x => x.hull == hull.id);
+
+        public Hold Restore(FlightAuthority actor)
+        {
+            var cargo = actor.Cargo;
+            var goods = cargo.Goods;
+            cargo.Initialize(goods, actor.HullIndex, actor.Combat.SlotCount);
+            cargo.Credits = credits;
+            cargo.Experience = experience;
+            cargo.Gold = gold;
+            cargo.Used = cargo.Missed = 0;
+            cargo.Result = Receipt.None;
+            Array.Clear(cargo.Items, 0, cargo.Items.Length);
+            Array.Clear(cargo.Slots, 0, cargo.Slots.Length);
+            for (int i = 0; i < cargo.Owned.Length; i++) cargo.Owned[i] = Owns(goods.Hulls[i]);
+            active = ships.Find(x => x.hull == goods.Hulls[actor.HullIndex].id);
+            if (active == null) throw new InvalidOperationException("Hull not owned");
+            if (active.guns != null && active.guns.Length > 0)
+            {
+                for (int i = 0; i < cargo.Weapons.Length; i++)
+                {
+                    string id = i < active.guns.Length ? active.guns[i] : null;
+                    ushort code = goods.Code(id);
+                    if (code == 0 && !string.IsNullOrEmpty(id)) throw new InvalidDataException("Missing weapon " + id);
+                    cargo.Weapons[i] = code;
+                }
+                for (int i = 0; i < actor.Yard.slots; i++)
+                {
+                    if (active.counts[i] <= 0) continue;
+                    ushort code = goods.Code(active.items[i]);
+                    if (code == 0) throw new InvalidDataException("Missing item " + active.items[i]);
+                    cargo.Items[i] = code;
+                    cargo.Slots[i] = checked((byte)active.counts[i]);
+                    cargo.Used += cargo.Slots[i];
+                }
+            }
+            cargo.Dirty = false;
+            cargo.Revision++;
+            return active;
+        }
+
+        public void Flush(FlightAuthority actor)
+        {
+            var cargo = actor.Cargo;
+            if (!cargo.Dirty) return;
+            credits = cargo.Credits;
+            experience = cargo.Experience;
+            gold = cargo.Gold;
+            for (int i = 0; i < cargo.Owned.Length; i++)
+            {
+                var h = cargo.Goods.Hulls[i];
+                if (cargo.Owned[i] && !Owns(h)) ships.Add(new Hold { hull = h.id });
+            }
+            active.speed = actor.SpeedFitted;
+            active.shield = actor.ShieldFitted;
+            active.engine = actor.Engine == ModuleState.Installed;
+            active.booster = actor.Booster == ModuleState.Installed;
+            active.guns = new string[cargo.Weapons.Length];
+            for (int i = 0; i < cargo.Weapons.Length; i++) active.guns[i] = cargo.Goods[cargo.Weapons[i]]?.id;
+            for (int i = 0; i < cargo.Slots.Length; i++)
+            {
+                active.items[i] = cargo.Goods[cargo.Items[i]]?.id;
+                active.counts[i] = cargo.Slots[i];
+            }
+            try
+            {
+                string temp = path + ".tmp";
+                File.WriteAllText(temp, JsonUtility.ToJson(this, true));
+                if (File.Exists(path)) File.Replace(temp, path, path + ".bak");
+                else File.Move(temp, path);
+                cargo.Dirty = false;
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                Debug.LogError("SpaceMMO: save failed. " + e.Message);
+            }
+        }
+    }
+}

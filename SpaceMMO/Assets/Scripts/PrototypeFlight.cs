@@ -100,7 +100,10 @@ namespace SpaceMMO
         private Vector2 portPosition;
         [SerializeField] private Vector2 sectorSize = new Vector2(420f, 270f);
         private SectorMap sectorMap;
+        private DockPanel dock;
         private bool atStore;
+        private Goods goods;
+        private PilotProfile profile;
         private CargoPanel inventory;
         private bool restoreCursor;
         private bool cursorReleased;
@@ -192,17 +195,20 @@ namespace SpaceMMO
                 }
                 ownedHulls = new[] { hull };
             }
+            goods = new Goods(cargoConfig, ownedHulls, startingMob);
+            if (!dedicated) profile = PilotProfile.Load(PilotProfile.LocalKey(), goods);
+            var available = dedicated ? ownedHulls : System.Array.FindAll(ownedHulls, profile.Owns);
             int choice = System.Array.IndexOf(args, "-spaceHull");
             if (choice >= 0 && choice + 1 < args.Length)
-                hull = System.Array.Find(ownedHulls, h => h.id == args[choice+1]) ?? ownedHulls[0];
-            else hull = ownedHulls[0];
+                hull = System.Array.Find(available, h => h.id == args[choice+1]) ?? available[0];
+            else hull = available[0];
             if (dedicated || Application.isBatchMode || choice >= 0 ||
                 System.Array.IndexOf(args, "-spaceHost") >= 0 || System.Array.IndexOf(args, "-spaceClient") >= 0)
                 BeginFlight();
             else
             {
                 SetCursorCaptured(false);
-                hangar = new HangarMenu(transform, inventoryFont, ownedHulls, ship);
+                hangar = new HangarMenu(transform, inventoryFont, available, ship);
             }
         }
 
@@ -241,6 +247,7 @@ namespace SpaceMMO
             actor.Cargo = new ShipCargo(actor.Yard);
             actor.GeneratorSlots = Mathf.Clamp(h.generalSlots, 0, byte.MaxValue);
             actor.JoinSector(world);
+            actor.Cargo.Initialize(goods, index, guns.Length);
             return actor;
         }
 
@@ -309,6 +316,8 @@ namespace SpaceMMO
             authority.GeneratorSlots = Mathf.Clamp(hull.generalSlots, 0, byte.MaxValue);
             world = authority;
             authority.HullIndex = (byte)System.Array.IndexOf(ownedHulls, hull);
+            authority.Cargo.Initialize(goods, authority.HullIndex, railguns.Length);
+            if (profile != null) authority.LoadProfile(profile);
             network.Initialize(authority, ownedHulls, CreateShip, dedicated, minimap.MaxViewRadius);
             if (dedicated)
             {
@@ -332,14 +341,11 @@ namespace SpaceMMO
             }
             minimap.SetPort(portPosition, inventoryFont, dockRadius);
             minimap.InitializePatrolMarkers(patrolPresentation.Count);
-            inventory = new CargoPanel(transform, cargoConfig, hull, railguns, startingWeapons,
+            inventory = new CargoPanel(transform, cargoConfig, hull, goods,
                 ship, railIcon, driveIcon, boosterIcon, shieldIcon, inventoryFont, authority.GeneratorSlots);
-            inventory.ServiceRequested += network.Service;
-            inventory.GeneratorRequested += network.ChangeGenerator;
+            inventory.Requested += network.Trade;
             inventory.MoveRequested += network.MoveCargo;
-            inventory.BuyRequested += network.BuyScrap;
-            inventory.SellRequested += network.SellScrap;
-            inventory.DepartRequested += network.ToggleDock;
+            dock = new DockPanel(transform, inventoryFont, goods, network);
             menu = new GameMenu(transform, inventoryFont, () => StartNetwork(true), () => StartNetwork(false), () => StartNetwork(false, true),
                 network.StopSession, QuitGame);
             cameraOffset = flightCamera.transform.position - position;
@@ -432,6 +438,33 @@ namespace SpaceMMO
                 }
                 return;
             }
+            bool canTrade = network.HasLocalSeat && network.Snapshot.Docked;
+            if (canTrade != atStore)
+            {
+                atStore = canTrade;
+                inventory.SetDocked(canTrade);
+                if (canTrade)
+                {
+                    if (!inventory.Open) restoreCursor = cursorCaptured;
+                    SetCursorCaptured(false);
+                    network.LocalCommand = default;
+                }
+                else
+                {
+                    dock.Hide();
+                    inventory.Hide();
+                    if (!canTrade) SetCursorCaptured(restoreCursor);
+                }
+            }
+            bool inventoryKey = keyboard?.iKey.wasPressedThisFrame == true;
+            if (canTrade && !inventory.Open)
+            {
+                if (keyboard?.bKey.wasPressedThisFrame == true) network.ToggleDock();
+                else if (inventoryKey || dock.Tick(network.Snapshot, mouse?.position.ReadValue() ?? Vector2.negativeInfinity,
+                    mouse?.leftButton.wasPressedThisFrame == true, escape))
+                    inventory.Show(network.Snapshot);
+                return;
+            }
             if (escape && !inventory.Open && sectorMap?.Open != true)
             {
                 OpenGameMenu();
@@ -467,25 +500,10 @@ namespace SpaceMMO
                 sectorMap.Draw(network.Snapshot, helm);
                 return;
             }
-            bool canTrade = network.HasLocalSeat && network.Snapshot.Docked;
-            bool arrived = canTrade && !atStore;
-            if (atStore != canTrade)
+            if (inventoryKey && !inventory.Open && network.Synced)
             {
-                atStore = canTrade;
-                inventory.SetDocked(canTrade);
-                if (!canTrade && inventory.Open)
-                {
-                    inventory.Hide();
-                    SetCursorCaptured(restoreCursor);
-                }
-            }
-            bool inventoryKey = keyboard != null && keyboard.iKey.wasPressedThisFrame;
-            bool marketKey = canTrade && keyboard != null && keyboard.kKey.wasPressedThisFrame;
-            if (arrived || (inventoryKey && (!inventory.Open || inventory.Trading)) ||
-                (marketKey && (!inventory.Open || !inventory.Trading)))
-            {
-                if (!inventory.Open) restoreCursor = cursorCaptured;
-                inventory.Show(network.Snapshot, arrived || marketKey);
+                restoreCursor = cursorCaptured;
+                inventory.Show(network.Snapshot);
                 SetCursorCaptured(false);
                 network.LocalCommand = default;
                 return;
@@ -502,11 +520,11 @@ namespace SpaceMMO
                     inventory.Pointer(point, mouse.leftButton.wasPressedThisFrame,
                         mouse.leftButton.isPressed, mouse.delta.ReadValue());
                 }
-                if (inventoryKey || marketKey || (keyboard != null && keyboard.escapeKey.wasPressedThisFrame) ||
+                if (inventoryKey || (keyboard != null && keyboard.escapeKey.wasPressedThisFrame) ||
                     (mouse != null && mouse.leftButton.wasPressedThisFrame && inventory.CloseHit(mouse.position.ReadValue())))
                 {
                     inventory.Hide();
-                    SetCursorCaptured(restoreCursor);
+                    if (!canTrade) SetCursorCaptured(restoreCursor);
                 }
                 return;
             }
@@ -804,6 +822,10 @@ namespace SpaceMMO
             displayedContacts.Update(state);
             patrolPresentation.Draw(state, network.IsRemoteClient ? blend : 1f);
             int target = sight || gunning ? state.WeaponTarget : piloting ? state.PilotTarget : 0;
+            dock.Hint(piloting && !sight && !state.Docked && !menu.Open && !inventory.Open && sectorMap?.Open != true &&
+                (state.Position - portPosition).sqrMagnitude <= dockRadius * dockRadius);
+            if (network.IsRemoteClient && network.Synced)
+                for (int i = 0; i < railguns.Length; i++) railguns[i] = goods[state.Weapons[i]]?.weapon;
             overview.Render(state, target, piloting || gunning, sight, gunning, displayedContacts, railguns);
             minimap.ShowDefense(state, shipDefense);
             if (!network.IsRemoteClient || network.Synced) minimap.ShowLoot(state, inventoryFont);
@@ -812,7 +834,7 @@ namespace SpaceMMO
                 targetIndicator.transform.SetParent(targetModel, false);
             targetIndicator.SetActive(target != 0);
             bool expanded = overview.Preview.Expanded;
-            overview.Preview.Display(target, targetModel, overview.ContactName(target), inventoryFont, inventory.Open || menu.Open || sight || sectorMap?.Open == true);
+            overview.Preview.Display(target, targetModel, overview.ContactName(target), inventoryFont, atStore || inventory.Open || menu.Open || sight || sectorMap?.Open == true);
             if (gunning && expanded != overview.Preview.Expanded)
                 minimap.Layout(overview.Preview.Expanded && !sight, sight);
             for (int i = 0; i < leadMarkers.Length; i++)
@@ -882,6 +904,7 @@ namespace SpaceMMO
 
         private void OnDestroy()
         {
+            network?.FlushProfiles();
             hangar?.Dispose();
             if (startingDefense != null) Destroy(startingDefense);
             if (ownsShipDefense && shipDefense != null)

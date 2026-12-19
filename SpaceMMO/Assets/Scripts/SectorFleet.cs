@@ -84,6 +84,7 @@ namespace SpaceMMO
 
         private void Release(FlightAuthority ship)
         {
+            ship.Profile?.Flush(ship);
             if (ship == world) return;
             UnityEngine.Object.Destroy(ship.Yard);
             UnityEngine.Object.Destroy(ship.Combat.Definition);

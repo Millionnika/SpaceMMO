@@ -56,6 +56,13 @@ namespace SpaceMMO
             this.flightTime = flightTime;
         }
 
+        public void Equip(int index, RailgunConfig gun)
+        {
+            weapons[index] = gun;
+            impacts[index] = 0;
+            Rails[index] = default;
+        }
+
         public void Assign(int index, uint target, bool armed)
         {
             if (weapons[index] == null) return;
