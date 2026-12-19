@@ -14,11 +14,15 @@ namespace SpaceMMO
         private const float SendInterval = 0.05f;
         private const int PointSize = 2 * sizeof(float);
         private const int CrewPayloadSize = PointSize + 5 * sizeof(float);
-        private const int ActionPayloadSize = sizeof(byte) + PointSize;
-        private const int SnapshotPayloadSize =
-            10 * PointSize + sizeof(uint) + 9 * sizeof(float) + 8 * sizeof(bool) + 3 * sizeof(byte) +
-            3 * sizeof(ulong) + 13 * sizeof(int) + 4 * sizeof(byte) + CargoConfig.MaxSlots * sizeof(byte) + 3 * sizeof(byte) +
-            DroneCombat.ProjectileCount * (sizeof(byte) + 2 * sizeof(bool) + sizeof(int) + sizeof(float) + 2 * PointSize);
+        private const int ActionPayloadSize = sizeof(byte) + PointSize + sizeof(uint);
+        private SectorFleet fleet;
+        private HullDefinition[] hulls;
+        private bool dedicated, hasPartner;
+        [SerializeField, Range(2, 64)] private int maxShips = 16;
+        [SerializeField, Min(0)] private float visibilityMargin = 10;
+        internal PeerShip[] Peers { get; private set; }
+        internal int PeerCount { get; private set; }
+        internal bool Synced => !IsRemoteClient || hasSnapshot;
 
         [SerializeField] private string address = "127.0.0.1";
         [SerializeField] private ushort port = 7777;
@@ -27,8 +31,7 @@ namespace SpaceMMO
         private NetworkManager manager;
         private FlightAuthority authority;
         private FlightSnapshot received;
-        private ulong? guest;
-        private float nextSend;
+        private float nextSend, radarRadius;
         private bool hasSnapshot;
 
         internal Vector2 LocalPosition { private get; set; }
@@ -36,9 +39,9 @@ namespace SpaceMMO
         internal PilotCommand LocalCommand { private get; set; }
         internal Vector2 OtherPosition { get; private set; } = new Vector2(1.5f, -2f);
         internal float OtherHeading { get; private set; }
-        internal bool HasOther => manager.IsHost ? guest.HasValue : manager.IsConnectedClient && hasSnapshot;
+        internal bool HasOther => manager.IsHost ? fleet.Host?.Partner != null : IsRemoteClient && hasSnapshot && hasPartner;
         internal bool IsRemoteClient => manager.IsClient && !manager.IsHost;
-        internal ulong LocalId => IsRemoteClient ? manager.LocalClientId : NetworkManager.ServerClientId;
+        internal ulong LocalId => IsRemoteClient ? received.GuestPlayerId : authority.HostPlayerId;
         internal bool HasLocalSeat => (!IsRemoteClient || hasSnapshot) && Snapshot.Pilot == LocalId;
         internal bool SeatOccupied => Snapshot.Pilot != FlightAuthority.NoPilot;
         internal bool HasLocalGun => (!IsRemoteClient || hasSnapshot) && Snapshot.Gunner == LocalId;
@@ -57,73 +60,62 @@ namespace SpaceMMO
             _ => "Одиночная игра"
         };
 
-        internal FlightSnapshot Snapshot
-        {
-            get
-            {
-                if (IsRemoteClient)
-                    return received;
+        internal FlightSnapshot Snapshot => IsRemoteClient ? received : Capture(authority, authority.HostPlayerId);
 
-                var ship = authority.Ship;
-                var combat = authority.Combat;
-                return new FlightSnapshot
-                {
-                    Position = ship.Position,
-                    Heading = ship.Heading,
-                    Pitch = ship.Pitch,
-                    Bank = ship.Bank,
-                    Waypoints = ship.Waypoints,
-                    WaypointCount = ship.WaypointCount,
-                    HasDestination = ship.Destination.HasValue,
-                    Destination = ship.Destination.GetValueOrDefault(),
-                    RouteActive = ship.RouteActive,
-                    Pilot = authority.Pilot,
-                    Captain = authority.Captain,
-                    Patrol = authority.Patrol,
-                    SectorTime = authority.SectorTime,
-                    PatrolAliveMask = authority.PatrolAliveMask,
-                    StartingPosition = authority.StartingOrbit.Position,
-                    StartingHeading = authority.StartingOrbit.Heading,
-                    Protected = authority.Protected,
-                    DronePosition = authority.DronePosition,
-                    PilotTarget = authority.PilotTarget,
-                    PilotAutoRetarget = authority.PilotAutoRetarget,
-                    GunAutoRetarget = authority.GunAutoRetarget,
-                    OrbitActive = authority.OrbitActive,
-                    OrbitPreset = authority.OrbitPreset,
-                    OrbitDistance = authority.OrbitDistance,
-                    Gunner = authority.Gunner,
-                    DroneHealth = combat.Health(1),
-                    DroneShield = combat.Shield(1),
-                    ReserveDroneShield = combat.Shield(2),
-                    ShipShield = combat.ShipDefense.Shield,
-                    MaxShipShield = combat.ShipDefense.MaxShield,
-                    SpeedOwned = authority.SpeedOwned, SpeedFitted = authority.SpeedFitted,
-                    ShieldOwned = authority.ShieldOwned, ShieldFitted = authority.ShieldFitted,
-                    ShipArmor = combat.ShipDefense.Armor,
-                    Engine = authority.Engine,
-                    Booster = authority.Booster,
-                    Docked = authority.Docked,
-                    Respawns = authority.Respawns,
-                    Credits = authority.Cargo.Credits,
-                    Gold = authority.Cargo.Gold,
-                    Scrap = authority.Cargo.Scrap,
-                    CargoSlots = authority.Cargo.Slots,
-                    ReserveDroneHealth = combat.Health(2),
-                    WeaponTarget = combat.Target,
-                    AutoFire = combat.AutoFire,
-                    Rails = combat.Rails,
-                    ShotId = combat.ShotId,
-                    ShotAge = combat.ShotAge,
-                    ShotFlightTime = combat.FlightTime,
-                    ShotOrigin = combat.ShotOrigin,
-                    ShotEnd = combat.ShotEnd,
-                    ReserveDronePosition = authority.ReserveDronePosition,
-                    DroneLead = authority.DroneLead,
-                    ReserveLead = authority.ReserveLead,
-                    DronesDestroyed = authority.DronesDestroyed
-                };
-            }
+        private static FlightSnapshot Capture(FlightAuthority authority, uint guestPlayerId)
+        {
+            var ship = authority.Ship;
+            var combat = authority.Combat;
+            return new FlightSnapshot
+            {
+                Position = ship.Position,
+                Heading = ship.Heading,
+                Pitch = ship.Pitch,
+                Bank = ship.Bank,
+                Waypoints = ship.Waypoints,
+                WaypointCount = ship.WaypointCount,
+                HasDestination = ship.Destination.HasValue,
+                Destination = ship.Destination.GetValueOrDefault(),
+                RouteActive = ship.RouteActive,
+                Pilot = authority.Pilot,
+                Captain = authority.Captain,
+                SectorTime = authority.SectorTime,
+                SensorRange = authority.SensorRange,
+                Protected = authority.Protected,
+                ShipId = authority.ShipId,
+                HostPlayerId = authority.HostPlayerId,
+                GuestPlayerId = guestPlayerId,
+                Contacts = authority.Contacts,
+                PilotTargetId = authority.PilotTarget,
+                PilotAutoRetarget = authority.PilotAutoRetarget,
+                GunAutoRetarget = authority.GunAutoRetarget,
+                OrbitActive = authority.OrbitActive,
+                OrbitPreset = authority.OrbitPreset,
+                OrbitDistance = authority.OrbitDistance,
+                Gunner = authority.Gunner,
+                ShipShield = combat.ShipDefense.Shield,
+                MaxShipShield = combat.ShipDefense.MaxShield,
+                SpeedOwned = authority.SpeedOwned, SpeedFitted = authority.SpeedFitted,
+                ShieldOwned = authority.ShieldOwned, ShieldFitted = authority.ShieldFitted,
+                ShipArmor = combat.ShipDefense.Armor,
+                Engine = authority.Engine,
+                Booster = authority.Booster,
+                Docked = authority.Docked,
+                Respawns = authority.Respawns,
+                Credits = authority.Cargo.Credits,
+                Gold = authority.Cargo.Gold,
+                Scrap = authority.Cargo.Scrap,
+                CargoSlots = authority.Cargo.Slots,
+                WeaponTargetId = combat.Target,
+                AutoFire = combat.AutoFire,
+                Rails = combat.Rails,
+                ShotId = combat.ShotId,
+                ShotAge = combat.ShotAge,
+                ShotFlightTime = combat.FlightTime,
+                ShotOrigin = combat.ShotOrigin,
+                ShotEnd = combat.ShotEnd,
+                DronesDestroyed = authority.DronesDestroyed
+            };
         }
 
         private enum ActionKind : byte
@@ -132,31 +124,41 @@ namespace SpaceMMO
             WeaponLock, AutoFire, AutoRetarget, FireManual, ToggleRail, RailRetarget, MoveCargo, Dock, Sell, Buy, ClaimCaptain, ReservedCaptainTab, AppendRoute, Service, Generator
         }
 
-        internal void Initialize(FlightAuthority flightAuthority)
+        internal void Initialize(FlightAuthority flightAuthority, HullDefinition[] catalog,
+            System.Func<byte, int, FlightAuthority> create, bool server, float mapRadius)
         {
+            fleet = new SectorFleet(flightAuthority, create, maxShips);
+            hulls = catalog;
+            dedicated = server;
+            radarRadius = mapRadius;
+            Peers = new PeerShip[64];
             authority = flightAuthority;
             manager = GetComponent<NetworkManager>();
             manager.NetworkConfig.NetworkTransport = GetComponent<UnityTransport>();
             manager.NetworkConfig.EnableSceneManagement = false;
             manager.NetworkConfig.ConnectionApproval = true;
-            manager.NetworkConfig.ProtocolVersion = 23;
+            manager.NetworkConfig.ProtocolVersion = 27;
             manager.ConnectionApprovalCallback = ApproveConnection;
             manager.OnClientConnectedCallback += Connected;
             manager.OnClientDisconnectCallback += Disconnected;
             received.Pilot = FlightAuthority.NoPilot;
         }
 
-        internal bool StartSession(bool host)
+        internal bool StartSession(bool host, bool crew = false)
         {
             if (manager.IsListening || manager.ShutdownInProgress)
                 return false;
 
-            authority.Release(NetworkManager.ServerClientId);
+            authority.Release(authority.HostPlayerId);
+            nextSend = Time.unscaledTime;
             hasSnapshot = false;
-            received = new FlightSnapshot { Waypoints = new Vector2[ShipSimulation.MaxWaypoints], CargoSlots = new byte[CargoConfig.MaxSlots], Rails = new RailState[DroneCombat.ProjectileCount], Captain = FlightAuthority.NoPilot, Pilot = FlightAuthority.NoPilot, Gunner = FlightAuthority.NoPilot };
+            received = new FlightSnapshot { Waypoints = new Vector2[ShipSimulation.MaxWaypoints], CargoSlots = new byte[CargoConfig.MaxSlots], Contacts = new SectorContacts(new MobState[authority.Contacts.Mobs.Length]), Rails = new RailState[authority.Combat.Rails.Length], Captain = FlightAuthority.NoPilot, Pilot = FlightAuthority.NoPilot, Gunner = FlightAuthority.NoPilot };
             GetComponent<UnityTransport>().SetConnectionData(address, port, address);
-            if (!(host ? manager.StartHost() : manager.StartClient()))
+            manager.NetworkConfig.ConnectionData = new[] { authority.HullIndex, (byte)(crew ? 1 : 0) };
+            if (host && !dedicated) fleet.AddHost(authority.HullIndex);
+            if (!(host ? (dedicated ? manager.StartServer() : manager.StartHost()) : manager.StartClient()))
             {
+                fleet.Clear();
                 Status = "Connection failed";
                 return false;
             }
@@ -170,74 +172,120 @@ namespace SpaceMMO
             }
             else
                 messages.RegisterNamedMessageHandler(SnapshotMessage, ReadSnapshot);
+#if DEVELOPMENT_BUILD
+            if (!host && Application.isBatchMode && System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-spaceProbe") >= 0)
+                StartCoroutine(Probe(crew));
+#endif
             return true;
         }
+
+#if DEVELOPMENT_BUILD
+        private System.Collections.IEnumerator Probe(bool crew)
+        {
+            while (SessionActive && !hasSnapshot) yield return null;
+            if (!hasSnapshot) yield break;
+            LocalPosition = crew ? authority.GunConsole : authority.CaptainConsole;
+            if (crew) RequestGun(); else RequestCaptain();
+            for (int i = 0; i < 80 && SessionActive; i++)
+            {
+                yield return new WaitForSecondsRealtime(.25f);
+                if (i == 0 && !crew) { SelectTarget(received.Contacts.Mobs[0].Id); SetAutoFire(true); }
+                if (i == 0 && crew) { SetWeaponLock(received.Contacts.Mobs[1].Id); SetDestination(new Vector2(-190, 90), false); }
+                if (i == 20 && !crew)
+                {
+                    bool light = authority.HullIndex == 0;
+                    SelectTarget(received.Contacts.Mobs[light ? 4 : 1].Id);
+                    SetDestination(light ? new Vector2(26,-28) : new Vector2(-3,14), false);
+                    SetAutoFire(true);
+                }
+                if (i == 40 && !crew && authority.HullIndex == 0) SetDestination(new Vector2(115,-60), false);
+                var mob = received.Contacts.Mobs[0];
+                Debug.Log($"PROBE t={received.SectorTime:F2} id={received.ShipId} player={LocalId} seat={HasLocalSeat} gun={HasLocalGun} crew={HasOther} peers={PeerCount} position={received.Position} target={received.PilotTargetId} weapon={received.WeaponTargetId} mob={mob.Id}/{mob.Armor}/{mob.Shield} shots={received.Rails[0].Sequence} kills={received.DronesDestroyed}");
+            }
+            StopSession();
+            yield return new WaitForSecondsRealtime(.5f);
+            Application.Quit();
+        }
+#endif
 
         internal void StopSession()
         {
             if (!manager.IsListening)
                 return;
-            if (guest.HasValue)
-                authority.Release(guest.Value);
-            guest = null;
+            fleet.Clear();
+            PeerCount = 0;
             hasSnapshot = false;
-            manager.Shutdown();
             Status = "Solo";
+            manager.Shutdown();
         }
 
         private void ApproveConnection(NetworkManager.ConnectionApprovalRequest request,
             NetworkManager.ConnectionApprovalResponse response)
         {
-            response.Approved = request.ClientNetworkId == NetworkManager.ServerClientId || !guest.HasValue;
+            var data = request.Payload;
+            response.Approved = request.ClientNetworkId == NetworkManager.ServerClientId ||
+                (data != null && data.Length == 2 && data[0] < hulls.Length && data[1] <= 1 &&
+                 fleet.Connect(request.ClientNetworkId, data[0], data[1] == 1));
             response.CreatePlayerObject = false;
-            response.Reason = response.Approved ? string.Empty : "Bridge already has two crew members.";
-            if (response.Approved && request.ClientNetworkId != NetworkManager.ServerClientId)
-                guest = request.ClientNetworkId;
+            response.Reason = response.Approved ? string.Empty : "No free ship or compatible crew seat.";
         }
 
         private void Connected(ulong id)
         {
-            if (manager.IsHost && id == NetworkManager.ServerClientId)
-                return;
-
-            Status = manager.IsHost ? "Host - crew aboard" : "Connected - syncing";
-            Debug.Log($"SpaceMMO: {Status}");
+            if (id == NetworkManager.ServerClientId) return;
+            Status = manager.IsServer ? (HasOther ? "Host - crew aboard" : "Host - waiting for crew") : (hasSnapshot ? "Connected" : "Connected - syncing");
+            Debug.Log($"SpaceMMO: {Status} ({id})");
         }
 
         private void Disconnected(ulong id)
         {
-            if (guest == id)
+            if (manager.IsServer)
             {
-                authority.Release(id);
-                guest = null;
-                OtherPosition = new Vector2(1.5f, -2f);
-                OtherHeading = 0f;
-                Status = "Host - waiting for crew";
+                fleet.Disconnect(id);
+                if (!HasOther) Status = "Host - waiting for crew";
             }
-            else if (!manager.IsHost)
+            else
             {
+                PeerCount = 0;
                 hasSnapshot = false;
                 received.Pilot = FlightAuthority.NoPilot;
-                Status = "Disconnected";
+                if (Status != "Solo") Status = "Disconnected";
             }
         }
 
         internal void Tick(float deltaTime)
         {
-            if (!IsRemoteClient)
+            if (manager.ShutdownInProgress) return;
+            if (!IsRemoteClient && !dedicated) authority.SetManual(LocalId, LocalCommand);
+            if (manager.IsServer)
             {
-                authority.SetManual(LocalId, LocalCommand);
-                authority.Step(deltaTime);
+                if (fleet.Host != null)
+                {
+                    fleet.Host.Position = LocalPosition;
+                    fleet.Host.Heading = LocalHeading;
+                    if (fleet.Host.Partner is { } partner)
+                    {
+                        OtherPosition = partner.Position;
+                        OtherHeading = partner.Heading;
+                    }
+                    PeerCount = Nearby(authority, fleet.Ships, Peers);
+                }
+                authority.StepFleet(deltaTime, fleet.Ships);
             }
+            else if (!IsRemoteClient && !dedicated) authority.Step(deltaTime);
 
-            if (Time.unscaledTime < nextSend)
-                return;
-            nextSend = Time.unscaledTime + SendInterval;
-
-            if (manager.IsConnectedClient && IsRemoteClient)
-                SendCrew();
-            else if (manager.IsHost && guest.HasValue && manager.ConnectedClients.ContainsKey(guest.Value))
-                SendSnapshot(guest.Value);
+            if (Time.unscaledTime < nextSend) return;
+            nextSend = Mathf.Max(nextSend, Time.unscaledTime - SendInterval) + SendInterval;
+            if (manager.IsConnectedClient && IsRemoteClient) SendCrew();
+            if (!manager.IsServer) return;
+            foreach (var pair in fleet.Clients)
+            {
+                if (!manager.ConnectedClients.ContainsKey(pair.Key)) continue;
+                using var writer = new FastBufferWriter(1200, Allocator.Temp, 60000);
+                WriteSnapshot(writer, pair.Value, fleet.Ships);
+                manager.CustomMessagingManager.SendNamedMessage(SnapshotMessage, pair.Key, writer,
+                    writer.Length <= 1200 ? NetworkDelivery.UnreliableSequenced : NetworkDelivery.ReliableFragmentedSequenced);
+            }
         }
 
         internal void ToggleDock() => SendAction(ActionKind.Dock, default);
@@ -253,36 +301,37 @@ namespace SpaceMMO
         internal void SetDestination(Vector2 point, bool append) =>
             SendAction(append ? ActionKind.AppendRoute : ActionKind.Route, point);
         internal void ResumeRoute() => SendAction(ActionKind.Resume, default);
-        internal void SelectTarget(byte target) => SendAction(ActionKind.SelectTarget, new Vector2(target, 0f));
+        internal void SelectTarget(uint target) => SendAction(ActionKind.SelectTarget, default, target);
         internal void SetOrbit(bool active) => SendAction(ActionKind.Orbit, new Vector2(active ? 1f : 0f, 0f));
         internal void SetOrbitPreset(byte preset) => SendAction(ActionKind.OrbitPreset, new Vector2(preset, 0f));
         internal void RequestCaptain() => SendAction(ActionKind.ClaimCaptain, LocalPosition);
         internal void RequestGun() => SendAction(ActionKind.ClaimGunner, LocalPosition);
-        internal void SetWeaponLock(byte target) => SendAction(ActionKind.WeaponLock, new Vector2(target, 0f));
+        internal void SetWeaponLock(uint target) => SendAction(ActionKind.WeaponLock, default, target);
         internal void SetAutoFire(bool active) => SendAction(ActionKind.AutoFire, new Vector2(active ? 1f : 0f, 0f));
         internal void SetAutoRetarget(bool active) => SendAction(ActionKind.AutoRetarget, new Vector2(active ? 1f : 0f, 0f));
         internal void ToggleRail(int index) => SendAction(ActionKind.ToggleRail, new Vector2(index, 0));
         internal void ToggleRailRetarget(int index) => SendAction(ActionKind.RailRetarget, new Vector2(index, 0));
         internal void FireManual(Vector2 aim) => SendAction(ActionKind.FireManual, aim);
 
-        private void SendAction(ActionKind kind, Vector2 point)
+        private void SendAction(ActionKind kind, Vector2 point, uint targetId = 0)
         {
             if (!IsRemoteClient)
             {
-                ApplyAction(LocalId, kind, point);
+                ApplyAction(authority, LocalId, kind, point, targetId);
                 return;
             }
 
             if (!manager.IsConnectedClient)
                 return;
-            using var writer = new FastBufferWriter(16, Allocator.Temp);
+            using var writer = new FastBufferWriter(ActionPayloadSize, Allocator.Temp);
             writer.WriteValueSafe((byte)kind);
             writer.WriteValueSafe(point);
+            writer.WriteValueSafe(targetId);
             manager.CustomMessagingManager.SendNamedMessage(ActionMessage, NetworkManager.ServerClientId, writer,
                 NetworkDelivery.ReliableSequenced);
         }
 
-        private void ApplyAction(ulong sender, ActionKind kind, Vector2 point)
+        private void ApplyAction(FlightAuthority authority, ulong sender, ActionKind kind, Vector2 point, uint targetId)
         {
             switch (kind)
             {
@@ -320,8 +369,8 @@ namespace SpaceMMO
                 case ActionKind.Resume:
                     authority.ResumeRoute(sender);
                     break;
-                case ActionKind.SelectTarget when point.x is 0f or 1f or 2f:
-                    authority.SelectTarget(sender, (byte)point.x);
+                case ActionKind.SelectTarget:
+                    authority.SelectTarget(sender, targetId);
                     break;
                 case ActionKind.Orbit when point.x is 0f or 1f:
                     authority.SetOrbit(sender, point.x == 1f);
@@ -332,8 +381,8 @@ namespace SpaceMMO
                 case ActionKind.ClaimGunner when IsInsideBridge(point):
                     authority.ClaimGunner(sender, point);
                     break;
-                case ActionKind.WeaponLock when point.x is 0f or 1f or 2f:
-                    authority.SetWeaponLock(sender, (byte)point.x);
+                case ActionKind.WeaponLock:
+                    authority.SetWeaponLock(sender, targetId);
                     break;
                 case ActionKind.AutoFire when point.x is 0f or 1f:
                     authority.SetAutoFire(sender, point.x == 1f);
@@ -341,10 +390,10 @@ namespace SpaceMMO
                 case ActionKind.AutoRetarget when point.x is 0f or 1f:
                     authority.SetAutoRetarget(sender, point.x == 1f);
                     break;
-                case ActionKind.ToggleRail when point.x is 0f or 1f or 2f or 3f:
+                case ActionKind.ToggleRail when point.x >= 0 && point.x < authority.Combat.SlotCount && point.x == (int)point.x:
                     authority.ToggleRail(sender, (int)point.x);
                     break;
-                case ActionKind.RailRetarget when point.x is 0f or 1f or 2f or 3f:
+                case ActionKind.RailRetarget when point.x >= 0 && point.x < authority.Combat.SlotCount && point.x == (int)point.x:
                     authority.ToggleRailRetarget(sender, (int)point.x);
                     break;
                 case ActionKind.FireManual:
@@ -368,7 +417,7 @@ namespace SpaceMMO
 
         private void ReadCrew(ulong sender, FastBufferReader reader)
         {
-            if (guest != sender || !HasPayload(reader, CrewPayloadSize))
+            if (!fleet.Clients.TryGetValue(sender, out var member) || !HasPayload(reader, CrewPayloadSize))
                 return;
             reader.ReadValueSafe(out Vector2 position);
             reader.ReadValueSafe(out float heading);
@@ -378,26 +427,87 @@ namespace SpaceMMO
             reader.ReadValueSafe(out float pitch);
             if (IsInsideBridge(position) && float.IsFinite(heading))
             {
-                OtherPosition = position;
-                OtherHeading = heading;
+                member.Position = position;
+                member.Heading = heading;
             }
             if (float.IsFinite(throttle) && float.IsFinite(turn) && float.IsFinite(strafe) && float.IsFinite(pitch))
-                authority.SetManual(sender, new PilotCommand(throttle, turn, strafe, pitch));
+                member.Ship.SetManual(member.Player, new PilotCommand(throttle, turn, strafe, pitch));
         }
 
         private void ReadAction(ulong sender, FastBufferReader reader)
         {
-            if (guest != sender || !HasPayload(reader, ActionPayloadSize))
+            if (!fleet.Clients.TryGetValue(sender, out var member) || !HasPayload(reader, ActionPayloadSize))
                 return;
             reader.ReadValueSafe(out byte kind);
             reader.ReadValueSafe(out Vector2 point);
-            ApplyAction(sender, (ActionKind)kind, point);
+            reader.ReadValueSafe(out uint targetId);
+            if (float.IsFinite(point.x) && float.IsFinite(point.y))
+                ApplyAction(member.Ship, member.Player, (ActionKind)kind, point, targetId);
         }
 
-        private void SendSnapshot(ulong target)
+        // Cosmetic projectile coordinates only. Gameplay positions retain full precision.
+        private static void WritePoint(FastBufferWriter writer, Vector2 point)
         {
-            var state = Snapshot;
-            using var writer = new FastBufferWriter(SnapshotPayloadSize + state.WaypointCount * PointSize, Allocator.Temp);
+            writer.WriteValueSafe((short)Mathf.Clamp(Mathf.RoundToInt(point.x * 64), short.MinValue, short.MaxValue));
+            writer.WriteValueSafe((short)Mathf.Clamp(Mathf.RoundToInt(point.y * 64), short.MinValue, short.MaxValue));
+        }
+
+        private static Vector2 ReadPoint(FastBufferReader reader)
+        {
+            reader.ReadValueSafe(out short x);
+            reader.ReadValueSafe(out short y);
+            return new Vector2(x, y) / 64;
+        }
+
+        internal struct PeerShip : INetworkSerializeByMemcpy
+        {
+            public uint Id;
+            public byte Hull;
+            public Vector2 Position;
+            public float Heading, Pitch, Bank;
+        }
+
+        private int Nearby(FlightAuthority own, System.Collections.Generic.List<FlightAuthority> ships, PeerShip[] output)
+        {
+            int count = 0;
+            float radius = own.SensorRange + visibilityMargin;
+            foreach (var actor in ships)
+            {
+                var sim = actor.Ship;
+                if (actor == own || (sim.Position - own.Ship.Position).sqrMagnitude > radius * radius) continue;
+                output[count++] = new PeerShip { Id = actor.ShipId, Hull = actor.HullIndex, Position = sim.Position,
+                    Heading = sim.Heading, Pitch = sim.Pitch, Bank = sim.Bank };
+            }
+            return count;
+        }
+
+        // Most HP values fit in one byte. Keep exact values for bosses.
+        private static void WriteHealth(FastBufferWriter writer, int value)
+        {
+            if ((uint)value < byte.MaxValue) writer.WriteValueSafe((byte)value);
+            else { writer.WriteValueSafe(byte.MaxValue); writer.WriteValueSafe(value); }
+        }
+
+        private static int ReadHealth(FastBufferReader reader)
+        {
+            reader.ReadValueSafe(out byte value);
+            if (value != byte.MaxValue) return value;
+            reader.ReadValueSafe(out int full);
+            return full;
+        }
+
+        private readonly PeerShip[] outgoing = new PeerShip[64];
+
+        internal void WriteSnapshot(FastBufferWriter writer, SectorFleet.Member member,
+            System.Collections.Generic.List<FlightAuthority> ships)
+        {
+            var authority = member.Ship;
+            var state = Capture(authority, member.Player);
+            int nearby = Nearby(authority, ships, outgoing);
+            writer.WriteValueSafe((byte)nearby);
+            for (int i = 0; i < nearby; i++) writer.WriteValueSafe(outgoing[i]);
+            writer.WriteValueSafe((ushort)authority.Combat.SlotCount);
+            writer.WriteValueSafe((byte)state.WaypointCount);
             writer.WriteValueSafe(state.Position);
             writer.WriteValueSafe(state.Heading);
             writer.WriteValueSafe(state.Pitch);
@@ -406,14 +516,13 @@ namespace SpaceMMO
             writer.WriteValueSafe(state.HasDestination);
             writer.WriteValueSafe(state.RouteActive);
             writer.WriteValueSafe(state.Pilot);
-            writer.WriteValueSafe(state.Patrol);
             writer.WriteValueSafe(state.SectorTime);
-            writer.WriteValueSafe(state.PatrolAliveMask);
-            writer.WriteValueSafe(state.StartingPosition);
-            writer.WriteValueSafe(state.StartingHeading);
             writer.WriteValueSafe(state.Protected);
-            writer.WriteValueSafe(state.DronePosition);
-            writer.WriteValueSafe(state.PilotTarget);
+            writer.WriteValueSafe(state.ShipId);
+            writer.WriteValueSafe(state.HostPlayerId);
+            writer.WriteValueSafe(state.GuestPlayerId);
+            writer.WriteValueSafe(state.SensorRange);
+            writer.WriteValueSafe(state.PilotTargetId);
             writer.WriteValueSafe(state.PilotAutoRetarget);
             writer.WriteValueSafe(state.GunAutoRetarget);
             writer.WriteValueSafe(state.OrbitActive);
@@ -421,9 +530,6 @@ namespace SpaceMMO
             writer.WriteValueSafe(state.OrbitDistance);
             writer.WriteValueSafe(state.Gunner);
             writer.WriteValueSafe(state.Captain);
-            writer.WriteValueSafe(state.DroneHealth);
-            writer.WriteValueSafe(state.DroneShield);
-            writer.WriteValueSafe(state.ReserveDroneShield);
             writer.WriteValueSafe(state.ShipShield);
             writer.WriteValueSafe(state.MaxShipShield);
             writer.WriteValueSafe(state.SpeedOwned);
@@ -440,11 +546,11 @@ namespace SpaceMMO
             writer.WriteValueSafe(state.Scrap);
             for (int i = 0; i < CargoConfig.MaxSlots; i++)
                 writer.WriteValueSafe(state.CargoSlots[i]);
-            writer.WriteValueSafe(state.ReserveDroneHealth);
-            writer.WriteValueSafe(state.WeaponTarget);
+            writer.WriteValueSafe(state.WeaponTargetId);
             writer.WriteValueSafe(state.AutoFire);
-            foreach (var rail in state.Rails)
+            for (int i = 0; i < authority.Combat.SlotCount; i++)
             {
+                var rail = state.Rails[i];
                 writer.WriteValueSafe(rail.Target);
                 writer.WriteValueSafe(rail.Armed);
                 writer.WriteValueSafe(rail.Retarget);
@@ -453,30 +559,65 @@ namespace SpaceMMO
                 writer.WriteValueSafe(rail.Origin);
                 writer.WriteValueSafe(rail.End);
             }
+            int offset = writer.Position;
+            ushort visible = 0;
+            writer.WriteValueSafe(visible);
+            float radius = state.SensorRange + visibilityMargin;
+            for (int i = 0; i < state.Contacts.Mobs.Length; i++)
+            {
+                var mob = state.Contacts.Mobs[i];
+                bool firing = authority.Combat.ShotVisible(i);
+                if (mob.Id == 0 && !firing) continue;
+                var delta = mob.Position - state.Position;
+                bool detail = firing || delta.sqrMagnitude <= radius * radius || authority.Tracks(mob.Id);
+                // Keep the entire zoomed-out square minimap, including its corners.
+                if (!detail && Mathf.Max(Mathf.Abs(delta.x), Mathf.Abs(delta.y)) > radarRadius) continue;
+                visible++;
+                writer.WriteValueSafe((ushort)i);
+                writer.WriteValueSafe((byte)(firing ? 2 : detail ? 1 : 0));
+                writer.WriteValueSafe(mob.Id);
+                if (!detail) { WritePoint(writer, mob.Position); continue; }
+                writer.WriteValueSafe(mob.Position);
+                WritePoint(writer, mob.Lead - mob.Position);
+                writer.WriteValueSafe((ushort)Mathf.RoundToInt(Mathf.Repeat(mob.Heading, 360) * (65535f / 360)));
+                WriteHealth(writer, mob.Armor);
+                WriteHealth(writer, mob.Shield);
+                if (!firing) continue;
+                var shot = state.Rails[authority.Combat.SlotCount + i];
+                writer.WriteValueSafe(shot.Target == 0 ? -shot.Sequence : shot.Sequence);
+                writer.WriteValueSafe(shot.Age);
+                writer.WriteValueSafe(shot.Travel);
+                WritePoint(writer, shot.Origin);
+                WritePoint(writer, shot.End);
+            }
             writer.WriteValueSafe(state.ShotId);
             writer.WriteValueSafe(state.ShotAge);
             writer.WriteValueSafe(state.ShotFlightTime);
             writer.WriteValueSafe(state.ShotOrigin);
             writer.WriteValueSafe(state.ShotEnd);
-            writer.WriteValueSafe(state.ReserveDronePosition);
-            writer.WriteValueSafe(state.DroneLead);
-            writer.WriteValueSafe(state.ReserveLead);
             writer.WriteValueSafe(state.DronesDestroyed);
-            writer.WriteValueSafe(LocalPosition);
-            writer.WriteValueSafe(LocalHeading);
+            writer.WriteValueSafe(member.Partner != null);
+            writer.WriteValueSafe(member.Partner?.Position ?? Vector2.zero);
+            writer.WriteValueSafe(member.Partner?.Heading ?? 0f);
             for (int i = 0; i < state.WaypointCount; i++)
                 writer.WriteValueSafe(state.Waypoints[i]);
-            manager.CustomMessagingManager.SendNamedMessage(SnapshotMessage, target, writer,
-                NetworkDelivery.UnreliableSequenced);
+            int end = writer.Position;
+            writer.Seek(offset);
+            writer.WriteValueSafe(visible);
+            writer.Seek(end);
         }
 
         private void ReadSnapshot(ulong sender, FastBufferReader reader)
         {
-            int routeBytes = reader.Length - reader.Position - SnapshotPayloadSize;
-            if (sender != NetworkManager.ServerClientId || routeBytes < 0 ||
-                routeBytes > ShipSimulation.MaxWaypoints * PointSize || routeBytes % PointSize != 0)
-                return;
-            received.WaypointCount = routeBytes / PointSize;
+            if (sender != NetworkManager.ServerClientId || !IsRemoteClient) return;
+            reader.ReadValueSafe(out byte nearby);
+            if (nearby > Peers.Length) return;
+            for (int i = 0; i < nearby; i++) reader.ReadValueSafe(out Peers[i]);
+            PeerCount = nearby;
+            reader.ReadValueSafe(out ushort slots);
+            reader.ReadValueSafe(out byte points);
+            if (slots != authority.Combat.SlotCount || points > ShipSimulation.MaxWaypoints) return;
+            received.WaypointCount = points;
             reader.ReadValueSafe(out received.Position);
             reader.ReadValueSafe(out received.Heading);
             reader.ReadValueSafe(out received.Pitch);
@@ -485,14 +626,13 @@ namespace SpaceMMO
             reader.ReadValueSafe(out received.HasDestination);
             reader.ReadValueSafe(out received.RouteActive);
             reader.ReadValueSafe(out received.Pilot);
-            reader.ReadValueSafe(out received.Patrol);
             reader.ReadValueSafe(out received.SectorTime);
-            reader.ReadValueSafe(out received.PatrolAliveMask);
-            reader.ReadValueSafe(out received.StartingPosition);
-            reader.ReadValueSafe(out received.StartingHeading);
             reader.ReadValueSafe(out received.Protected);
-            reader.ReadValueSafe(out received.DronePosition);
-            reader.ReadValueSafe(out received.PilotTarget);
+            reader.ReadValueSafe(out received.ShipId);
+            reader.ReadValueSafe(out received.HostPlayerId);
+            reader.ReadValueSafe(out received.GuestPlayerId);
+            reader.ReadValueSafe(out received.SensorRange);
+            reader.ReadValueSafe(out received.PilotTargetId);
             reader.ReadValueSafe(out received.PilotAutoRetarget);
             reader.ReadValueSafe(out received.GunAutoRetarget);
             reader.ReadValueSafe(out received.OrbitActive);
@@ -500,9 +640,6 @@ namespace SpaceMMO
             reader.ReadValueSafe(out received.OrbitDistance);
             reader.ReadValueSafe(out received.Gunner);
             reader.ReadValueSafe(out received.Captain);
-            reader.ReadValueSafe(out received.DroneHealth);
-            reader.ReadValueSafe(out received.DroneShield);
-            reader.ReadValueSafe(out received.ReserveDroneShield);
             reader.ReadValueSafe(out received.ShipShield);
             reader.ReadValueSafe(out received.MaxShipShield);
             reader.ReadValueSafe(out received.SpeedOwned);
@@ -521,10 +658,9 @@ namespace SpaceMMO
             reader.ReadValueSafe(out received.Scrap);
             for (int i = 0; i < CargoConfig.MaxSlots; i++)
                 reader.ReadValueSafe(out received.CargoSlots[i]);
-            reader.ReadValueSafe(out received.ReserveDroneHealth);
-            reader.ReadValueSafe(out received.WeaponTarget);
+            reader.ReadValueSafe(out received.WeaponTargetId);
             reader.ReadValueSafe(out received.AutoFire);
-            for (int i = 0; i < received.Rails.Length; i++)
+            for (int i = 0; i < authority.Combat.SlotCount; i++)
             {
                 ref var rail = ref received.Rails[i];
                 reader.ReadValueSafe(out rail.Target);
@@ -535,15 +671,41 @@ namespace SpaceMMO
                 reader.ReadValueSafe(out rail.Origin);
                 reader.ReadValueSafe(out rail.End);
             }
+            reader.ReadValueSafe(out ushort visible);
+            int count = received.Contacts.Mobs.Length;
+            System.Array.Clear(received.Contacts.Mobs, 0, count);
+            System.Array.Clear(received.Rails, slots, count);
+            for (int j = 0; j < visible; j++)
+            {
+                reader.ReadValueSafe(out ushort i);
+                if (i >= count) return;
+                reader.ReadValueSafe(out byte detail);
+                ref var mob = ref received.Contacts.Mobs[i];
+                reader.ReadValueSafe(out mob.Id);
+                if (detail == 0) { mob.Position = mob.Lead = ReadPoint(reader); continue; }
+                reader.ReadValueSafe(out mob.Position);
+                mob.Lead = mob.Position + ReadPoint(reader);
+                reader.ReadValueSafe(out ushort yaw);
+                mob.Heading = yaw * (360f / 65535);
+                mob.Armor = ReadHealth(reader);
+                mob.Shield = ReadHealth(reader);
+                if (detail != 2) continue;
+                ref var shot = ref received.Rails[authority.Combat.SlotCount + i];
+                reader.ReadValueSafe(out int sequence);
+                shot.Target = sequence > 0 ? received.ShipId : 0;
+                shot.Sequence = Mathf.Abs(sequence);
+                reader.ReadValueSafe(out shot.Age);
+                reader.ReadValueSafe(out shot.Travel);
+                shot.Origin = ReadPoint(reader);
+                shot.End = ReadPoint(reader);
+            }
             reader.ReadValueSafe(out received.ShotId);
             reader.ReadValueSafe(out received.ShotAge);
             reader.ReadValueSafe(out received.ShotFlightTime);
             reader.ReadValueSafe(out received.ShotOrigin);
             reader.ReadValueSafe(out received.ShotEnd);
-            reader.ReadValueSafe(out received.ReserveDronePosition);
-            reader.ReadValueSafe(out received.DroneLead);
-            reader.ReadValueSafe(out received.ReserveLead);
             reader.ReadValueSafe(out received.DronesDestroyed);
+            reader.ReadValueSafe(out hasPartner);
             reader.ReadValueSafe(out Vector2 otherPosition);
             reader.ReadValueSafe(out float otherHeading);
             OtherPosition = otherPosition;

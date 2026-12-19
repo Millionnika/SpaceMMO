@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace SpaceMMO
@@ -6,103 +7,151 @@ namespace SpaceMMO
     internal sealed class SectorPatrols
     {
         private const int MobsPerPatrol = 2;
-        private readonly Vector2[] centers;
+        public int Count => mobs.Length;
+        public Mob this[int index] => mobs[index];
         private readonly Mob[] mobs;
+        private readonly SectorIdentity ids;
+        private readonly Dictionary<uint, Mob> living;
         private readonly float respawnDelay;
+        private readonly System.Random random = new();
+        private readonly MobDefinition firstMob;
+        private readonly MobMotion motion;
+        private readonly float alertRange;
 
         public float Time { get; private set; }
-        public uint AliveMask { get; private set; }
+        public MobState[] States { get; }
 
-        public SectorPatrols(Vector2[] centers, DefenseConfig[] types, DroneOrbit first, DroneOrbit second,
-            float respawnDelay, DroneOrbit startOrbit = null, DefenseConfig startDefense = null)
+        public SectorPatrols(SectorIdentity ids, Vector2[] centers, DefenseConfig[] types, DroneOrbit first, DroneOrbit second,
+            float respawnDelay, DroneOrbit startOrbit, DefenseConfig startDefense, MobDefinition firstMob,
+            MobMotion motion, RailgunConfig gun, float alertRange)
         {
-            if (centers.Length == 0 || centers.Length != types.Length ||
-                centers.Length > sizeof(uint) * 8 / MobsPerPatrol)
-                throw new ArgumentException("The sector must define between 1 and 16 patrols with defense configs.");
-
-            this.centers = centers;
+            if (centers.Length == 0 || centers.Length != types.Length)
+                throw new ArgumentException("Each patrol needs a defense config.");
+            this.firstMob = firstMob;
+            this.motion = motion;
+            this.alertRange = alertRange;
+            this.ids = ids;
             this.respawnDelay = Mathf.Max(.1f, respawnDelay);
             mobs = new Mob[centers.Length * MobsPerPatrol];
             for (int i = 0; i < centers.Length; i++)
             {
                 Vector2 offset = centers[i] - centers[0];
                 mobs[i * MobsPerPatrol] = i == 0 && startOrbit != null
-                    ? new Mob(startOrbit, startDefense)
-                    : new Mob(first.At(first.Center + offset), types[i]);
-                mobs[i * MobsPerPatrol + 1] = new Mob(second.At(second.Center + offset), types[i]);
+                    ? new Mob(ids.Allocate(), startOrbit, startDefense)
+                    : new Mob(ids.Allocate(), first.At(first.Center + offset), types[i]);
+                mobs[i * MobsPerPatrol + 1] = new Mob(ids.Allocate(), second.At(second.Center + offset), types[i]);
             }
-            RefreshAliveMask();
-        }
-
-        public Mob GetMob(byte patrol, byte contact) => mobs[patrol * MobsPerPatrol + contact - 1];
-
-        public byte FindNearbyPatrol(Vector2 point, byte current)
-        {
-            float best = Vector2.Distance(point, centers[current]);
-            if (best <= 36f) return current;
-
-            byte nearest = current;
-            for (byte i = 0; i < centers.Length; i++)
-            {
-                float distance = Vector2.Distance(point, centers[i]);
-                if (distance + 5f >= best) continue;
-                best = distance;
-                nearest = i;
-            }
-            return nearest;
-        }
-
-        public void Step(float dt, MobDefinition firstMob, Vector2 ship, bool engaged)
-        {
-            Time += dt;
+            living = new Dictionary<uint, Mob>(mobs.Length);
             foreach (var mob in mobs)
             {
+                mob.Battery = new MobBattery(mob == mobs[0] ? firstMob : null, gun);
+                living.Add(mob.Id, mob);
+            }
+            States = new MobState[mobs.Length];
+        }
+
+        public bool TryGetLiving(uint id, out Mob mob)
+        {
+            if (living.TryGetValue(id, out mob) && mob.Defense.Armor > 0) return true;
+            mob = null;
+            return false;
+        }
+
+        public void Capture(float travel)
+        {
+            for (int i = 0; i < mobs.Length; i++)
+            {
+                var mob = mobs[i];
+                States[i] = new MobState
+                {
+                    Id = mob.Defense.Armor > 0 ? mob.Id : 0,
+                    Position = mob.Orbit.Position,
+                    Heading = mob.Orbit.Heading,
+                    Lead = mob.Orbit.PredictPosition(travel),
+                    Armor = mob.Defense.Armor,
+                    Shield = mob.Defense.Shield
+                };
+            }
+        }
+
+        public void Step(float dt, IReadOnlyList<FlightAuthority> fleet)
+        {
+            Time += dt;
+            for (int index = 0; index < mobs.Length; index++)
+            {
+                var mob = mobs[index];
                 if (mob.Defense.Armor > 0)
                     mob.Defense.Step(dt);
                 else if (Time >= mob.RespawnAt)
                 {
-                    mob.Defense.Restore();
-                    mob.RespawnAt = float.PositiveInfinity;
+                    mob.Respawn(ids.Allocate());
+                    living.Add(mob.Id, mob);
                 }
-                else if (float.IsPositiveInfinity(mob.RespawnAt))
-                    mob.RespawnAt = Time + respawnDelay;
+                else Schedule(mob);
 
-                if (mob == mobs[0] && firstMob != null)
-                    mob.Orbit.StepMob(Time, dt, firstMob, ship, engaged, mob.Defense.Armor > 0);
-                else mob.Orbit.SetTime(Time);
+                var settings = mob == mobs[0] ? firstMob : null;
+                var target = mob.Defense.Armor > 0 ? ChooseTarget(mob, settings, fleet) : null;
+                mob.Aggro = target?.ShipId ?? 0;
+                bool fleeing = settings != null && settings.fleeBelow > 0 && mob.Defense.Armor <= settings.armor * settings.fleeBelow * .01f;
+                mob.Orbit.StepMob(Time, dt, settings, motion, target?.Ship.Position ?? default,
+                    target != null, mob.Defense.Armor > 0, fleeing, mob.Battery.MaxRange);
+                mob.Battery.Step(Time, index, mob.Orbit.Position, fleeing ? null : target, fleet, random);
             }
-            RefreshAliveMask();
         }
 
-        public bool ScheduleRespawn(byte patrol, byte contact)
+        private FlightAuthority ChooseTarget(Mob mob, MobDefinition settings, IReadOnlyList<FlightAuthority> fleet)
         {
-            int index = patrol * MobsPerPatrol + contact - 1;
-            var mob = mobs[index];
-            if (mob.Defense.Armor > 0 || !float.IsPositiveInfinity(mob.RespawnAt))
-                return false;
+            float leash = settings != null ? settings.pursuitRange : motion.pursuitRange;
+            bool aggressive = settings == null || settings.disposition == MobDisposition.Aggressive;
+            float radius = settings != null ? settings.detectionRange : alertRange;
+            float best = radius * radius;
+            FlightAuthority nearest = null;
+            for (int i = 0; i < fleet.Count; i++)
+            {
+                var candidate = fleet[i];
+                if (candidate.Protected || candidate.Combat.ShipDefense.Armor <= 0 ||
+                    (candidate.Ship.Position - mob.Orbit.Center).sqrMagnitude > leash * leash) continue;
+                if (candidate.ShipId == mob.Aggro) return candidate;
+                if (!aggressive) continue;
+                float distance = (candidate.Ship.Position - mob.Orbit.Position).sqrMagnitude;
+                if (distance > best) continue;
+                nearest = candidate;
+                best = distance;
+            }
+            return nearest;
+        }
 
+        public bool ScheduleRespawn(Mob victim) => Schedule(victim);
+
+        private bool Schedule(Mob mob)
+        {
+            if (mob.Defense.Armor > 0 || !living.Remove(mob.Id)) return false;
+            mob.Aggro = 0;
             mob.RespawnAt = Time + respawnDelay;
-            AliveMask &= ~(1u << index);
             return true;
-        }
-
-        private void RefreshAliveMask()
-        {
-            uint mask = 0;
-            for (int index = 0; index < mobs.Length; index++)
-                if (mobs[index].Defense.Armor > 0)
-                    mask |= 1u << index;
-            AliveMask = mask;
         }
 
         internal sealed class Mob
         {
+            public uint Aggro;
+            public MobBattery Battery;
             public readonly DroneOrbit Orbit;
             public readonly Defense Defense;
             public float RespawnAt = float.PositiveInfinity;
 
-            public Mob(DroneOrbit orbit, DefenseConfig config)
+            public uint Id { get; private set; }
+
+            public void Respawn(uint id)
             {
+                Id = id;
+                Defense.Restore();
+                Battery.Reset();
+                RespawnAt = float.PositiveInfinity;
+            }
+
+            public Mob(uint id, DroneOrbit orbit, DefenseConfig config)
+            {
+                Id = id;
                 Orbit = orbit;
                 Defense = new Defense(config);
             }

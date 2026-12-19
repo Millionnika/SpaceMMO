@@ -22,11 +22,12 @@ namespace SpaceMMO
 
     internal struct RailState
     {
-        public byte Target;
+        public uint Target;
         public bool Armed;
         public bool Retarget;
         public int Sequence;
         public float Age;
+        public float Travel;
         public Vector2 Origin;
         public Vector2 End;
     }

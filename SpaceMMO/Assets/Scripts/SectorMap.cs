@@ -9,7 +9,8 @@ namespace SpaceMMO
         private readonly TMP_FontAsset font;
         private readonly Vector2 sector, port;
         private readonly float radius, scale;
-        private readonly RectTransform root, grid, ship, first, second;
+        private readonly RectTransform root, grid, ship;
+        private readonly RectTransform[] enemies;
         private readonly RectTransform[] lines = new RectTransform[ShipSimulation.MaxWaypoints];
         private readonly TMP_Text[] numbers = new TMP_Text[ShipSimulation.MaxWaypoints];
         private readonly TMP_Text status, hint;
@@ -54,14 +55,16 @@ namespace SpaceMMO
             {
                 string type = i < 3 ? "Дроны" : i < 6 ? "Эскорт" : "Тяжёлые";
                 Vector2 point = patrols[i] * scale;
-                Box(grid, point, Vector2.one * 7, Enemy);
                 Label(grid, point + Vector2.up * 19, 110, 16, type, i < 3 ? Amber : Enemy);
             }
             Box(grid, port * scale, Vector2.one * 16, Amber);
             Label(grid, port * scale + Vector2.up * 24, 126, 16, "ВЕРФЬ", Amber);
-            first = Box(grid, Vector2.zero, Vector2.one * 11, Enemy);
-            second = Box(grid, Vector2.zero, Vector2.one * 11, Enemy);
-            first.localRotation = second.localRotation = Quaternion.Euler(0,0,45);
+            enemies = new RectTransform[patrols.Length * 2];
+            for (int i = 0; i < enemies.Length; i++)
+            {
+                enemies[i] = Box(grid, Vector2.zero, Vector2.one * 8, Enemy);
+                enemies[i].localRotation = Quaternion.Euler(0,0,45);
+            }
             for (int i = 0; i < lines.Length; i++)
             {
                 lines[i] = Box(grid, Vector2.zero, Vector2.one, Aqua);
@@ -94,8 +97,12 @@ namespace SpaceMMO
         {
             ship.anchoredPosition = state.Position * scale;
             ship.localRotation = Quaternion.Euler(0,0,-state.Heading);
-            first.anchoredPosition = state.DronePosition * scale;
-            second.anchoredPosition = state.ReserveDronePosition * scale;
+            for (int i = 0; i < enemies.Length; i++)
+            {
+                var mob = state.Contacts.Mobs[i];
+                enemies[i].gameObject.SetActive(mob.Id != 0);
+                enemies[i].anchoredPosition = mob.Position * scale;
+            }
             Vector2 previous = ship.anchoredPosition;
             float total = 0;
             for (int i = 0; i < lines.Length; i++)

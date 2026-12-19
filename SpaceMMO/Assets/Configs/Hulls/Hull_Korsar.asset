@@ -19,6 +19,15 @@ MonoBehaviour:
     \u043F\u0440\u043E\u0447\u043D\u043E\u0441\u0442\u044C\u044E \u0438 \u0432\u043C\u0435\u0441\u0442\u0438\u043C\u043E\u0441\u0442\u044C\u044E
     \u0442\u0440\u044E\u043C\u0430."
   hullModel: {fileID: 0}
+  interiorPrefab: {fileID: 0}
+  portrait: {fileID: 0}
+  startingWeapons:
+  - {fileID: 11400000, guid: c1457d32b152a6d49945d44ca8caf0df, type: 2}
+  - {fileID: 11400000, guid: c1457d32b152a6d49945d44ca8caf0df, type: 2}
+  - {fileID: 11400000, guid: c1457d32b152a6d49945d44ca8caf0df, type: 2}
+  - {fileID: 11400000, guid: c1457d32b152a6d49945d44ca8caf0df, type: 2}
+  - {fileID: 11400000, guid: c1457d32b152a6d49945d44ca8caf0df, type: 2}
+  - {fileID: 11400000, guid: c1457d32b152a6d49945d44ca8caf0df, type: 2}
   price: 15000
   maxSpeed: 9
   acceleration: 4.5

@@ -16,7 +16,7 @@ namespace SpaceMMO
 
         public bool Open => root.activeSelf;
 
-        public GameMenu(Transform parent, TMP_FontAsset font, Action host, Action join, Action disconnect, Action quit)
+        public GameMenu(Transform parent, TMP_FontAsset font, Action host, Action join, Action crew, Action disconnect, Action quit)
         {
             root = new GameObject("Game menu", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(Image));
             root.transform.SetParent(parent, false);
@@ -47,9 +47,10 @@ namespace SpaceMMO
             };
             multiplayerRows = new[]
             {
-                new MenuRow(multiplayer.transform, font, "Запустить хостинг", 41, host),
-                new MenuRow(multiplayer.transform, font, "Присоединиться", -7, join),
-                new MenuRow(multiplayer.transform, font, "Отключиться", -55, disconnect),
+                new MenuRow(multiplayer.transform, font, "Запустить хостинг", 45, host),
+                new MenuRow(multiplayer.transform, font, "Войти на своём корабле", 4, join),
+                new MenuRow(multiplayer.transform, font, "Войти в экипаж", -37, crew),
+                new MenuRow(multiplayer.transform, font, "Отключиться", -78, disconnect),
                 new MenuRow(multiplayer.transform, font, "Назад", -119, () => SelectPage(false))
             };
             root.SetActive(false);
@@ -83,7 +84,8 @@ namespace SpaceMMO
                 if (status.text != networkStatus) status.text = networkStatus;
                 multiplayerRows[0].Enabled = !sessionActive;
                 multiplayerRows[1].Enabled = !sessionActive;
-                multiplayerRows[2].Enabled = sessionActive;
+                multiplayerRows[2].Enabled = !sessionActive;
+                multiplayerRows[3].Enabled = sessionActive;
             }
             var rows = multiplayer.activeSelf ? multiplayerRows : mainRows;
             foreach (var row in rows)

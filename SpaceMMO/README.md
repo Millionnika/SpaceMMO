@@ -8,7 +8,7 @@
 
 1. В Unity Hub выберите `D:\Unity Work\SpaceMMO\SpaceMMO` — папку с `Assets`, `Packages` и `ProjectSettings`. Версия редактора — **6000.4.3f1**, графика — URP.
 2. Откройте **Assets → Scenes → OpenSpace** и нажмите Play. В Hierarchy объект **Flight Prototype** связывает сцену, корабль, интерфейс и симуляцию.
-3. Подойдите к капитанскому пульту и нажмите **E**. Для проверки боя выберите в обзоре **«Дрон Тест в.1»**, затем нажмите **Пробел**. Нейтральный дрон отвечает после попадания.
+3. В ангаре выберите корабль стрелками или мышью, нажмите **На борт** или **Enter**. Подойдите к капитанскому пульту и нажмите **E**. Для проверки боя выберите в обзоре **«Дрон Тест в.1»**, затем нажмите **Пробел**. Нейтральный дрон отвечает после попадания.
 
 | Действие | Управление |
 |---|---|
@@ -36,16 +36,27 @@
 
 **Создание карточки моба само по себе не размещает его в секторе.** Тестовый дрон подключён на объекте Flight Prototype через поля `Starting Mob` и `Starting Mob Point`. Второе поле указывает на центр патруля. Изменение этой ссылки затронет первый контакт стартовой группы.
 
+## Ангар и сетевой сектор
+
+В **Flight Prototype → Owned Hulls** укажите доступные корпуса. Сейчас список общий для всех, «Искра» с четырьмя и «Корсар» с шестью пушками. Порядок корпусов должен совпадать у всех участников. Входом управляет [HangarMenu](Assets/Scripts/HangarMenu.cs). OpenSpace загружается первой в сборке.
+
+Через **Esc → Мультиплеер** запустите хост или подключитесь на своём корабле. Для **Войти в экипаж** выберите при старте тот же корпус, что у хоста. На выделенном сервере выбирается первый совместимый экипаж со свободным постом. До сохранений при повторном входе на своём корабле выдаётся новый экземпляр.
+
+Выделенный процесс запускается командой `./SpaceMMO.exe -batchmode -nographics -spaceServer -logFile server.txt`. Сетевой адрес по умолчанию 127.0.0.1:7777. [Примеры запуска и замеры](LOAD_TESTS.md).
+
 ## Где искать игровую логику
 
-Основной путь команды — ввод в [PrototypeFlight](Assets/Scripts/PrototypeFlight.cs) → [PrototypeNetwork](Assets/Scripts/PrototypeNetwork.cs) → [FlightAuthority](Assets/Scripts/FlightAuthority.cs) → состояние `FlightSnapshot` → модели и интерфейс. В одиночной игре расчёты выполняются локально, в сетевой — на хосте. Сетевой слой использует Netcode for GameObjects.
+Основной путь команды — ввод в [PrototypeFlight](Assets/Scripts/PrototypeFlight.cs) → [PrototypeNetwork](Assets/Scripts/PrototypeNetwork.cs) → [FlightAuthority](Assets/Scripts/FlightAuthority.cs) → состояние `FlightSnapshot` → модели и интерфейс. В одиночной игре расчёты выполняются локально, в сетевой — на хосте или выделенном сервере. Сетевой слой использует Netcode for GameObjects.
 
 | Что меняем | С чего начать в Assets/Scripts |
 |---|---|
+| Участники сектора и видимые корабли | [SectorFleet](Assets/Scripts/SectorFleet.cs), [FleetView](Assets/Scripts/FleetView.cs) |
+| Орудия мобов и визуал снарядов | [MobBattery](Assets/Scripts/MobBattery.cs), [ProjectileView](Assets/Scripts/ProjectileView.cs) |
 | Пульты, ввод, камеры, запуск | [PrototypeFlight](Assets/Scripts/PrototypeFlight.cs) |
 | Полёт и маршрут до 16 точек | [ShipSimulation](Assets/Scripts/ShipSimulation.cs) |
 | Мостик и внешний корпус | [ShipInteriorLayout](Assets/Scripts/ShipInteriorLayout.cs), [ShipExteriorLayout](Assets/Scripts/ShipExteriorLayout.cs) |
 | Посты экипажа, права, назначение целей и награды | [FlightAuthority](Assets/Scripts/FlightAuthority.cs) |
+| ID экземпляров и привязка строк обзора | [SectorIdentity](Assets/Scripts/SectorIdentity.cs), [SectorContacts](Assets/Scripts/SectorContacts.cs), реестр живых мобов в [SectorPatrols](Assets/Scripts/SectorPatrols.cs) |
 | Попадания, выбор оружия, щиты и броня | [DroneCombat](Assets/Scripts/DroneCombat.cs), [DefenseConfig](Assets/Scripts/DefenseConfig.cs) |
 | Патрули, возрождение, погоня | [SectorPatrols](Assets/Scripts/SectorPatrols.cs), [DroneOrbit](Assets/Scripts/DroneOrbit.cs) |
 | Модели патрулей и фоновый трафик | [PatrolPresentation](Assets/Scripts/PatrolPresentation.cs), [SectorTraffic](Assets/Scripts/SectorTraffic.cs) |
@@ -53,6 +64,8 @@
 | Миникарта, карта и меню | [PrototypeMinimap](Assets/Scripts/PrototypeMinimap.cs), [SectorMap](Assets/Scripts/SectorMap.cs), [GameMenu](Assets/Scripts/GameMenu.cs) |
 | Трюм и торговля | [CargoConfig и ShipCargo](Assets/Scripts/CargoConfig.cs), [CargoPanel](Assets/Scripts/CargoPanel.cs), [ItemStack](Assets/Scripts/ItemStack.cs) |
 
+ID карточки в каталоге обозначает тип. Хост выдаёт каждому экземпляру числовой ID в рамках симуляции. Ноль означает отсутствие цели. После возрождения у корабля или моба новый ID, после повторного подключения у гостя тоже новый ID. Для сохранений потребуются отдельные постоянные идентификаторы. Строки обзора переводятся в ID через `SectorContactsView`. В сети выбор цели передаётся как `uint`.
+
 Корабли перемещаются в плоскости X–Z. Крен и наклон носа визуальные. Мостик расположен отдельно от летящей модели. При работе с камерой проверяйте вид из окна и тактический вид.
 
-При изменении сетевых данных сверяйте `FlightSnapshot`, заполнение снимка, запись, чтение, `SnapshotPayloadSize` и версию протокола в `PrototypeNetwork`. Проверяйте хост и отдельный клиент. Текущие ограничения и результаты проверок указаны в [плане](ROADMAP.md).
+При изменении сетевых данных сверяйте `FlightSnapshot`, заполнение снимка, запись, чтение, `WriteSnapshot`, `ReadSnapshot` и версию протокола в `PrototypeNetwork`. Проверяйте хост и отдельный клиент. Текущие ограничения и результаты проверок указаны в [плане](ROADMAP.md).

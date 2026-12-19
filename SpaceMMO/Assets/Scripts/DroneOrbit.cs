@@ -58,35 +58,39 @@ namespace SpaceMMO
             velocity = new Vector2(-path.x * sine, path.y * cosine) * angularSpeed;
         }
 
-        public void StepMob(float time, float dt, MobDefinition mob, Vector2 ship, bool engaged, bool alive)
+        public void StepMob(float time, float dt, MobDefinition mob, MobMotion fallback, Vector2 ship, bool engaged, bool alive, bool fleeing, float maxRange)
         {
             Vector2 offset = ship - Position;
             float distance = offset.magnitude;
             Vector2 radial = distance > .001f ? offset / distance : Vector2.up;
+            float speed = mob != null ? mob.speed : fallback.speed;
+            float acceleration = mob != null ? mob.acceleration : fallback.acceleration;
+            var tactic = mob != null ? mob.tactic : fallback.tactic;
             Vector2 home = PositionAt(time);
-            if (!alive || (!engaged && (!offRoute || Vector2.Distance(Position, home) <= mob.speed * dt + .05f)))
+            if (!alive || (!engaged && (!offRoute || Vector2.Distance(Position, home) <= speed * dt + .05f)))
                 SetTime(time);
             else
             {
                 offRoute = true;
-                Vector2 desired = (home - Position).normalized;
+                Vector2 desired = Vector2.ClampMagnitude(home - Position, 1f);
                 if (engaged)
                 {
-                    float range = mob.preferredRange;
-                    if (mob.PrimaryGun != null) range = Mathf.Min(range, mob.PrimaryGun.range * .9f);
+                    float range = (mob != null ? mob.preferredRange : fallback.preferredRange);
+                    if (maxRange > 0) range = Mathf.Min(range, maxRange * .9f);
                     float correction = Mathf.Clamp((distance - range) / Mathf.Max(1f, range * .3f), -1f, 1f);
                     desired = radial * correction;
-                    if (mob.tactic == MobTactic.Orbit)
+                    if (tactic == MobTactic.Orbit)
                         desired += new Vector2(radial.y, -radial.x) * (.65f * (1f - Mathf.Abs(correction)));
-                    else if (mob.tactic == MobTactic.Chase && correction < 0f)
+                    else if (tactic == MobTactic.Chase && correction < 0f)
                         desired = Vector2.zero;
                 }
-                velocity = Vector2.MoveTowards(velocity, desired * mob.speed, mob.acceleration * dt);
+                if (fleeing && engaged) desired = -radial;
+                velocity = Vector2.MoveTowards(velocity, desired * speed, acceleration * dt);
                 Position += velocity * dt;
             }
             Vector2 facing = engaged ? offset : velocity;
             if (facing.sqrMagnitude > .0001f)
-                Heading = Mathf.MoveTowardsAngle(Heading, Mathf.Atan2(facing.x, facing.y) * Mathf.Rad2Deg, mob.turnRate * dt);
+                Heading = Mathf.MoveTowardsAngle(Heading, Mathf.Atan2(facing.x, facing.y) * Mathf.Rad2Deg, (mob != null ? mob.turnRate : fallback.turnRate) * dt);
         }
 
         public Vector2 Steer(Vector2 shipPosition, float radius)

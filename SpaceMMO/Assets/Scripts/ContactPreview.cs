@@ -15,7 +15,7 @@ namespace SpaceMMO
         private TMP_Text contactName;
         private Camera view;
         private RenderTexture texture;
-        private byte current;
+        private int current;
         private bool expanded;
         internal bool Expanded => expanded && panel.gameObject.activeInHierarchy;
         private bool dragging;
@@ -62,23 +62,27 @@ namespace SpaceMMO
         internal static Transform CopyModel(Transform source, Camera view)
         {
             var model = new GameObject("Preview " + source.name).transform;
-            model.SetParent(view.transform, false);
-            model.localPosition = Vector3.forward * 5;
-            model.localRotation = Quaternion.Euler(-32, -25, 0);
-            foreach (var mesh in source.GetComponentsInChildren<MeshFilter>())
+            if (view != null)
             {
+                model.SetParent(view.transform, false);
+                model.localPosition = Vector3.forward * 5;
+                model.localRotation = Quaternion.Euler(-32, -25, 0);
+            }
+            foreach (var mesh in source.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (!mesh.TryGetComponent<MeshRenderer>(out var renderer)) continue;
                 var part = new GameObject(mesh.name, typeof(MeshFilter), typeof(MeshRenderer));
                 part.transform.SetParent(model, false);
                 part.transform.localPosition = source.InverseTransformPoint(mesh.transform.position);
                 part.transform.localRotation = Quaternion.Inverse(source.rotation) * mesh.transform.rotation;
                 part.transform.localScale = mesh.transform.lossyScale;
                 part.GetComponent<MeshFilter>().sharedMesh = mesh.sharedMesh;
-                part.GetComponent<MeshRenderer>().sharedMaterials = mesh.GetComponent<MeshRenderer>().sharedMaterials;
+                part.GetComponent<MeshRenderer>().sharedMaterials = renderer.sharedMaterials;
             }
             return model;
         }
 
-        internal void Display(byte target, Transform model, string title, TMP_FontAsset font, bool blocked)
+        internal void Display(int target, Transform model, string title, TMP_FontAsset font, bool blocked)
         {
             bool visible = target != 0 && !blocked && gameObject.activeInHierarchy;
             if (view != null) view.enabled = visible;

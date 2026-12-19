@@ -141,6 +141,7 @@ namespace SpaceMMO
             UpdateScale();
         }
 
+        internal float MaxViewRadius => halfExtent * 2f;
         private int zoomStep;
         private TMP_Text zoomLabel;
         private float viewRadius;
@@ -195,7 +196,6 @@ namespace SpaceMMO
 
         private RectTransform[] firstPatrolMarkers, secondPatrolMarkers;
         private Image[] firstPatrolIcons, secondPatrolIcons;
-        private int currentPatrol;
 
         internal void InitializePatrolMarkers(int count)
         {
@@ -215,14 +215,13 @@ namespace SpaceMMO
 
         internal void ShowPatrolMarkers(PatrolPresentation patrols, FlightSnapshot state, bool gunning)
         {
-            currentPatrol = state.Patrol;
-            byte selected = gunning ? state.WeaponTarget : state.PilotTarget;
+            int selected = gunning ? state.WeaponTarget : state.PilotTarget;
             for (int i = 0; i < patrols.Count; i++)
             {
                 DrawPatrolMarker(firstPatrolMarkers[i], firstPatrolIcons[i], patrols.First(i),
-                    i == currentPatrol && selected == 1);
+                    selected == i * 2 + 1);
                 DrawPatrolMarker(secondPatrolMarkers[i], secondPatrolIcons[i], patrols.Second(i),
-                    i == currentPatrol && selected == 2);
+                    selected == i * 2 + 2);
             }
         }
 
@@ -241,37 +240,40 @@ namespace SpaceMMO
             icon.color = color;
         }
 
-        internal byte DroneAt(Vector2 screenPoint)
+        internal int DroneAt(Vector2 screenPoint)
         {
-            var firstMarker = firstPatrolMarkers[currentPatrol];
-            var secondMarker = secondPatrolMarkers[currentPatrol];
-            bool first = firstMarker.gameObject.activeInHierarchy &&
-                RectTransformUtility.RectangleContainsScreenPoint(firstMarker, screenPoint);
-            bool second = secondMarker.gameObject.activeInHierarchy &&
-                RectTransformUtility.RectangleContainsScreenPoint(secondMarker, screenPoint);
-            if (!first) return second ? (byte)2 : (byte)0;
-            if (!second) return 1;
-            return (screenPoint - (Vector2)firstMarker.position).sqrMagnitude <=
-                (screenPoint - (Vector2)secondMarker.position).sqrMagnitude ? (byte)1 : (byte)2;
+            float best = float.MaxValue;
+            int hit = 0;
+            for (int i = 0; i < firstPatrolMarkers.Length * 2; i++)
+            {
+                var marker = i % 2 == 0 ? firstPatrolMarkers[i / 2] : secondPatrolMarkers[i / 2];
+                if (!marker.gameObject.activeInHierarchy ||
+                    !RectTransformUtility.RectangleContainsScreenPoint(marker, screenPoint)) continue;
+                float distance = (screenPoint - (Vector2)marker.position).sqrMagnitude;
+                if (distance >= best) continue;
+                best = distance;
+                hit = (i + 1);
+            }
+            return hit;
         }
 
-        internal void ShowTarget(Vector2 shipPosition, Vector2 dronePosition, Vector2 reservePosition, FlightSnapshot state,
+        internal void ShowTarget(Vector2 shipPosition, in FlightSnapshot state, SectorContactsView contacts,
             bool gunning, float gunRange)
         {
             center = shipPosition;
             port.anchoredPosition = ToMapPoint(berth);
             portLabel.SetText(state.Docked ? "ВЕРФЬ   /   СТЫКОВКА" : state.Protected ? "БЕЗОПАСНАЯ ЗОНА" : "ВЕРФЬ   /   {0:0} км", Vector2.Distance(center, berth));
-            if (state.DroneHealth <= 0 && state.ReserveDroneHealth <= 0)
+            int target = gunning ? state.WeaponTarget : state.PilotTarget;
+            bool selected = target != 0;
+            if (!selected && contacts.Count == 0)
             {
-                targetStatus.SetText("Drone destroyed  |  Waiting for next target");
+                targetStatus.SetText("No contacts");
                 return;
             }
-            byte target = gunning ? state.WeaponTarget : state.PilotTarget;
-            bool selected = target != 0;
-            bool useReserve = target == 2 || (target == 0 && state.DroneHealth <= 0);
-            float distance = Vector2.Distance(shipPosition, useReserve ? reservePosition : dronePosition);
-            int armor = target == 2 ? state.ReserveDroneHealth : state.DroneHealth;
-            int shield = target == 2 ? state.ReserveDroneShield : state.DroneShield;
+            var mob = state.Contacts.Mobs[(selected ? target : contacts.RowAt(0)) - 1];
+            float distance = Vector2.Distance(shipPosition, mob.Position);
+            int armor = mob.Armor;
+            int shield = mob.Shield;
             if (gunning)
             {
                 string status = !selected ? "Tab or click to lock"
