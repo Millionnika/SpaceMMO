@@ -71,8 +71,14 @@ namespace SpaceMMO
             Array.Clear(cargo.Items, 0, cargo.Items.Length);
             Array.Clear(cargo.Slots, 0, cargo.Slots.Length);
             for (int i = 0; i < cargo.Owned.Length; i++) cargo.Owned[i] = Owns(goods.Hulls[i]);
-            active = ships.Find(x => x.hull == goods.Hulls[actor.HullIndex].id);
-            if (active == null) throw new InvalidOperationException("Hull not owned");
+            string requestedHull = goods.Hulls[actor.HullIndex].id;
+            active = ships.Find(x => x != null && x.hull == requestedHull);
+            if (active == null)
+            {
+                // Adopt the selected starter hull when an old profile contains a stale catalog ID.
+                active = new Hold { hull = requestedHull };
+                ships.Add(active);
+            }
             if (active.guns != null && active.guns.Length > 0)
             {
                 for (int i = 0; i < cargo.Weapons.Length; i++)

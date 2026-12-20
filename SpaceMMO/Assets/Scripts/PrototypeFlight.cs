@@ -238,6 +238,8 @@ namespace SpaceMMO
             goods = new Goods(cargoConfig, ownedHulls, startingMob);
             if (!dedicated) profile = PilotProfile.Load(PilotProfile.LocalKey(), goods);
             var available = dedicated ? ownedHulls : System.Array.FindAll(ownedHulls, profile.Owns);
+            if (available == null || available.Length == 0)
+                available = new[] { ownedHulls[0] };
             int choice = System.Array.IndexOf(args, "-spaceHull");
             if (choice >= 0 && choice + 1 < args.Length)
                 hull = System.Array.Find(available, h => h.id == args[choice+1]) ?? available[0];
@@ -1071,3 +1073,4 @@ namespace SpaceMMO
             (positive ? 1f : 0f) - (negative ? 1f : 0f);
     }
 }
+
