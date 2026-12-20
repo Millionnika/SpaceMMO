@@ -12,6 +12,8 @@ namespace SpaceMMO
         private SpaceObjectDefinition[] catalog;
         [SerializeField] private SpaceObjectDefinition item;
         private Vector2 scroll;
+        private Texture prefabPreview, iconPreview;
+        private double nextPreviewPoll;
         private static readonly string[] Types = { "Станция","Верфь","Турель","Астероид","Планета","Звезда","Шахта","Поселение","Врата","Маяк","Декорация","Свой тип" };
         private static readonly string[] Factions = { "Мирная","Пиратская","Нейтральная" };
 
@@ -26,6 +28,28 @@ namespace SpaceMMO
         }
 
         private void OnProjectChange() => Refresh();
+
+        // Превью грузятся асинхронно, поэтому кэшируем их вне OnGUI — иначе Layout и Repaint
+        // видят разное число контролов и Unity выдаёт ошибку GUILayout.
+        private void Update()
+        {
+            bool loading = false;
+            prefabPreview = PreviewOf(item ? item.prefab : null, ref loading);
+            iconPreview = PreviewOf(item ? item.icon : null, ref loading);
+            if (loading && EditorApplication.timeSinceStartup >= nextPreviewPoll)
+            {
+                nextPreviewPoll = EditorApplication.timeSinceStartup + 0.2;
+                Repaint();
+            }
+        }
+
+        private static Texture PreviewOf(UnityEngine.Object asset, ref bool loading)
+        {
+            if (!asset) return null;
+            var preview = AssetPreview.GetAssetPreview(asset);
+            if (!preview && AssetPreview.IsLoadingAssetPreviews()) loading = true;
+            return preview;
+        }
         private void Refresh()
         {
             catalog = AssetDatabase.FindAssets("t:SpaceObjectDefinition",new[]{"Assets"})
@@ -78,13 +102,8 @@ namespace SpaceMMO
             if (item.CanDock) EditorGUILayout.HelpBox(item.Protected ? "Док с безопасной зоной" : "Пиратский док без автоматической защиты",MessageType.Info);
             using (new EditorGUILayout.HorizontalScope())
             {
-                foreach (UnityEngine.Object asset in new UnityEngine.Object[]{item.prefab,item.icon})
-                {
-                    if (!asset) continue;
-                    var preview=AssetPreview.GetAssetPreview(asset);
-                    if (preview) GUILayout.Label(preview,GUILayout.Width(100),GUILayout.Height(100));
-                    else if (AssetPreview.IsLoadingAssetPreviews()) Repaint();
-                }
+                if (prefabPreview) GUILayout.Label(prefabPreview,GUILayout.Width(100),GUILayout.Height(100));
+                if (iconPreview) GUILayout.Label(iconPreview,GUILayout.Width(100),GUILayout.Height(100));
             }
             bool saved = AssetDatabase.Contains(item);
             bool valid = Valid();
