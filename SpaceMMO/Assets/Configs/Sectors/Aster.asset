@@ -30,6 +30,10 @@ MonoBehaviour:
     dock: 15
     heading: 0
     model: {fileID: 0}
+    definition: {fileID: 0}
+    overrideName: 0
+    category: "\u0414\u0435\u043A\u043E\u0440\u0430\u0446\u0438\u044F"
+    interactable: 0
   - kind: 2
     title: "\u0421\u0442\u0430\u0440\u0442"
     position: {x: 0, y: 0}
@@ -37,3 +41,18 @@ MonoBehaviour:
     dock: 15
     heading: 0
     model: {fileID: 0}
+    definition: {fileID: 0}
+    overrideName: 0
+    category: "\u0414\u0435\u043A\u043E\u0440\u0430\u0446\u0438\u044F"
+    interactable: 0
+  - kind: 3
+    title: Tinniuq
+    position: {x: -73, y: 77}
+    radius: 19
+    dock: 15
+    heading: 0
+    model: {fileID: 0}
+    definition: {fileID: 11400000, guid: a64bc36e07602f04eafb78169b658fcd, type: 2}
+    overrideName: 0
+    category: "\u0414\u0435\u043A\u043E\u0440\u0430\u0446\u0438\u044F"
+    interactable: 0
