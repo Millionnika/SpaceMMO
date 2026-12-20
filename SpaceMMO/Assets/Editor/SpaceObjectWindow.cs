@@ -14,7 +14,7 @@ namespace SpaceMMO
         private Vector2 scroll;
         private Texture prefabPreview, iconPreview;
         private double nextPreviewPoll;
-        private static readonly string[] Types = { "Станция","Верфь","Турель","Астероид","Планета","Звезда","Шахта","Поселение","Врата","Маяк","Декорация","Свой тип" };
+        internal static readonly string[] Types = { "Станция","Верфь","Турель","Астероид","Планета","Звезда","Шахта","Поселение","Врата","Маяк","Декорация","Свой тип" };
         private static readonly string[] Factions = { "Мирная","Пиратская","Нейтральная" };
 
         [MenuItem("SpaceMMO/Космические объекты")]

@@ -16,6 +16,13 @@ namespace SpaceMMO
         private string query = "";
         private Vector2 listScroll, inspectorScroll, pan, grab;
         private int tool = -1, drag;
+        private static readonly string[] ObjectTypes = new[] { "Все типы" }.Concat(SpaceObjectWindow.Types).ToArray();
+        private SpaceObjectDefinition[] objects;
+        private SpaceObjectDefinition pending;
+        private bool picking;
+        private string search = "";
+        private int typeFilter;
+        private Vector2 resultsScroll;
         private float zoom = 1;
         private int step = 1;
         private PrototypeFlight flight;
@@ -69,6 +76,10 @@ namespace SpaceMMO
         private void Refresh()
         {
             ResolveScene();
+            objects = AssetDatabase.FindAssets("t:SpaceObjectDefinition", new[] { "Assets" })
+                .Select(id => AssetDatabase.LoadAssetAtPath<SpaceObjectDefinition>(AssetDatabase.GUIDToAssetPath(id)))
+                .Where(x => x).OrderBy(x => x.displayName).ToArray();
+            if (tool == (int)SectorKind.Object && !pending) EndPlacement();
             catalog = AssetDatabase.FindAssets("t:SectorDefinition").Select(x =>
                 AssetDatabase.LoadAssetAtPath<SectorDefinition>(AssetDatabase.GUIDToAssetPath(x)))
                 .Where(x => x).OrderBy(x => x.title).ToArray();
@@ -88,7 +99,8 @@ namespace SpaceMMO
             draft.name = asset ? asset.name : "Новый сектор";
             draft.hideFlags = HideFlags.DontSave | HideFlags.HideInHierarchy;
             if (!asset) { draft.title = draft.name; draft.description = ""; }
-            selected = tool = -1;
+            selected = -1;
+            EndPlacement();
             drag = 0;
             zoom = 1;
             pan = inspectorScroll = Vector2.zero;
@@ -185,39 +197,102 @@ namespace SpaceMMO
             GUILayout.EndArea();
 
             GUILayout.BeginArea(new Rect(w-281,30,272,h-38));
-            inspectorScroll = EditorGUILayout.BeginScrollView(inspectorScroll);
-            Inspector();
-            EditorGUILayout.EndScrollView();
+            bool sectorView = !picking && selected < 0;
+            if (GUILayout.Toggle(sectorView,"Сектор","Button",GUILayout.Height(28)) && !sectorView)
+            {
+                GUI.FocusControl(null);
+                EndPlacement();
+                selected = -1;
+                GUIUtility.ExitGUI();
+            }
+            if (picking) ObjectPicker();
+            else
+            {
+                inspectorScroll = EditorGUILayout.BeginScrollView(inspectorScroll);
+                Inspector();
+                EditorGUILayout.EndScrollView();
+            }
             GUILayout.EndArea();
 
             Rect area = new(196,66,w-489,h-130);
             GUILayout.BeginArea(new Rect(area.x,30,area.width,31));
             using (new EditorGUILayout.HorizontalScope())
             {
-                if (GUILayout.Button(tool < 0 ? "+ Добавить объект" : Names[tool],GUILayout.Height(26)))
+                if (GUILayout.Button("+ Добавить объект",GUILayout.Height(26)))
                 {
-                    var menu = new GenericMenu();
-                    for (int i=0;i<Names.Length;i++)
-                    {
-                        int index=i;
-                        menu.AddItem(new GUIContent(Names[i]),tool==i,()=>{ tool=index; Repaint(); });
-                    }
-                    menu.AddSeparator("");
-                    menu.AddItem(new GUIContent("Открыть каталог"),false,SpaceObjectWindow.Open);
-                    menu.ShowAsContext();
+                    GUI.FocusControl(null);
+                    EndPlacement();
+                    picking = true;
+                    search = "";
+                    typeFilter = 0;
+                    resultsScroll = Vector2.zero;
+                    Repaint();
                 }
                 step = EditorGUILayout.IntPopup(step,new[]{"Без привязки","Шаг 1 км","Шаг 5 км","Шаг 10 км"},new[]{0,1,5,10},GUILayout.Width(104),GUILayout.Height(26));
-                if (GUILayout.Button("Показать весь сектор",GUILayout.Height(26))) { zoom=1; pan=Vector2.zero; }
             }
             GUILayout.EndArea();
             Map(area);
             GUI.Label(new Rect(area.x,h-61,area.width,20),tool < 0 ?
                 "ЛКМ  ·  выбор и перенос     Колесо  ·  масштаб     ПКМ  ·  сдвиг" :
-                Names[tool]+"   /   Щёлкните на карте, Esc — отмена",EditorStyles.miniLabel);
+                (pending ? pending.displayName : Names[tool])+"   /   Щёлкните на карте, Esc — отмена",EditorStyles.miniLabel);
             EditorGUI.HelpBox(new Rect(area.x,h-41,area.width,36),issue ??
                 (draft.size.x < 370 || draft.size.y < 230 ? "Часть старых патрулей может выйти за край карты." :
                 "Жёлтый круг — док. Бирюзовый — защита. Синяя стрелка — вход и направление."),
                 issue != null ? MessageType.Error : MessageType.Info);
+        }
+
+        private void EndPlacement()
+        {
+            picking = false;
+            pending = null;
+            tool = -1;
+            inspectorScroll = Vector2.zero;
+        }
+
+        private void ObjectPicker()
+        {
+            GUILayout.Label("КОСМИЧЕСКИЕ ОБЪЕКТЫ", EditorStyles.boldLabel);
+            EditorGUI.BeginChangeCheck();
+            search = EditorGUILayout.TextField(search, EditorStyles.toolbarSearchField);
+            typeFilter = EditorGUILayout.Popup(typeFilter, ObjectTypes);
+            if (EditorGUI.EndChangeCheck())
+            {
+                pending = null;
+                tool = -1;
+                resultsScroll = Vector2.zero;
+            }
+            GUILayout.Label("Поиск по названию или ID", EditorStyles.miniLabel);
+            using (var list = new EditorGUILayout.ScrollViewScope(resultsScroll))
+            {
+                resultsScroll = list.scrollPosition;
+                int count = 0;
+                string term = search.Trim();
+                foreach (var asset in objects)
+                {
+                    if (!asset || (typeFilter != 0 && (int)asset.type + 1 != typeFilter) ||
+                        !CatalogSidebar<SpaceObjectDefinition>.Matches(asset.displayName, asset.id, term)) continue;
+                    count++;
+                    string type = asset.type == SpaceObjectType.Custom ? asset.customType : SpaceObjectWindow.Types[(int)asset.type];
+                    if (GUILayout.Toggle(pending == asset, new GUIContent(asset.displayName + "   ·   " + type, asset.description),
+                        "Button", GUILayout.Height(30)) && pending != asset)
+                    {
+                        GUI.FocusControl(null);
+                        pending = asset;
+                        tool = (int)SectorKind.Object;
+                    }
+                }
+                if (count == 0) EditorGUILayout.HelpBox(objects.Length == 0 ?
+                    "Создайте первую карточку в окне «Космические объекты»." : "Ничего не найдено. Измените поиск или тип.", MessageType.Info);
+            }
+            if (GUILayout.Button("Открыть космические объекты", GUILayout.Height(24))) SpaceObjectWindow.Open();
+            GUILayout.Space(8);
+            GUILayout.Label("ТОЧКИ И ЗОНЫ", EditorStyles.boldLabel);
+            for (int i = 0; i < (int)SectorKind.Object; i++)
+            {
+                if (!GUILayout.Toggle(tool == i, i == 0 ? "Базовая станция" : Names[i], "Button", GUILayout.Height(23))) continue;
+                pending = null;
+                tool = i;
+            }
         }
 
         private void Inspector()
@@ -227,12 +302,6 @@ namespace SpaceMMO
                 => EditorGUILayout.PropertyField(p,new GUIContent(label,tip),true);
             float old = EditorGUIUtility.labelWidth;
             EditorGUIUtility.labelWidth = 115;
-            if (GUILayout.Toggle(selected<0,"Сектор","Button",GUILayout.Height(28)) && selected>=0)
-            {
-                selected=-1;
-                EditorGUIUtility.labelWidth = old;
-                GUIUtility.ExitGUI();
-            }
             if (selected < 0)
             {
                 Field(so.FindProperty("title"),"Название","Заголовок на карте M");
@@ -424,7 +493,7 @@ namespace SpaceMMO
                 zoom=next;
                 e.Use();
             }
-            if (e.type==EventType.KeyDown && e.keyCode==KeyCode.Escape) { tool=-1; e.Use(); }
+            if (e.type==EventType.KeyDown && e.keyCode==KeyCode.Escape) { EndPlacement(); e.Use(); }
             if (inside && e.type==EventType.MouseDown)
             {
                 GUI.FocusControl(null);
@@ -432,10 +501,10 @@ namespace SpaceMMO
                 else if (tool>=0 && bounds.Contains(mouse))
                 {
                     Undo.RecordObject(draft,"Добавить объект");
-                    var p=new SectorPoint { kind=(SectorKind)tool, title=Names[tool]+" "+(draft.points.Count+1),position=Snap(world) };
+                    var p=new SectorPoint { kind=(SectorKind)tool, definition=pending, title=pending ? pending.displayName : Names[tool]+" "+(draft.points.Count+1),position=Snap(world) };
                     draft.points.Add(p);
                     selected=draft.points.Count-1;
-                    tool=-1;
+                    EndPlacement();
                     hasUnsavedChanges=true;
                 }
                 else
@@ -444,6 +513,7 @@ namespace SpaceMMO
                     for (int i=draft.points.Count-1;i>=0;i--)
                         if ((Screen(draft.points[i].position)-mouse).sqrMagnitude<=144)
                         {
+                            EndPlacement();
                             selected=i;
                             grab=draft.points[i].position-world;
                             drag=1;
