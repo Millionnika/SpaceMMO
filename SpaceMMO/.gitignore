@@ -47,8 +47,7 @@
 
 # NuGet Packages
 *.nupkg
-**/[Pp]ackages/*
-!**/[Pp]ackages/build/
+# Unity Packages must remain tracked (manifest.json and packages-lock.json).
 
 # .NET build artifacts
 artifacts/
@@ -138,8 +137,7 @@ x86/
 
 # NuGet
 *.nupkg
-**/[Pp]ackages/*
-!**/[Pp]ackages/build/
+# Unity Packages must remain tracked (manifest.json and packages-lock.json).
 *.nuget.props
 *.nuget.targets
 
