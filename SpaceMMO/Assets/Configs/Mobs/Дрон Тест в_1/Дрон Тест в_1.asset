@@ -22,7 +22,7 @@ MonoBehaviour:
   faction: "\u0423\u0447\u0435\u0431\u043D\u044B\u0439 \u043F\u043E\u043B\u0438\u0433\u043E\u043D"
   level: 1
   rank: 0
-  armor: 60
+  armor: 55
   shield: 40
   rechargeDelay: 5
   rechargePerSecond: 8

@@ -69,10 +69,32 @@ namespace SpaceMMO
             return draft;
         }
 
-        public static bool DrawActions(T asset)
+        internal static bool Changed(T asset, ScriptableObject linked = null) =>
+            asset && EditorUtility.IsPersistent(asset) &&
+            (EditorUtility.IsDirty(asset) || (linked && EditorUtility.IsDirty(linked)));
+
+        internal static bool CanLeave(T asset, ScriptableObject linked = null)
+        {
+            if (!Changed(asset, linked)) return true;
+            return EditorUtility.DisplayDialog("Есть несохранённые изменения",
+                "Вернитесь к карточке, чтобы нажать «Сохранить». Если продолжить, правки останутся в памяти Unity и могут сохраниться вместе с проектом.",
+                "Продолжить", "Вернуться");
+        }
+
+        public static bool DrawActions(T asset, bool valid = true, ScriptableObject linked = null, Action refresh = null)
         {
             if (asset == null || !EditorUtility.IsPersistent(asset)) return false;
             using var row = new EditorGUILayout.HorizontalScope();
+            using (new EditorGUI.DisabledScope(!valid || !Changed(asset, linked)))
+            {
+                if (GUILayout.Button("Сохранить"))
+                {
+                    GUI.FocusControl(null);
+                    if (linked) AssetDatabase.SaveAssetIfDirty(linked);
+                    AssetDatabase.SaveAssetIfDirty(asset);
+                    refresh?.Invoke();
+                }
+            }
             if (GUILayout.Button("Показать в Project"))
             {
                 EditorUtility.FocusProjectWindow();

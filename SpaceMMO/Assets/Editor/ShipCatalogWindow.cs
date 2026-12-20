@@ -33,6 +33,7 @@ namespace SpaceMMO
         public static void Open(HullDefinition hull)
         {
             var window = GetWindow<ShipCatalogWindow>("Корабли");
+            if (hull && window.selected != hull && !CatalogSidebar<HullDefinition>.CanLeave(window.selected)) return;
             window.RefreshHulls(hull);
             if (hull != null) window.creating = false;
             window.Show();
@@ -64,7 +65,6 @@ namespace SpaceMMO
             if (selected == null)
                 return;
             serialized?.Update();
-            AssetDatabase.SaveAssets();
             Repaint();
         }
 
@@ -74,12 +74,13 @@ namespace SpaceMMO
             sidebar.Draw(hulls, creating ? null : selected, DisplayName, hull => hull.id,
                 hull =>
                 {
+                    if (!creating && !CatalogSidebar<HullDefinition>.CanLeave(selected)) return;
                     Select(hull);
                     creating = false;
                     scroll = Vector2.zero;
                 },
                 () => { if (!Copying) RefreshHulls(selected); }, out bool create);
-            if (create)
+            if (create && (creating || CatalogSidebar<HullDefinition>.CanLeave(selected)))
             {
                 ReleaseCopy();
                 creating = true;
@@ -93,7 +94,7 @@ namespace SpaceMMO
                 DrawNewHull();
             else
             {
-                if (CatalogSidebar<HullDefinition>.DrawActions(selected))
+                if (CatalogSidebar<HullDefinition>.DrawActions(selected) && CatalogSidebar<HullDefinition>.CanLeave(selected))
                 {
                     Select(CatalogSidebar<HullDefinition>.CopyDraft(selected));
                     scroll = Vector2.zero;
@@ -154,7 +155,7 @@ namespace SpaceMMO
             if (EditorGUI.EndChangeCheck())
             {
                 serialized.ApplyModifiedProperties();
-                if (!Copying) AssetDatabase.SaveAssetIfDirty(selected);
+                Repaint();
             }
         }
 
@@ -321,7 +322,7 @@ namespace SpaceMMO
             hull.displayName = displayName;
             hull.shipClass = shipClass ?? "";
             AssetDatabase.CreateAsset(hull, path);
-            AssetDatabase.SaveAssets();
+            AssetDatabase.SaveAssetIfDirty(hull);
             AssetDatabase.Refresh();
             created = hull;
             error = null;

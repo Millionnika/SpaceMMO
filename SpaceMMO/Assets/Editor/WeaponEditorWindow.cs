@@ -62,6 +62,7 @@ namespace SpaceMMO
 
         private void SelectWeapon(ItemDefinition existing)
         {
+            if (!CatalogSidebar<ItemDefinition>.CanLeave(item, weapon)) return;
             ReleaseDraft();
             item = existing;
             weapon = existing.weapon;
@@ -79,6 +80,7 @@ namespace SpaceMMO
 
         private void NewDraft(ItemDefinition source = null)
         {
+            if (!CatalogSidebar<ItemDefinition>.CanLeave(item, weapon)) return;
             ReleaseDraft();
             scroll = Vector2.zero;
             item = source != null ? CatalogSidebar<ItemDefinition>.CopyDraft(source) : CreateInstance<ItemDefinition>();
@@ -103,7 +105,7 @@ namespace SpaceMMO
             sidebar.Draw(catalog, item, DisplayName, entry => entry.id, SelectWeapon, RefreshCatalog, out bool create);
             if (create) NewDraft();
             using var details = new EditorGUILayout.VerticalScope(GUILayout.ExpandWidth(true));
-            if (CatalogSidebar<ItemDefinition>.DrawActions(item)) NewDraft(item);
+            if (CatalogSidebar<ItemDefinition>.DrawActions(item, linked: weapon, refresh: RefreshCatalog)) NewDraft(item);
 
             scroll = EditorGUILayout.BeginScrollView(scroll);
             itemProperties.Update();
@@ -138,11 +140,6 @@ namespace SpaceMMO
             if (saved)
             {
                 EditorGUILayout.LabelField(AssetDatabase.GetAssetPath(item), EditorStyles.miniLabel);
-                if (GUILayout.Button("Сохранить изменения"))
-                {
-                    AssetDatabase.SaveAssets();
-                    RefreshCatalog();
-                }
             }
             else
             {
@@ -189,7 +186,8 @@ namespace SpaceMMO
             item.weapon = weapon;
             AssetDatabase.CreateAsset(weapon, folder + "/Combat.asset");
             AssetDatabase.CreateAsset(item, folder + "/Item.asset");
-            AssetDatabase.SaveAssets();
+            AssetDatabase.SaveAssetIfDirty(weapon);
+            AssetDatabase.SaveAssetIfDirty(item);
         }
     }
 }

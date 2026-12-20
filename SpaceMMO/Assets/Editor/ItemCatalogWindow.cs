@@ -53,8 +53,11 @@ namespace SpaceMMO
             if (selected != null && !EditorUtility.IsPersistent(selected)) DestroyImmediate(selected);
         }
 
-        private void Select(ItemDefinition item)
+        private void Select(ItemDefinition item) => Select(item, false);
+
+        private void Select(ItemDefinition item, bool confirmed)
         {
+            if (!confirmed && !CatalogSidebar<ItemDefinition>.CanLeave(selected)) return;
             ReleaseSelection();
             selected = item != null ? item : CreateInstance<ItemDefinition>();
             fields = new SerializedObject(selected);
@@ -72,11 +75,11 @@ namespace SpaceMMO
         {
             if (selected == null) Select(null);
             int next = GUILayout.Toolbar(filter, Filters);
-            if (next != filter)
+            if (next != filter && CatalogSidebar<ItemDefinition>.CanLeave(selected))
             {
                 filter = next;
                 Refresh();
-                if (EditorUtility.IsPersistent(selected)) Select(items.FirstOrDefault());
+                if (EditorUtility.IsPersistent(selected)) Select(items.FirstOrDefault(), true);
             }
             using var columns = new EditorGUILayout.HorizontalScope();
             sidebar.Draw(items, selected, Title, i => i.id, Select, Refresh, out bool create);
@@ -86,7 +89,7 @@ namespace SpaceMMO
                 else Select(null);
             }
             using var details = new EditorGUILayout.VerticalScope();
-            if (CatalogSidebar<ItemDefinition>.DrawActions(selected))
+            if (CatalogSidebar<ItemDefinition>.DrawActions(selected, !string.IsNullOrWhiteSpace(selected.displayName) && selected.BlueprintResult != selected, refresh: Refresh))
             {
                 if (selected.Category == ItemCategory.Weapon)
                     WeaponEditorWindow.OpenItem(selected, true);
@@ -98,13 +101,13 @@ namespace SpaceMMO
                 ItemCardEditor.Draw(fields);
             }
             if (error != null) EditorGUILayout.HelpBox(error, MessageType.Warning);
-            bool saved = EditorUtility.IsPersistent(selected);
+            if (EditorUtility.IsPersistent(selected)) return;
             using var disabled = new EditorGUI.DisabledScope(string.IsNullOrWhiteSpace(selected.displayName)
                 || selected.BlueprintResult == selected);
-            if (!GUILayout.Button(saved ? "Сохранить изменения" : "Создать предмет")) return;
+            if (!GUILayout.Button("Создать предмет")) return;
             try
             {
-                if (!saved) CreateItem(selected);
+                CreateItem(selected);
                 AssetDatabase.SaveAssetIfDirty(selected);
                 error = null;
                 if (filter != 0 && filter != (int)selected.Category + 1) filter = 0;

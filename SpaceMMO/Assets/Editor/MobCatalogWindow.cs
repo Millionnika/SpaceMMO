@@ -49,6 +49,7 @@ namespace SpaceMMO
 
         private void Select(MobDefinition mob)
         {
+            if (!CatalogSidebar<MobDefinition>.CanLeave(selected)) return;
             if (selected != null && !EditorUtility.IsPersistent(selected) && EditorUtility.IsDirty(selected)
                 && !EditorUtility.DisplayDialog("Черновик моба", "Сбросить несохранённый черновик?", "Сбросить", "Отмена"))
                 return;
@@ -66,7 +67,7 @@ namespace SpaceMMO
             sidebar.Draw(catalog, selected, m => m.displayName, m => m.id, Select, Refresh, out bool create);
             if (create) Select(null);
             using var details = new EditorGUILayout.VerticalScope();
-            if (CatalogSidebar<MobDefinition>.DrawActions(selected))
+            if (CatalogSidebar<MobDefinition>.DrawActions(selected, !string.IsNullOrWhiteSpace(selected.displayName), refresh: Refresh))
                 Select(CatalogSidebar<MobDefinition>.CopyDraft(selected));
             using (var view = new EditorGUILayout.ScrollViewScope(scroll))
             {
@@ -74,13 +75,13 @@ namespace SpaceMMO
                 editor.OnInspectorGUI();
             }
             if (error != null) EditorGUILayout.HelpBox(error, MessageType.Warning);
-            bool saved = EditorUtility.IsPersistent(selected);
+            if (EditorUtility.IsPersistent(selected)) return;
             using var disabled = new EditorGUI.DisabledScope(string.IsNullOrWhiteSpace(selected.displayName));
-            if (!GUILayout.Button(saved ? "Сохранить изменения" : "Создать моба")) return;
+            if (!GUILayout.Button("Создать моба")) return;
             GUI.FocusControl(null);
             try
             {
-                if (!saved) CreateMob(selected);
+                CreateMob(selected);
                 AssetDatabase.SaveAssetIfDirty(selected);
                 error = null;
                 Refresh();

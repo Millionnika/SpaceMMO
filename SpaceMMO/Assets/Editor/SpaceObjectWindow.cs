@@ -35,9 +35,18 @@ namespace SpaceMMO
 
         private void Select(SpaceObjectDefinition next)
         {
+            if (!CatalogSidebar<SpaceObjectDefinition>.CanLeave(item)) return;
             if (item && !AssetDatabase.Contains(item)) DestroyImmediate(item);
             item = next ? next : CreateInstance<SpaceObjectDefinition>();
             if (Event.current != null) GUI.FocusControl(null);
+        }
+
+        private bool Valid()
+        {
+            string title = item.displayName?.Trim() ?? "";
+            return title.Length>0 && title.IndexOfAny(Path.GetInvalidFileNameChars())<0 &&
+                !title.EndsWith(".") && (!item.prefab ? item.CanDock : PrefabUtility.IsPartOfPrefabAsset(item.prefab)) &&
+                (item.type!=SpaceObjectType.Custom || !string.IsNullOrWhiteSpace(item.customType));
         }
 
         private void OnGUI()
@@ -48,7 +57,7 @@ namespace SpaceMMO
             if (create) Select(null);
             using var view = new EditorGUILayout.ScrollViewScope(scroll);
             scroll = view.scrollPosition;
-            if (CatalogSidebar<SpaceObjectDefinition>.DrawActions(item))
+            if (CatalogSidebar<SpaceObjectDefinition>.DrawActions(item, Valid(), refresh: Refresh))
                 Select(CatalogSidebar<SpaceObjectDefinition>.CopyDraft(item));
             using var so = new SerializedObject(item);
             void Field(string key,string label,string tip) =>
@@ -78,23 +87,19 @@ namespace SpaceMMO
                 }
             }
             bool saved = AssetDatabase.Contains(item);
-            string title = item.displayName?.Trim() ?? "";
-            bool valid = title.Length>0 && title.IndexOfAny(Path.GetInvalidFileNameChars())<0 &&
-                !title.EndsWith(".") && (!item.prefab ? item.CanDock : PrefabUtility.IsPartOfPrefabAsset(item.prefab)) &&
-                (item.type!=SpaceObjectType.Custom || !string.IsNullOrWhiteSpace(item.customType));
+            bool valid = Valid();
             if (!valid) EditorGUILayout.HelpBox("Укажите допустимое имя, тип и префаб. Для станции и верфи префаб необязателен.",MessageType.Warning);
+            if (saved) return;
             using (new EditorGUI.DisabledScope(!valid))
-                if (GUILayout.Button(saved ? "Сохранить" : "Создать объект",GUILayout.Height(30)))
+                if (GUILayout.Button("Создать объект",GUILayout.Height(30)))
                 {
-                    if (!saved)
-                    {
-                        const string root = "Assets/Configs/SpaceObjects";
-                        if (!AssetDatabase.IsValidFolder(root)) AssetDatabase.CreateFolder("Assets/Configs","SpaceObjects");
-                        string folder = AssetDatabase.GUIDToAssetPath(AssetDatabase.CreateFolder(root,title));
-                        if (string.IsNullOrEmpty(folder)) return;
-                        item.id = Guid.NewGuid().ToString("N");
-                        AssetDatabase.CreateAsset(item,folder+"/Object.asset");
-                    }
+                    string title = item.displayName.Trim();
+                    const string root = "Assets/Configs/SpaceObjects";
+                    if (!AssetDatabase.IsValidFolder(root)) AssetDatabase.CreateFolder("Assets/Configs","SpaceObjects");
+                    string folder = AssetDatabase.GUIDToAssetPath(AssetDatabase.CreateFolder(root,title));
+                    if (string.IsNullOrEmpty(folder)) return;
+                    item.id = Guid.NewGuid().ToString("N");
+                    AssetDatabase.CreateAsset(item,folder+"/Object.asset");
                     AssetDatabase.SaveAssetIfDirty(item);
                     Refresh();
                 }
