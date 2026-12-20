@@ -92,23 +92,25 @@ namespace SpaceMMO
         [SerializeField] private Image reserveDroneIcon;
         [SerializeField, Min(1f)] private float halfExtent = 42f;
 
-        private Vector2 center, berth;
-        private float dockRadius;
-        private RectTransform port;
+        private Vector2 center;
+        private SectorPoint[] stations;
+        private RectTransform[] ports;
         private TMP_Text portLabel;
 
-        internal void SetPort(Vector2 position, TMP_FontAsset font, float radius)
+        internal void SetPort(SectorDefinition sector, TMP_FontAsset font)
         {
-            berth = position;
-            dockRadius = radius;
-            port = new GameObject("Port", typeof(RectTransform), typeof(Image)).GetComponent<RectTransform>();
+            stations = sector.points.FindAll(p => p.IsDock).ToArray();
+            ports = new RectTransform[Mathf.Max(1,stations.Length)];
+            var port = ports[0] = new GameObject("Port", typeof(RectTransform), typeof(Image)).GetComponent<RectTransform>();
             port.SetParent(map, false);
             port.sizeDelta = new Vector2(14, 14);
             port.GetComponent<Image>().color = new Color(1f, .73f, .23f);
             var core = new GameObject("Core", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
             core.transform.SetParent(port, false);
             core.rectTransform.sizeDelta = new Vector2(8, 8);
+            if (stations.Length == 0) port.gameObject.SetActive(false);
             core.color = new Color(.07f, .12f, .17f);
+            for (int i = 1; i < stations.Length; i++) ports[i] = Instantiate(port, map);
             for (int i = 0; i < queued.Length; i++)
             {
                 var label = new GameObject("Waypoint", typeof(RectTransform), typeof(TextMeshProUGUI)).GetComponent<TMP_Text>();
@@ -263,8 +265,14 @@ namespace SpaceMMO
             bool gunning, float gunRange)
         {
             center = shipPosition;
-            port.anchoredPosition = ToMapPoint(berth);
-            portLabel.SetText(state.Docked ? "ВЕРФЬ   /   СТЫКОВКА" : state.Protected ? "БЕЗОПАСНАЯ ЗОНА" : "ВЕРФЬ   /   {0:0} км", Vector2.Distance(center, berth));
+            float nearest = float.MaxValue;
+            for (int i = 0; i < stations.Length; i++)
+            {
+                ports[i].anchoredPosition = ToMapPoint(stations[i].position);
+                nearest = Mathf.Min(nearest, (center-stations[i].position).sqrMagnitude);
+            }
+            portLabel.enabled = stations.Length > 0 || state.Protected;
+            portLabel.SetText(state.Docked ? "ВЕРФЬ   /   СТЫКОВКА" : state.Protected ? "БЕЗОПАСНАЯ ЗОНА" : "ВЕРФЬ   /   {0:0} км", Mathf.Sqrt(nearest));
             int target = gunning ? state.WeaponTarget : state.PilotTarget;
             bool selected = target != 0;
             if (!selected && contacts.Count == 0)
@@ -300,10 +308,12 @@ namespace SpaceMMO
                 return false;
 
             worldPoint = center + 2f * viewRadius * (point / map.rect.size);
-            if (RectTransformUtility.RectangleContainsScreenPoint(port, screenPoint))
-            {
-                worldPoint = Vector2.MoveTowards(berth, center, dockRadius * .8f);
-            }
+            for (int i = 0; i < stations.Length; i++)
+                if (RectTransformUtility.RectangleContainsScreenPoint(ports[i], screenPoint))
+                {
+                    worldPoint = Vector2.MoveTowards(stations[i].position, center, stations[i].dock * .8f);
+                    break;
+                }
             return true;
         }
 

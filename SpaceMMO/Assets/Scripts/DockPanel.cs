@@ -13,6 +13,7 @@ namespace SpaceMMO
             Tile = new Color32(22,49,70,255), Active = new Color32(20,93,105,255),
             Teal = new Color32(99,236,215,255), Dim = new Color32(158,187,209,255), Gold = new Color32(255,201,114,255);
         private readonly Goods goods;
+        private readonly SectorDefinition sector;
         private readonly PrototypeNetwork network;
         private readonly TMP_FontAsset font;
         private readonly RectTransform root, panel, prompt, shade;
@@ -32,9 +33,10 @@ namespace SpaceMMO
             public bool Enabled;
         }
 
-        public DockPanel(Transform parent, TMP_FontAsset font, Goods goods, PrototypeNetwork network)
+        public DockPanel(Transform parent, TMP_FontAsset font, Goods goods, PrototypeNetwork network, SectorDefinition sector)
         {
             this.font = font;
+            this.sector = sector;
             this.goods = goods;
             this.network = network;
             root = Rect(parent, "Aster", 0,0,1280,720);
@@ -236,7 +238,7 @@ namespace SpaceMMO
             dirty = false;
             buttonCount = labelCount = boxCount = 0;
             Box(0,303,1100,4,Teal);
-            Label(-312,256,404,46,"АСТЕР    /    ОРБИТАЛЬНЫЙ ДОК",21,Teal);
+            Label(-312,256,404,46,sector.StationAt(s.Position)?.Title + "    /    ДОК",21,Teal);
             Label(253,256,520,46,$"{s.Credits:N0} кр.      <color=#FFC972>{s.Gold} зол.</color>      {s.Experience:N0} опыта",18,Color.white,true);
             Box(0,216,1028,1,Tile);
             Button(0,408,-257,212,44,"Вылететь   [B]",true);
@@ -255,7 +257,7 @@ namespace SpaceMMO
                 Button(2,269,61,482,62,"Купить корабль");
                 Button(3,269,-16,482,62,"Оснащение и трюм");
                 Button(4,269,-93,482,62,"Задания");
-                Label(-260,-160,500,45,"Стыковка завершена. Корабль в безопасности.",16,Teal);
+                Label(-260,-160,500,45,"Стыковка завершена.",16,Teal);
             }
             else if (page == Page.Missions)
             {

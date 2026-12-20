@@ -7,8 +7,9 @@ namespace SpaceMMO
     internal sealed class SectorMap
     {
         private readonly TMP_FontAsset font;
-        private readonly Vector2 sector, port;
-        private readonly float radius, scale;
+        private readonly Vector2 sector;
+        private readonly SectorDefinition layout;
+        private readonly float scale;
         private readonly RectTransform root, grid, ship;
         private readonly RectTransform[] enemies;
         private readonly RectTransform[] lines = new RectTransform[ShipSimulation.MaxWaypoints];
@@ -20,12 +21,11 @@ namespace SpaceMMO
         private static readonly Color Slate = new Color32(23, 55, 74, 255);
         public bool Open => root.gameObject.activeSelf;
 
-        public SectorMap(TMP_FontAsset font, Vector2 size, Vector2 station, float dockRadius, float safeRadius, Vector2[] patrols)
+        public SectorMap(TMP_FontAsset font, SectorDefinition definition, Vector2[] patrols)
         {
             this.font = font;
-            sector = size;
-            port = station;
-            radius = dockRadius;
+            layout = definition;
+            var size = sector = definition.size;
             scale = Mathf.Min(1050 / size.x, 675 / size.y);
             var canvas = new GameObject("Sector map", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(Image));
             root = (RectTransform)canvas.transform;
@@ -38,18 +38,28 @@ namespace SpaceMMO
             scaler.referenceResolution = new Vector2(1280, 900);
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
             canvas.GetComponent<Image>().color = new Color(.008f,.026f,.055f,1f);
-            Label(root, new Vector2(-345,395), 360, 24, "СЕКТОР  01    /    АСТЕР", Color.white);
+            Label(root, new Vector2(-345,395), 360, 24, "СЕКТОР    /    " + definition.title, Color.white);
             status = Label(root, new Vector2(220,395), 610, 18, "", Aqua);
             grid = Box(root, Vector2.zero, sector * scale, new Color32(9,26,42,255));
             for (int i = 0; i <= 14; i++)
                 Box(grid, new Vector2((i / 14f - .5f) * grid.sizeDelta.x, 0), new Vector2(2, grid.sizeDelta.y), Slate);
             for (int i = 0; i <= 9; i++)
                 Box(grid, new Vector2(0, (i / 9f - .5f) * grid.sizeDelta.y), new Vector2(grid.sizeDelta.x, 2), Slate);
-            for (int i = 0; i < 48; i++)
+            foreach (var p in layout.points)
             {
-                float angle = i * Mathf.PI / 24;
-                Vector2 dir = new Vector2(Mathf.Sin(angle), Mathf.Cos(angle));
-                Box(grid, (port + dir * safeRadius) * scale, Vector2.one * 3, Aqua);
+                if (p.kind == SectorKind.Entry) continue;
+                if (p.definition && !p.definition.showOnMap) continue;
+                if (!p.IsDock && p.kind == SectorKind.Object)
+                    Box(grid, p.position * scale, Vector2.one * 9, Aqua);
+                for (int i = 0; p.IsSafe && i < 48; i++)
+                {
+                    float angle = i * Mathf.PI / 24;
+                    Vector2 dir = new Vector2(Mathf.Sin(angle), Mathf.Cos(angle));
+                    Box(grid, (p.position + dir * p.radius) * scale, Vector2.one * 3, Aqua);
+                }
+                if (p.IsDock) Box(grid, p.position * scale, Vector2.one * 16, Amber);
+                Label(grid, p.position * scale + Vector2.up * 24, 150, 16, p.Title,
+                    p.IsDock ? Amber : Aqua);
             }
             for (int i = 0; i < patrols.Length; i++)
             {
@@ -57,8 +67,6 @@ namespace SpaceMMO
                 Vector2 point = patrols[i] * scale;
                 Label(grid, point + Vector2.up * 19, 110, 16, type, i < 3 ? Amber : Enemy);
             }
-            Box(grid, port * scale, Vector2.one * 16, Amber);
-            Label(grid, port * scale + Vector2.up * 24, 126, 16, "ВЕРФЬ", Amber);
             enemies = new RectTransform[patrols.Length * 2];
             for (int i = 0; i < enemies.Length; i++)
             {
@@ -88,8 +96,12 @@ namespace SpaceMMO
             if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(grid, cursor, null, out var local) ||
                 !grid.rect.Contains(local)) return false;
             point = local / scale;
-            if ((local - port * scale).sqrMagnitude <= 144)
-                point = Vector2.MoveTowards(port, ship.anchoredPosition / scale, radius * .8f);
+            foreach (var p in layout.points)
+                if (p.IsDock && (local - p.position * scale).sqrMagnitude <= 144)
+                {
+                    point = Vector2.MoveTowards(p.position, ship.anchoredPosition / scale, p.dock * .8f);
+                    break;
+                }
             return true;
         }
 

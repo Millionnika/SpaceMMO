@@ -1489,11 +1489,10 @@ MonoBehaviour:
   shieldIcon: {fileID: 2800000, guid: b52a85fd0a2787144a984ce1efdf0f60, type: 3}
   inventoryFont: {fileID: 11400000, guid: 32c3912b59ab7a0448612143613458bc, type: 2}
   berth: {fileID: 1198336952}
-  dockRadius: 15
+  sector: {fileID: 11400000, guid: 0236551e1fb1c4e4480eb1d8b9c869ae, type: 2}
+  sectorSun: {fileID: 1826205432}
   escortDefense: {fileID: 11400000, guid: 023cae23c5d66e340bece91b98e4da49, type: 2}
   heavyDefense: {fileID: 11400000, guid: de308073bdab66f4bb95ca8ee748afd0, type: 2}
-  safeRadius: 19
-  sectorSize: {x: 420, y: 270}
   ownedHulls:
   - {fileID: 11400000, guid: 6c5c9705c0fd4e24ea681d5dec08ad80, type: 2}
   - {fileID: 11400000, guid: 4acdf7bfe4585e34da0307b2171e97df, type: 2}

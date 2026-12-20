@@ -1,0 +1,470 @@
+using System.Linq;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+
+namespace SpaceMMO
+{
+    public sealed class SectorWindow : EditorWindow
+    {
+        private static readonly string[] Names = { "Станция", "Безопасная зона", "Вход в сектор", "Объект" };
+        private static readonly Color[] Colors = { new(1,.72f,.28f), new(.21f,.9f,.77f), new(.48f,.73f,1), new(.85f,.63f,1) };
+        private static readonly Color Grid = new(.13f,.23f,.31f);
+        [SerializeField] private SectorDefinition source, draft;
+        [SerializeField] private int selected = -1;
+        private SectorDefinition[] catalog;
+        private string query = "";
+        private Vector2 listScroll, inspectorScroll, pan, grab;
+        private int tool = -1, drag;
+        private float zoom = 1;
+        private int step = 1;
+        private PrototypeFlight flight;
+        private SectorDefinition active;
+
+        [MenuItem("SpaceMMO/Секторы")]
+        public static void Open()
+        {
+            var w = GetWindow<SectorWindow>("Секторы");
+            w.minSize = new Vector2(940,555);
+            w.Show();
+        }
+
+        private void OnEnable()
+        {
+            wantsMouseMove = true;
+            if (draft) draft.hideFlags = HideFlags.DontSave | HideFlags.HideInHierarchy;
+            saveChangesMessage = "Сохранить изменения сектора?";
+            Undo.undoRedoPerformed += Refresh;
+            EditorApplication.hierarchyChanged += ResolveScene;
+            EditorApplication.playModeStateChanged += ModeChanged;
+            EditorApplication.projectChanged += Refresh;
+            Refresh();
+            if (!draft) Load(active ? active : catalog.FirstOrDefault());
+        }
+
+        private void OnDisable()
+        {
+            Undo.undoRedoPerformed -= Refresh;
+            EditorApplication.hierarchyChanged -= ResolveScene;
+            EditorApplication.playModeStateChanged -= ModeChanged;
+            EditorApplication.projectChanged -= Refresh;
+        }
+
+        private void OnDestroy() { if (draft) DestroyImmediate(draft); }
+
+        private void ModeChanged(PlayModeStateChange mode)
+        {
+            if (mode == PlayModeStateChange.EnteredEditMode) ResolveScene();
+        }
+
+        private void OnFocus() => ResolveScene();
+
+        private void ResolveScene()
+        {
+            flight = FindAnyObjectByType<PrototypeFlight>();
+            active = flight ? new SerializedObject(flight).FindProperty("sector").objectReferenceValue as SectorDefinition : null;
+            Repaint();
+        }
+
+        private void Refresh()
+        {
+            ResolveScene();
+            catalog = AssetDatabase.FindAssets("t:SectorDefinition").Select(x =>
+                AssetDatabase.LoadAssetAtPath<SectorDefinition>(AssetDatabase.GUIDToAssetPath(x)))
+                .Where(x => x).OrderBy(x => x.title).ToArray();
+            if (draft && source) hasUnsavedChanges = JsonUtility.ToJson(source) != JsonUtility.ToJson(draft);
+            Repaint();
+        }
+
+        private bool CanLeave() => !hasUnsavedChanges ||
+            EditorUtility.DisplayDialog("Черновик сектора","Отменить несохранённые изменения?", "Отменить изменения","Продолжить работу");
+
+        private void Load(SectorDefinition asset)
+        {
+            GUI.FocusControl(null);
+            if (draft) DestroyImmediate(draft);
+            source = asset;
+            draft = asset ? Instantiate(asset) : CreateInstance<SectorDefinition>();
+            draft.name = asset ? asset.name : "Новый сектор";
+            draft.hideFlags = HideFlags.DontSave | HideFlags.HideInHierarchy;
+            if (!asset) { draft.title = draft.name; draft.description = ""; }
+            selected = tool = -1;
+            drag = 0;
+            zoom = 1;
+            pan = inspectorScroll = Vector2.zero;
+            hasUnsavedChanges = !asset;
+        }
+
+        public override void SaveChanges()
+        {
+            if (Application.isPlaying) { ShowNotification(new GUIContent("Остановите игру перед сохранением")); return; }
+            if (draft.Problem() is string error)
+            {
+                ShowNotification(new GUIContent(error));
+                return;
+            }
+            if (!source) { SaveCopy(); return; }
+            Undo.RecordObject(source,"Сохранить сектор");
+            var flags = source.hideFlags;
+            EditorUtility.CopySerialized(draft,source);
+            source.hideFlags = flags;
+            EditorUtility.SetDirty(source);
+            AssetDatabase.SaveAssetIfDirty(source);
+            base.SaveChanges();
+            Refresh();
+        }
+
+        private void SaveCopy()
+        {
+            string path = EditorUtility.SaveFilePanelInProject("Сохранить новый сектор",draft.title,"asset",
+                "Выберите имя файла","Assets/Configs/Sectors");
+            if (string.IsNullOrEmpty(path)) return;
+            if (AssetDatabase.LoadMainAssetAtPath(path))
+            {
+                ShowNotification(new GUIContent("Выберите свободное имя файла"));
+                return;
+            }
+            var asset = Instantiate(draft);
+            asset.hideFlags = HideFlags.None;
+            asset.title = System.IO.Path.GetFileNameWithoutExtension(path);
+            AssetDatabase.CreateAsset(asset,path);
+            Load(asset);
+            Refresh();
+            GUIUtility.ExitGUI();
+        }
+
+        private void Activate()
+        {
+            ResolveScene();
+            if (!flight || !source || Application.isPlaying) return;
+            using var obj = new SerializedObject(flight);
+            obj.FindProperty("sector").objectReferenceValue = source;
+            obj.ApplyModifiedProperties();
+            EditorSceneManager.MarkSceneDirty(flight.gameObject.scene);
+            ResolveScene();
+            ShowNotification(new GUIContent("Сектор назначен. Сохраните сцену (Ctrl+S)"));
+        }
+
+        private void OnGUI()
+        {
+            if (!draft) return;
+            if (Event.current.type == EventType.KeyDown && EditorGUI.actionKey && Event.current.keyCode == KeyCode.S && hasUnsavedChanges)
+            {
+                Event.current.Use();
+                SaveChanges();
+            }
+            if (selected >= draft.points.Count) selected = -1;
+            string issue = draft.Problem();
+            using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
+            {
+                if (GUILayout.Button("+ Новый", EditorStyles.toolbarButton) && CanLeave()) Load(null);
+                if (GUILayout.Button("Сохранить копию",EditorStyles.toolbarButton)) SaveCopy();
+                using (new EditorGUI.DisabledScope(!source || !hasUnsavedChanges))
+                    if (GUILayout.Button("Сбросить",EditorStyles.toolbarButton) && CanLeave()) Load(source);
+                GUILayout.FlexibleSpace();
+                GUILayout.Label(hasUnsavedChanges ? "Черновик" : "Сохранено",EditorStyles.miniLabel);
+                using (new EditorGUI.DisabledScope(!hasUnsavedChanges || issue != null || Application.isPlaying))
+                    if (GUILayout.Button("Сохранить",EditorStyles.toolbarButton)) SaveChanges();
+                using (new EditorGUI.DisabledScope(!flight || !source || active == source || hasUnsavedChanges || issue != null || Application.isPlaying))
+                    if (GUILayout.Button(!flight ? "Откройте OpenSpace" : active && source == active ? "В сцене" : "Назначить в сцену",EditorStyles.toolbarButton))
+                        Activate();
+            }
+            float w = position.width, h = position.height;
+            GUILayout.BeginArea(new Rect(8,30,179,h-40));
+            GUILayout.Label("СЕКТОРЫ",EditorStyles.boldLabel);
+            query = EditorGUILayout.TextField(query,EditorStyles.toolbarSearchField);
+            listScroll = EditorGUILayout.BeginScrollView(listScroll);
+            foreach (var a in catalog)
+            {
+                if (!a || a.title.IndexOf(query,System.StringComparison.OrdinalIgnoreCase)<0) continue;
+                if (GUILayout.Toggle(a == source,new GUIContent((a==active?"●  ":"")+a.title,AssetDatabase.GetAssetPath(a)),
+                    "Button",GUILayout.Height(27)) && a != source && CanLeave()) Load(a);
+            }
+            EditorGUILayout.EndScrollView();
+            if (source && GUILayout.Button("Показать файл")) EditorGUIUtility.PingObject(source);
+            GUILayout.EndArea();
+
+            GUILayout.BeginArea(new Rect(w-281,30,272,h-38));
+            inspectorScroll = EditorGUILayout.BeginScrollView(inspectorScroll);
+            Inspector();
+            EditorGUILayout.EndScrollView();
+            GUILayout.EndArea();
+
+            Rect area = new(196,66,w-489,h-130);
+            GUILayout.BeginArea(new Rect(area.x,30,area.width,31));
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                if (GUILayout.Button(tool < 0 ? "+ Добавить объект" : Names[tool],GUILayout.Height(26)))
+                {
+                    var menu = new GenericMenu();
+                    for (int i=0;i<Names.Length;i++)
+                    {
+                        int index=i;
+                        menu.AddItem(new GUIContent(Names[i]),tool==i,()=>{ tool=index; Repaint(); });
+                    }
+                    menu.AddSeparator("");
+                    menu.AddItem(new GUIContent("Открыть каталог"),false,SpaceObjectWindow.Open);
+                    menu.ShowAsContext();
+                }
+                step = EditorGUILayout.IntPopup(step,new[]{"Без привязки","Шаг 1 км","Шаг 5 км","Шаг 10 км"},new[]{0,1,5,10},GUILayout.Width(104),GUILayout.Height(26));
+                if (GUILayout.Button("Показать весь сектор",GUILayout.Height(26))) { zoom=1; pan=Vector2.zero; }
+            }
+            GUILayout.EndArea();
+            Map(area);
+            GUI.Label(new Rect(area.x,h-61,area.width,20),tool < 0 ?
+                "ЛКМ  ·  выбор и перенос     Колесо  ·  масштаб     ПКМ  ·  сдвиг" :
+                Names[tool]+"   /   Щёлкните на карте, Esc — отмена",EditorStyles.miniLabel);
+            EditorGUI.HelpBox(new Rect(area.x,h-41,area.width,36),issue ??
+                (draft.size.x < 370 || draft.size.y < 230 ? "Часть старых патрулей может выйти за край карты." :
+                "Жёлтый круг — док. Бирюзовый — защита. Синяя стрелка — вход и направление."),
+                issue != null ? MessageType.Error : MessageType.Info);
+        }
+
+        private void Inspector()
+        {
+            using var so = new SerializedObject(draft);
+            void Field(SerializedProperty p,string label,string tip)
+                => EditorGUILayout.PropertyField(p,new GUIContent(label,tip),true);
+            float old = EditorGUIUtility.labelWidth;
+            EditorGUIUtility.labelWidth = 115;
+            if (GUILayout.Toggle(selected<0,"Сектор","Button",GUILayout.Height(28)) && selected>=0)
+            {
+                selected=-1;
+                EditorGUIUtility.labelWidth = old;
+                GUIUtility.ExitGUI();
+            }
+            if (selected < 0)
+            {
+                Field(so.FindProperty("title"),"Название","Заголовок на карте M");
+                Field(so.FindProperty("description"),"Описание","Заметки о секторе");
+                var size = so.FindProperty("size");
+                EditorGUILayout.LabelField("Размер, км   /   X × Z",EditorStyles.boldLabel);
+                size.vector2Value = Coordinates(size.vector2Value);
+                GUILayout.Space(10);
+                GUILayout.Label("КОСМОС И СВЕТ",EditorStyles.boldLabel);
+                Field(so.FindProperty("skybox"),"Небо","Материал Skybox. Оставьте пустым для одноцветного фона.");
+                Field(so.FindProperty("background"),"Фон","Цвет космоса без Skybox");
+                Field(so.FindProperty("sunlight"),"Свет","Цвет направленного света");
+                Field(so.FindProperty("intensity"),"Яркость","Интенсивность света");
+                Field(so.FindProperty("sunAngles"),"Углы света","Наклон и поворот в градусах");
+            }
+            else
+            {
+                var point = so.FindProperty("points").GetArrayElementAtIndex(selected);
+                var p = draft.points[selected];
+                GUILayout.Label("Выбранный объект",EditorStyles.boldLabel);
+                EditorGUILayout.LabelField("Тип", p.kind == SectorKind.Object ? p.definition ? p.definition.displayName : p.category : Names[(int)p.kind]);
+                if (!p.definition || p.overrideName) Field(point.FindPropertyRelative("title"),"Название","Имя на карте");
+                var pos = point.FindPropertyRelative("position");
+                pos.vector2Value = Coordinates(pos.vector2Value);
+                if (p.kind == SectorKind.Entry)
+                    Field(point.FindPropertyRelative("heading"),"Курс, °","0 — вверх, 90 — вправо. Первый вход используется в одиночной игре.");
+                else if (p.IsSafe)
+                    Field(point.FindPropertyRelative("radius"),"Защита, км","Радиус запрета огня");
+                if (p.kind == SectorKind.Station)
+                {
+                    Field(point.FindPropertyRelative("dock"),"Док, км","Радиус для клавиши B");
+                    var model = point.FindPropertyRelative("model");
+                    model.objectReferenceValue = EditorGUILayout.ObjectField(new GUIContent("Модель","Пусто — станция из OpenSpace"),
+                        model.objectReferenceValue,typeof(GameObject),false);
+                }
+                if (p.kind == SectorKind.Object)
+                {
+                    var reference = point.FindPropertyRelative("definition");
+                    Field(reference,"Карточка","Перетащите файл из каталога космических объектов");
+                    if (GUILayout.Button("Выбрать из каталога"))
+                    {
+                        var menu = new GenericMenu();
+                        foreach (var guid in AssetDatabase.FindAssets("t:SpaceObjectDefinition"))
+                        {
+                            var asset = AssetDatabase.LoadAssetAtPath<SpaceObjectDefinition>(AssetDatabase.GUIDToAssetPath(guid));
+                            menu.AddItem(new GUIContent(asset.displayName),p.definition==asset,()=>
+                            {
+                                Undo.RecordObject(draft,"Выбрать карточку");
+                                p.definition = asset;
+                                hasUnsavedChanges = true;
+                                Repaint();
+                            });
+                        }
+                        menu.AddItem(new GUIContent("+ Создать объект"),false,SpaceObjectWindow.Open);
+                        menu.ShowAsContext();
+                    }
+                    if (p.definition)
+                    {
+                        Field(point.FindPropertyRelative("overrideName"),"Своё имя","Заменить имя из каталога");
+                        if (p.IsDock) Field(point.FindPropertyRelative("dock"),"Док, км","Радиус стыковки");
+                    }
+                    else Field(point.FindPropertyRelative("model"),"Префаб","Модель без карточки");
+                    if (GUILayout.Button("Каталог объектов")) SpaceObjectWindow.Open();
+                }
+                if (GUILayout.Button("Удалить объект") && EditorUtility.DisplayDialog("Удалить объект?",p.Title,"Удалить","Отмена"))
+                {
+                    Undo.RecordObject(draft,"Удаление объекта");
+                    draft.points.RemoveAt(selected);
+                    selected=-1;
+                    hasUnsavedChanges=true;
+                }
+            }
+            if (so.ApplyModifiedProperties()) hasUnsavedChanges=true;
+            EditorGUIUtility.labelWidth = old;
+            GUILayout.Space(16);
+            GUILayout.Label("ОБЪЕКТЫ   /   "+draft.points.Count,EditorStyles.boldLabel);
+            for (int i=0;i<draft.points.Count;i++)
+            {
+                var p=draft.points[i];
+                GUI.contentColor=Colors[(int)p.kind];
+                if (GUILayout.Toggle(selected==i,new GUIContent(p.Title+"   ·   "+Names[(int)p.kind],p.position.ToString()),
+                    "Button",GUILayout.Height(24)) && selected!=i)
+                {
+                    selected=i;
+                    tool=-1;
+                    zoom=1;
+                    pan=Vector2.zero;
+                }
+                GUI.contentColor=Color.white;
+            }
+        }
+
+        private static Vector2 Coordinates(Vector2 v)
+        {
+            using var row = new EditorGUILayout.HorizontalScope();
+            GUILayout.Label("X",GUILayout.Width(15));
+            v.x=EditorGUILayout.FloatField(v.x,GUILayout.MinWidth(45));
+            GUILayout.Label("Z",GUILayout.Width(15));
+            v.y=EditorGUILayout.FloatField(v.y,GUILayout.MinWidth(45));
+            return v;
+        }
+
+        private void Map(Rect area)
+        {
+            EditorGUI.DrawRect(area,new Color(.035f,.055f,.085f));
+            GUI.BeginGroup(area);
+            var e=Event.current;
+            Vector2 mouse=e.mousePosition, size=Vector2.Max(draft.size,Vector2.one*40);
+            float k = Mathf.Min((area.width-56)/size.x,(area.height-56)/size.y)*zoom;
+            Vector2 middle=area.size*.5f, origin=middle+pan;
+            Vector2 Flip(Vector2 v)=>new(v.x,-v.y);
+            Vector2 Screen(Vector2 v)=>origin+Flip(v)*k;
+            Vector2 world=Flip((mouse-origin)/k);
+            Vector2 Snap(Vector2 v)=>step > 0 ? new Vector2(Mathf.Round(v.x/step),Mathf.Round(v.y/step))*step : v;
+            Rect bounds=new(origin-size*k*.5f,size*k);
+            bool inside=new Rect(Vector2.zero,area.size).Contains(mouse);
+            if (e.type==EventType.Repaint)
+            {
+                EditorGUI.DrawRect(bounds,Color.Lerp(draft.background,new Color(.055f,.12f,.18f),.65f));
+                float step=Mathf.Pow(2,Mathf.Ceil(Mathf.Log(30/k,2)));
+                for (int axis=0;axis<2;axis++)
+                {
+                    float half=size[axis]*.5f;
+                    for (int j=-Mathf.FloorToInt(half/step);j<=half/step;j++)
+                    {
+                        Vector2 pt=Screen(axis==0 ? new Vector2(j*step,0) : new Vector2(0,j*step));
+                        EditorGUI.DrawRect(axis==0 ? new Rect(pt.x,bounds.y,1,bounds.height) :
+                            new Rect(bounds.x,pt.y,bounds.width,1),j==0 ? Grid*2 : Grid);
+                    }
+                }
+                Handles.BeginGUI();
+                var old=Handles.color;
+                Handles.color=Color.gray;
+                Handles.DrawWireCube(bounds.center,bounds.size);
+                for (int i=0;i<draft.points.Count;i++)
+                {
+                    var p=draft.points[i];
+                    Vector2 pt=Screen(p.position);
+                    if (p.IsSafe)
+                    {
+                        Handles.color=new Color(.2f,.9f,.75f,.13f);
+                        Handles.DrawSolidDisc(pt,Vector3.forward,p.radius*k);
+                        Handles.color=Colors[1];
+                        Handles.DrawWireDisc(pt,Vector3.forward,p.radius*k);
+                        if (p.IsDock)
+                        {
+                            Handles.color=Colors[0];
+                            Handles.DrawWireDisc(pt,Vector3.forward,p.dock*k);
+                        }
+                    }
+                    else if (p.kind==SectorKind.Entry)
+                    {
+                        Handles.color=Colors[2];
+                        var direction = Quaternion.Euler(0,0,p.heading);
+                        var tip = (Vector3)pt + direction * Vector3.down * 22;
+                        Handles.DrawAAPolyLine(2f, pt, tip);
+                        Handles.DrawAAPolyLine(2f,tip+direction*new Vector3(-5,7),tip,tip+direction*new Vector3(5,7));
+                    }
+                    Handles.color=i==selected ? Color.white : Colors[(int)p.kind];
+                    Handles.DrawSolidDisc(pt,Vector3.forward,i==selected?7:5);
+                    if (i==selected) Handles.DrawWireDisc(pt,Vector3.forward,10);
+                }
+                Handles.color=old;
+                Handles.EndGUI();
+            }
+            for (int i=0;i<draft.points.Count;i++)
+            {
+                var p=draft.points[i];
+                Vector2 pt=Screen(p.position);
+                float shift = p.kind==SectorKind.Entry ? 12 : Mathf.Min(50,p.radius*k+5);
+                float x = pt.x+shift;
+                if (x + EditorStyles.whiteLabel.CalcSize(new GUIContent(p.Title)).x > area.width)
+                    x = Mathf.Max(0, pt.x-shift-EditorStyles.whiteLabel.CalcSize(new GUIContent(p.Title)).x);
+                GUI.Label(new Rect(x,pt.y-11,160,22),p.Title,EditorStyles.whiteLabel);
+            }
+            GUI.Label(new Rect(8,4,area.width-16,22),$"{size.x:0.#} × {size.y:0.#} км     {zoom:0.0}×"+
+                (inside ? $"      X {world.x:0.#}    Z {world.y:0.#}" : ""),EditorStyles.whiteMiniLabel);
+            if (inside && tool >= 0 && bounds.Contains(mouse) && e.type == EventType.Repaint)
+            {
+                var cursor = Screen(Snap(world));
+                EditorGUI.DrawRect(new Rect(cursor.x-9,cursor.y,18,1),Colors[tool]);
+                EditorGUI.DrawRect(new Rect(cursor.x,cursor.y-9,1,18),Colors[tool]);
+            }
+            if (e.type==EventType.MouseMove) Repaint();
+            if (inside && e.type==EventType.ScrollWheel)
+            {
+                float next=Mathf.Clamp(zoom*Mathf.Pow(1.1f,-e.delta.y),1,10);
+                pan=next==1 ? Vector2.zero : mouse-middle-(mouse-origin)*(next/zoom);
+                zoom=next;
+                e.Use();
+            }
+            if (e.type==EventType.KeyDown && e.keyCode==KeyCode.Escape) { tool=-1; e.Use(); }
+            if (inside && e.type==EventType.MouseDown)
+            {
+                GUI.FocusControl(null);
+                if (e.button!=0) drag=2;
+                else if (tool>=0 && bounds.Contains(mouse))
+                {
+                    Undo.RecordObject(draft,"Добавить объект");
+                    var p=new SectorPoint { kind=(SectorKind)tool, title=Names[tool]+" "+(draft.points.Count+1),position=Snap(world) };
+                    draft.points.Add(p);
+                    selected=draft.points.Count-1;
+                    tool=-1;
+                    hasUnsavedChanges=true;
+                }
+                else
+                {
+                    selected=-1;
+                    for (int i=draft.points.Count-1;i>=0;i--)
+                        if ((Screen(draft.points[i].position)-mouse).sqrMagnitude<=144)
+                        {
+                            selected=i;
+                            grab=draft.points[i].position-world;
+                            drag=1;
+                            break;
+                        }
+                }
+                e.Use();
+            }
+            if (drag!=0 && e.type==EventType.MouseDrag)
+            {
+                if (drag==2) pan+=e.delta;
+                else if (selected>=0)
+                {
+                    Undo.RecordObject(draft,"Переместить объект");
+                    draft.points[selected].position=Vector2.Max(-size*.5f,Vector2.Min(size*.5f,Snap(world+grab)));
+                    hasUnsavedChanges=true;
+                }
+                e.Use();
+            }
+            if (e.rawType==EventType.MouseUp) drag=0;
+            GUI.EndGroup();
+        }
+    }
+}

@@ -133,10 +133,13 @@ namespace SpaceMMO
 
         public void Dispose()
         {
-            camera.targetTexture = null;
-            Object.Destroy(camera.gameObject);
+            if (camera)
+            {
+                camera.targetTexture = null;
+                Object.Destroy(camera.gameObject);
+            }
             Object.Destroy(texture);
-            Object.Destroy(root.gameObject);
+            if (root) Object.Destroy(root.gameObject);
         }
     }
 }

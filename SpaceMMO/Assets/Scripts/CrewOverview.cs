@@ -25,8 +25,34 @@ namespace SpaceMMO
         private uint[] previousIds;
         private int scroll;
         private Vector2 origin;
+        private TargetPortrait[] portraits;
+        private TargetPortrait objectPortrait;
+        private Image objectCard;
+        private SectorPoint inspected;
 
-        internal void Configure(DefenseConfig[] groups, DefenseConfig first, string title, TMP_FontAsset font)
+        internal bool Inspect(SectorDefinition sector, Camera camera, Vector2 cursor)
+        {
+            if (objectCard.gameObject.activeSelf && Contains(objectCard,cursor))
+            {
+                inspected = null;
+                return true;
+            }
+            var ray = camera.ScreenPointToRay(cursor);
+            if (!new Plane(Vector3.up,0).Raycast(ray,out var enter)) return false;
+            var world = ray.GetPoint(enter);
+            foreach (var point in sector.points)
+            {
+                if (!point.definition && !point.IsDock) continue;
+                float radius = point.definition ? point.definition.selectionRadius : point.dock*.5f;
+                if (!point.Contains(new Vector2(world.x,world.z),radius)) continue;
+                inspected = point;
+                objectPortrait.Set(point.Title,point.definition?.icon);
+                return true;
+            }
+            return false;
+        }
+
+        internal void Configure(DefenseConfig[] groups, DefenseConfig first, string title, TMP_FontAsset font, Sprite firstIcon)
         {
             int count = groups.Length * 2;
             origin = rows[0].rectTransform.anchoredPosition;
@@ -61,8 +87,18 @@ namespace SpaceMMO
                 string name = contactNames[i] = i == 0 && first != null ? title : type + " D-" + (i + 1);
                 cards[i].rectTransform.localScale = Vector3.one * .82f;
                 SetName(rows[i], name, font);
-                SetName(cards[i], name, font);
             }
+            portraits = new TargetPortrait[count];
+            for (int i=0; i<count; i++)
+            {
+                portraits[i] = new TargetPortrait(cards[i],font,assignments[i]);
+                portraits[i].Set(contactNames[i],i==0 ? firstIcon : null);
+            }
+            objectCard = new GameObject("Object portrait",typeof(RectTransform),typeof(Image)).GetComponent<Image>();
+            objectCard.transform.SetParent(cards[0].transform.parent,false);
+            objectCard.rectTransform.anchorMin = objectCard.rectTransform.anchorMax = new Vector2(.5f,1);
+            objectPortrait = new TargetPortrait(objectCard,font,null);
+            objectCard.gameObject.SetActive(false);
         }
 
         private static void SetName(Image panel, string title, TMP_FontAsset font)
@@ -146,7 +182,10 @@ namespace SpaceMMO
             if (gameObject.activeSelf != visible)
                 gameObject.SetActive(visible);
             if (!seated)
+            {
+                inspected = null;
                 System.Array.Clear(pinned, 0, pinned.Length);
+            }
             if (!visible)
                 return;
 
@@ -180,7 +219,7 @@ namespace SpaceMMO
                 bool showCard = id != 0 && pinned[i];
                 cards[i].gameObject.SetActive(showCard);
                 if (showCard) cardCount++;
-                rows[i].color = cards[i].color = active ? selected : idle;
+                rows[i].color = active ? selected : idle;
                 if (id == 0)
                 {
                     rows[i].gameObject.SetActive(false);
@@ -188,8 +227,8 @@ namespace SpaceMMO
                 }
                 ref var mob = ref state.Contacts.Mobs[i];
                 distances[i].SetText("{0:0} км", Vector2.Distance(state.Position, mob.Position));
-                health[i].fillAmount = (float)mob.Armor / stats[i].armor;
-                shields[i].fillAmount = (float)mob.Shield / Mathf.Max(1, stats[i].shield);
+                if (showCard) portraits[i].Draw(Vector2.Distance(state.Position,mob.Position),active,
+                    (float)mob.Shield / Mathf.Max(1,stats[i].shield),(float)mob.Armor / stats[i].armor);
             }
 
             for (int j = 0; j < contacts.Count; j++)
@@ -201,11 +240,19 @@ namespace SpaceMMO
             }
             int columns = Mathf.Max(1, Mathf.FloorToInt((((RectTransform)transform).rect.width - 520) / 116));
             int card = 0;
+            objectCard.gameObject.SetActive(inspected != null);
+            if (inspected != null)
+            {
+                cardCount++;
+                objectCard.rectTransform.anchoredPosition = new Vector2(-(Mathf.Min(columns,cardCount)-1)*58,-60);
+                objectPortrait.Draw(Vector2.Distance(state.Position,inspected.position),false,1,1);
+                card++;
+            }
             for (int i = 0; i < cards.Length; i++)
             {
                 if (!cards[i].gameObject.activeSelf) continue;
                 int width = Mathf.Min(columns, cardCount - card / columns * columns);
-                cards[i].rectTransform.anchoredPosition = new Vector2((card % columns - (width - 1) * .5f) * 116, -35 - card / columns * 48);
+                cards[i].rectTransform.anchoredPosition = new Vector2((card % columns - (width - 1) * .5f) * 116, -60 - card / columns * 128);
                 card++;
             }
 

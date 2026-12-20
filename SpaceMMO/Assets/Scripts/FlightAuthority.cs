@@ -20,15 +20,15 @@ namespace SpaceMMO
         public SectorContacts Contacts => new(sector.States);
         public float SensorRange { get; private set; }
         private readonly FlightAuthority[] solo = new FlightAuthority[1];
-        private float safeRadius;
-        public bool Protected => (Ship.Position - berth).sqrMagnitude <= safeRadius * safeRadius;
+        private SectorDefinition layout;
+        public bool Protected => Docked || layout.Safe(Ship.Position);
         public float SectorTime => sector.Time;
         private MobDefinition startingMob;
 
-        public void ConfigureSector(Vector2[] positions, DefenseConfig[] types, float safe, float respawnDelay,
+        public void ConfigureSector(Vector2[] positions, DefenseConfig[] types, SectorDefinition definition, float respawnDelay,
             float sensorRange, MobMotion motion, DroneOrbit startOrbit = null, DefenseConfig startDefense = null, MobDefinition firstMob = null)
         {
-            safeRadius = safe;
+            layout = definition;
             startingMob = firstMob;
             sector = new SectorPatrols(ids, positions, types, drone, reserveDrone, respawnDelay, startOrbit, startDefense, firstMob, motion, Combat.EnemyGun, Combat.AlertRange);
             SensorRange = sensorRange;
@@ -41,7 +41,7 @@ namespace SpaceMMO
             sector = world.sector;
             startingMob = world.startingMob;
             SensorRange = world.SensorRange;
-            safeRadius = world.safeRadius;
+            layout = world.layout;
             Combat.Bind(sector, ShipId, startingMob);
         }
 
@@ -278,19 +278,11 @@ namespace SpaceMMO
         }
 
         public bool Docked { get; private set; }
-        private Vector2 berth;
-        private float dockRadius;
-
-        public void SetPort(Vector2 position, float radius)
-        {
-            berth = position;
-            dockRadius = radius;
-        }
 
         public void ToggleDock(ulong player)
         {
             if (Pilot != player || Pilot == NoPilot) return;
-            if (!Docked && (dockRadius <= 0 || Vector2.Distance(Ship.Position, berth) > dockRadius)) return;
+            if (!Docked && layout.StationAt(Ship.Position) == null) return;
             Docked = !Docked;
             OrbitActive = brakingAfterTargetLoss = false;
             manual = default;
