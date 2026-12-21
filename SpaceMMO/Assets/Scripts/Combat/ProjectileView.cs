@@ -28,6 +28,7 @@ namespace SpaceMMO
         private readonly RailgunConfig[] railguns;
         private readonly Transform[] railShells;
         private readonly Vector3[] lastRailEnd;
+        private readonly Vector3[] cachedStart3D;
         private readonly bool[] wasVisible;
         private readonly Transform[][] missileSalvos;
         private readonly Transform[] manualSalvo;
@@ -43,6 +44,7 @@ namespace SpaceMMO
         private float shellAge;
         private bool wasManualVisible;
         private Vector3 lastManualEnd;
+        private Vector3 cachedManualStart3D;
 
         public ProjectileView(Transform parent, Transform shell, Material incomingMaterial, RailgunConfig[] railguns,
             int count, CombatAudio audio = null, AudioClip railClip = null, AudioClip missileClip = null, GameObject impactPrefab = null)
@@ -62,6 +64,7 @@ namespace SpaceMMO
             int total = railguns.Length + count;
             railShells = new Transform[total];
             lastRailEnd = new Vector3[total];
+            cachedStart3D = new Vector3[total];
             wasVisible = new bool[total];
             missileSalvos = new Transform[railguns.Length][];
             railAges = new float[total];
@@ -213,7 +216,7 @@ namespace SpaceMMO
             if (emitSmoke) EmitSmoke(pos - tangent.normalized * 0.35f, 0.16f);
         }
 
-        public void Draw(in FlightSnapshot state, Vector3 position)
+        public void Draw(in FlightSnapshot state, Vector3 position, Vector3 weaponMuzzleWorld, Vector3 shipRight, PatrolPresentation patrols = null)
         {
             float dt = Time.deltaTime;
             impacts.Update(dt);
@@ -223,7 +226,7 @@ namespace SpaceMMO
             if (emitSmokeTick) smokeTimer = 0.055f;
 
             bool manualMissile = railguns.Length > 0 && railguns[0] != null && railguns[0].kind == WeaponKind.Missile;
-            UpdateShell(state, position.y, manualMissile, emitSmokeTick);
+            UpdateShell(state, weaponMuzzleWorld, manualMissile, emitSmokeTick);
 
             for (int i = 0; i < railShells.Length; i++)
             {
@@ -238,6 +241,22 @@ namespace SpaceMMO
                 float travel = incoming ? rail.Travel : gun != null ? gun.travel : 0f;
                 bool visible = rail.Sequence > 0 && age < travel && travel > .001f;
                 bool isMissile = !incoming && gun != null && gun.kind == WeaponKind.Missile;
+
+                if (newShot)
+                {
+                    if (incoming)
+                    {
+                        int mobIndex = i - railguns.Length;
+                        var m = patrols != null && mobIndex >= 0 && mobIndex < state.Contacts.Mobs.Length ? patrols.Model(mobIndex) : null;
+                        float mobY = mobIndex >= 0 && mobIndex < state.Contacts.Mobs.Length ? state.Contacts.Mobs[mobIndex].Altitude : position.y;
+                        cachedStart3D[i] = m != null ? m.position + Vector3.up * 0.25f : new Vector3(rail.Origin.x, mobY + 0.25f, rail.Origin.y);
+                    }
+                    else
+                    {
+                        float lat = (i - (railguns.Length - 1) * 0.5f) * 0.42f;
+                        cachedStart3D[i] = weaponMuzzleWorld + shipRight * lat;
+                    }
+                }
 
                 if (wasVisible[i] && !visible)
                     impacts.Spawn(lastRailEnd[i], isMissile ? 1.85f : 0.95f,
@@ -266,11 +285,10 @@ namespace SpaceMMO
                     if (isMissile && visible)
                     {
                         int row = state.Contacts.Row(rail.Target);
-                        float startY = position.y + .25f;
                         bool liveMob = row > 0 && state.Contacts.Mobs[row - 1].Id != 0;
                         float endY = liveMob ? state.Contacts.Mobs[row - 1].Altitude : position.y;
                         Vector2 end2D = liveMob ? state.Contacts.Mobs[row - 1].Position : rail.End;
-                        Vector3 start3D = new(rail.Origin.x, startY, rail.Origin.y);
+                        Vector3 start3D = cachedStart3D[i];
                         Vector3 end3D = new(end2D.x, endY, end2D.y);
                         lastRailEnd[i] = end3D;
                         Vector3 right = Vector3.Cross(Vector3.up, (end3D - start3D).normalized);
@@ -289,24 +307,19 @@ namespace SpaceMMO
 
                 if (!visible) continue;
                 float prog = Mathf.Clamp01(age / travel);
-                float sy, ey;
+                float ey;
                 if (incoming)
                 {
-                    int mobIndex = i - railguns.Length;
-                    float mobY = mobIndex >= 0 && mobIndex < state.Contacts.Mobs.Length
-                        ? state.Contacts.Mobs[mobIndex].Altitude : 0f;
                     if (rail.Target != 0) rail.End = new Vector2(position.x, position.z);
-                    sy = mobY + .15f;
-                    ey = rail.Target != 0 ? position.y + .2f : position.y;
+                    ey = rail.Target != 0 ? position.y + .35f : position.y;
                 }
                 else
                 {
                     int row = state.Contacts.Row(rail.Target);
-                    sy = position.y + .2f;
                     ey = row > 0 ? state.Contacts.Mobs[row - 1].Altitude : position.y;
                 }
 
-                Vector3 s3D = new(rail.Origin.x, sy, rail.Origin.y);
+                Vector3 s3D = cachedStart3D[i];
                 Vector3 e3D = new(rail.End.x, ey, rail.End.y);
                 lastRailEnd[i] = e3D;
                 Vector3 delta = e3D - s3D;
@@ -315,9 +328,10 @@ namespace SpaceMMO
             }
         }
 
-        private void UpdateShell(in FlightSnapshot state, float shipY, bool asMissileSalvo, bool emitSmokeTick)
+        private void UpdateShell(in FlightSnapshot state, Vector3 weaponMuzzleWorld, bool asMissileSalvo, bool emitSmokeTick)
         {
             bool newShot = displayedShot != state.ShotId && state.ShotId != 0;
+            if (newShot) cachedManualStart3D = weaponMuzzleWorld;
             if (displayedShot != state.ShotId)
             {
                 displayedShot = state.ShotId;
@@ -345,7 +359,7 @@ namespace SpaceMMO
             if (!visible) return;
 
             float progress = Mathf.Clamp01(shellAge / state.ShotFlightTime);
-            Vector3 start3D = new(state.ShotOrigin.x, shipY + .6f, state.ShotOrigin.y);
+            Vector3 start3D = cachedManualStart3D;
             Vector3 end3D = new(state.ShotEnd.x, state.ShotEndY, state.ShotEnd.y);
             lastManualEnd = end3D;
             if (asMissileSalvo)

@@ -1,5 +1,17 @@
 # Журнал версий SpaceMMO
 
+## v0.3.1 — 2026-12-21
+- **Исправление FPS в Главном меню, Ангаре и бою (30 FPS → 135–147 FPS)**:
+  - `PrototypeFlight.OpenMainMenu()`: отключены фоновые камеры (`flightCamera`, `interiorCamera`, `windowCamera`) пока открыто Главное меню или Ангар.
+  - `MainMenuUi.cs`, `HangarMenu.cs`, `ContactPreview.cs`: отключён ежекадровый URP-рендер превью-камер (`enabled = false`, `RenderShadows/Depth/Color/PostProcessing = Off`, ручной `camera.Render()` на `20–25 Гц` и при перетаскивании). Замер в Unity CLI: Главное меню `7.42 мс (134.8 FPS)`, тактический полёт с 3D-превью `6.79 мс (147.2 FPS)`.
+- **Чёткие прямоугольные полосы Щит/Броня без капсульных обрезков**:
+  - `PrototypeMinimap.cs`: сброшены округлые спрайты у `shipShield`/`shipArmor`, тёмный фон трека и корректные отступы текста — полосы ровно заполняют `100%` рамки.
+- **Точная центровка кольца дальности, вылет снарядов из оружия и отступ карточек целей**:
+  - `PrototypeFlight.cs`: вычислен локальный визуальный центр корпуса `shipVisualCenterLocal`, кольцо дальности и изометрическая камера центрируются ровно на визуальном центре корабля (`ringScreen: (0.50, 0.51)`, `shipVisScreen: (0.50, 0.51)`).
+  - `ProjectileView.cs`: выстрелы игрока кэшируют точку вылета прямо от `turretMount` (`weaponMuzzleWorld`), а выстрелы НПС — от 3D-модели атакующего корабля (`patrols.Model(i)`).
+  - `CrewOverview.cs`: верхний ряд захваченных целей опущен до `y = -64` (`maxCardTopY = 483 < 491`), верхнее кольцо цели больше не обрезается краем экрана.
+  - Проверка Unity CLI (`recompile`, Play Mode, `console status`): `errors: 0, consoleErrors: 0, consoleWarnings: 0, compilationFailed: false`.
+
 ## v0.3.0 — 2026-12-21
 - **Исправление NRE при выходе из Главного меню, переименование в `Ships` и «Точка спавна»**:
   - `PrototypeNetwork.cs`: инициализация `manager` в `Awake` и проверка `manager == null` в `StopSession` (убран `NullReferenceException` при выходе из Главного меню).

@@ -105,14 +105,16 @@ namespace SpaceMMO
             {
                 var trackImg = defenseBox.Find(trackName)?.GetComponent<Image>();
                 if (trackImg == null)
-                    trackImg = EveUi.Box(defenseBox, trackName, new Vector2(-28f, y), new Vector2(190f, 17f), new Color(.05f, .09f, .14f, .98f));
+                    trackImg = EveUi.Box(defenseBox, trackName, new Vector2(-28f, y), new Vector2(190f, 17f), new Color(.04f, .08f, .13f, .98f));
+                trackImg.sprite = null;
                 var trt = trackImg.rectTransform;
                 trt.anchoredPosition = new Vector2(-28f, y);
                 trt.sizeDelta = new Vector2(190f, 17f);
-                trackImg.color = new Color(.05f, .09f, .14f, .98f);
-                EveUi.AddBorder(trt, new Color(.18f, .42f, .56f, .9f), 1f);
+                trackImg.color = new Color(.04f, .08f, .13f, .98f);
+                EveUi.AddBorder(trt, new Color(.16f, .40f, .55f, .95f), 1f);
 
-                trail = EveUi.Box(trt, trackName + " Trail", Vector2.zero, new Vector2(188f, 15f), new Color(1f, 1f, 1f, .55f));
+                trail = EveUi.Box(trt, trackName + " Trail", Vector2.zero, new Vector2(188f, 15f), new Color(1f, 1f, 1f, .42f));
+                trail.sprite = null;
                 trail.type = Image.Type.Filled;
                 trail.fillMethod = Image.FillMethod.Horizontal;
                 trail.fillOrigin = (int)Image.OriginHorizontal.Left;
@@ -122,14 +124,25 @@ namespace SpaceMMO
                 frt.anchorMin = frt.anchorMax = new Vector2(.5f, .5f);
                 frt.anchoredPosition = Vector2.zero;
                 frt.sizeDelta = new Vector2(188f, 15f);
+                fill.sprite = null;
                 fill.color = fillColor;
                 fill.type = Image.Type.Filled;
                 fill.fillMethod = Image.FillMethod.Horizontal;
                 fill.fillOrigin = (int)Image.OriginHorizontal.Left;
                 frt.SetAsLastSibling();
 
-                EveUi.Text(trt, font, title, new Vector2(-58f, 0f), new Vector2(64f, 15f), 9.5f, new Color(.90f, .96f, 1f), TextAlignmentOptions.Left).rectTransform.SetAsLastSibling();
-                valueLbl = EveUi.Text(trt, font, "0 / 0", new Vector2(30f, 0f), new Vector2(118f, 15f), 10f, Color.white, TextAlignmentOptions.Right);
+                var lbl = EveUi.Text(trt, font, title, Vector2.zero, Vector2.zero, 9.5f, new Color(.92f, .97f, 1f), TextAlignmentOptions.Left);
+                lbl.rectTransform.anchorMin = Vector2.zero;
+                lbl.rectTransform.anchorMax = Vector2.one;
+                lbl.rectTransform.offsetMin = new Vector2(6f, 0f);
+                lbl.rectTransform.offsetMax = new Vector2(-6f, 0f);
+                lbl.rectTransform.SetAsLastSibling();
+
+                valueLbl = EveUi.Text(trt, font, "0 / 0", Vector2.zero, Vector2.zero, 10f, Color.white, TextAlignmentOptions.Right);
+                valueLbl.rectTransform.anchorMin = Vector2.zero;
+                valueLbl.rectTransform.anchorMax = Vector2.one;
+                valueLbl.rectTransform.offsetMin = new Vector2(6f, 0f);
+                valueLbl.rectTransform.offsetMax = new Vector2(-6f, 0f);
                 valueLbl.rectTransform.SetAsLastSibling();
             }
 

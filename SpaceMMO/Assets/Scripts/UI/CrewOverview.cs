@@ -339,7 +339,7 @@ namespace SpaceMMO
             {
                 cardCount++;
                 objectCard.rectTransform.anchorMin = objectCard.rectTransform.anchorMax = new Vector2(1f, 1f);
-                objectCard.rectTransform.anchoredPosition = new Vector2(-296f, -48f);
+                objectCard.rectTransform.anchoredPosition = new Vector2(-292f, -64f);
                 objectPortrait.Draw(Vector2.Distance(state.Position,inspected.position),false,1,1);
                 card++;
             }
@@ -354,7 +354,7 @@ namespace SpaceMMO
                 cards[i].rectTransform.anchorMin = cards[i].rectTransform.anchorMax = new Vector2(1f, 1f);
                 int col = card % 4;
                 int rowSlot = card / 4;
-                cards[i].rectTransform.anchoredPosition = new Vector2(-296f - col * 82f, -48f - rowSlot * 88f);
+                cards[i].rectTransform.anchoredPosition = new Vector2(-292f - col * 82f, -64f - rowSlot * 90f);
                 card++;
             }
 

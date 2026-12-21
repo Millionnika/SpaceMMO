@@ -63,6 +63,7 @@ namespace SpaceMMO
 
         private LineRenderer rangeRing;
         private float targetOrthoSize;
+        private Vector3 shipVisualCenterLocal;
 
         private Vector3 cameraOffset;
         private float pitch;
@@ -412,6 +413,9 @@ namespace SpaceMMO
             transform.Find("Control Hints HUD")?.gameObject.SetActive(false);
             hudRoot ??= GameObject.Find("Prototype HUD");
             if (hudRoot != null) hudRoot.SetActive(false);
+            if (flightCamera != null) flightCamera.gameObject.SetActive(false);
+            if (interiorCamera != null) interiorCamera.gameObject.SetActive(false);
+            if (windowCamera != null) windowCamera.enabled = false;
             int sh = shipDefense != null ? shipDefense.shield : 0;
             mainMenu = new MainMenuUi(transform, inventoryFont, ship,
                 onPlay: () =>
@@ -576,6 +580,7 @@ namespace SpaceMMO
             flightFarClip = Mathf.Max(flightCamera.farClipPlane, 320f);
             flightCamera.farClipPlane = flightFarClip;
             targetOrthoSize = Mathf.Max(8f, flightCamera.orthographicSize);
+            shipVisualCenterLocal = ComputeShipVisualCenter();
             rangeRing = CreateRangeRing(gunRange);
             sectorFarClip = Mathf.Max(flightFarClip, sector.size.magnitude);
             OptimizeCockpitCameras();
@@ -616,6 +621,22 @@ namespace SpaceMMO
                 pendingNetworkStart = null;
                 pending.Invoke();
             }
+        }
+
+        private Vector3 ComputeShipVisualCenter()
+        {
+            if (ship == null) return Vector3.zero;
+            var b = new Bounds(ship.position, Vector3.zero);
+            bool has = false;
+            foreach (var r in ship.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r is ParticleSystemRenderer || r.GetComponent<ShipShieldEffect>() != null) continue;
+                string n = r.name;
+                if (n.Contains("CoreFlame") || n.Contains("OuterPlume") || n.Contains("GlowHalo")) continue;
+                if (!has) { b = r.bounds; has = true; }
+                else b.Encapsulate(r.bounds);
+            }
+            return has ? ship.InverseTransformPoint(b.center) : Vector3.zero;
         }
 
         private LineRenderer CreateRangeRing(float radius)
@@ -1229,7 +1250,8 @@ namespace SpaceMMO
                 UpdateGunCamera();
             else
             {
-                flightCamera.transform.position = new Vector3(ship.position.x, 0f, ship.position.z) + cameraOffset;
+                Vector3 shipCenter = ship.TransformPoint(shipVisualCenterLocal);
+                flightCamera.transform.position = new Vector3(shipCenter.x, shipCenter.y * 0.65f, shipCenter.z) + cameraOffset;
                 if (tacticalView && targetOrthoSize > 1f)
                     flightCamera.orthographicSize = Mathf.Lerp(flightCamera.orthographicSize, targetOrthoSize, 1f - Mathf.Exp(-12f * Time.deltaTime));
             }
@@ -1237,7 +1259,11 @@ namespace SpaceMMO
             {
                 bool showRing = tacticalView && !sight && !state.Docked && (piloting || gunning);
                 if (rangeRing.gameObject.activeSelf != showRing) rangeRing.gameObject.SetActive(showRing);
-                if (showRing) rangeRing.transform.position = new Vector3(ship.position.x, ship.position.y + 0.04f, ship.position.z);
+                if (showRing)
+                {
+                    Vector3 shipCenter = ship.TransformPoint(shipVisualCenterLocal);
+                    rangeRing.transform.SetPositionAndRotation(shipCenter, Quaternion.identity);
+                }
             }
             fleetView.Draw(network, blend);
             traffic.Draw(state.SectorTime);
@@ -1267,7 +1293,10 @@ namespace SpaceMMO
                 ref var mob = ref state.Contacts.Mobs[i];
                 ShowLead(leadMarkers[i], mob.Lead, mob.Position, state, mob.Id != 0);
             }
-            projectiles.Draw(state, position);
+            Vector3 muzzleWorld = exteriorLayout != null && exteriorLayout.turretMount != null
+                ? exteriorLayout.turretMount.position
+                : ship.TransformPoint(shipVisualCenterLocal + new Vector3(0f, 0.45f, 0.85f));
+            projectiles.Draw(state, position, muzzleWorld, ship.right, patrolPresentation);
             if (piloting || gunning)
             {
                 Vector2 point = new Vector2(position.x, position.z);

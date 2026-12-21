@@ -32,6 +32,8 @@ namespace SpaceMMO
         public bool Contains(Vector2 cursor) => panel.gameObject.activeInHierarchy &&
             RectTransformUtility.RectangleContainsScreenPoint(panel, cursor);
 
+        private float previewTimer;
+
         private void Initialize(TMP_FontAsset font)
         {
             texture = new RenderTexture(384, 256, 16);
@@ -44,6 +46,15 @@ namespace SpaceMMO
             view.allowHDR = false;
             view.allowMSAA = false;
             view.useOcclusionCulling = false;
+            view.enabled = false;
+            if (view.TryGetComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>(out var uac))
+            {
+                uac.renderShadows = false;
+                uac.renderPostProcessing = false;
+                uac.antialiasing = UnityEngine.Rendering.Universal.AntialiasingMode.None;
+                uac.requiresColorOption = UnityEngine.Rendering.Universal.CameraOverrideOption.Off;
+                uac.requiresDepthOption = UnityEngine.Rendering.Universal.CameraOverrideOption.Off;
+            }
             var strip = new GameObject("Contact title", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
             strip.color = new Color(.02f, .05f, .09f, .86f);
             strip.raycastTarget = false;
@@ -130,7 +141,7 @@ namespace SpaceMMO
         internal void Display(int target, Transform model, string title, TMP_FontAsset font, bool blocked)
         {
             bool visible = target != 0 && model != null && !blocked && gameObject.activeInHierarchy;
-            if (view != null) view.enabled = visible;
+            if (view != null) view.enabled = false;
             if (!visible)
             {
                 dragging = false;
@@ -148,6 +159,7 @@ namespace SpaceMMO
 
             if (view == null) Initialize(font);
             if (contactName.text != title) contactName.text = title;
+            bool forceRender = false;
             if (current != target || lastSourceModel != model)
             {
                 current = target;
@@ -157,6 +169,7 @@ namespace SpaceMMO
                 elevation = 22f;
                 distance = desiredDistance = Mathf.Clamp(previewRadius * 2.4f, 2.5f, initialDistance * 1.4f);
                 dragging = false;
+                forceRender = true;
             }
 
             HandlePointer();
@@ -164,6 +177,14 @@ namespace SpaceMMO
             distance = Mathf.Lerp(distance, desiredDistance, 1f - Mathf.Exp(-16f * Time.unscaledDeltaTime));
             var rotation = Quaternion.Euler(elevation, yaw, 0f);
             view.transform.SetPositionAndRotation(IsolationOrigin - rotation * Vector3.forward * distance, rotation);
+
+            // Рендерим превью вручную только при перетаскивании или на 20 Гц, чтобы вторая URP-камера не резала FPS.
+            previewTimer -= Time.unscaledDeltaTime;
+            if (forceRender || dragging || previewTimer <= 0f)
+            {
+                previewTimer = 0.05f;
+                view.Render();
+            }
         }
 
         private void HandlePointer()

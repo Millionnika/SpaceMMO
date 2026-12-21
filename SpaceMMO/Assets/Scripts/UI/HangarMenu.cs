@@ -20,6 +20,7 @@ namespace SpaceMMO
         private readonly RenderTexture texture;
         private Transform model;
         private int index;
+        private float renderTimer;
 
         private readonly int baseShield;
 
@@ -64,6 +65,19 @@ namespace SpaceMMO
             camera.clearFlags = CameraClearFlags.SolidColor;
             camera.backgroundColor = EveUi.SubPanelBg;
             camera.farClipPlane = 100;
+            camera.cullingMask = 1;
+            camera.allowHDR = false;
+            camera.allowMSAA = false;
+            camera.useOcclusionCulling = false;
+            camera.enabled = false;
+            if (camera.TryGetComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>(out var uac))
+            {
+                uac.renderShadows = false;
+                uac.renderPostProcessing = false;
+                uac.antialiasing = UnityEngine.Rendering.Universal.AntialiasingMode.None;
+                uac.requiresColorOption = UnityEngine.Rendering.Universal.CameraOverrideOption.Off;
+                uac.requiresDepthOption = UnityEngine.Rendering.Universal.CameraOverrideOption.Off;
+            }
             camera.targetTexture = texture;
 
             var infoPanel = EveUi.Box(frame, "Specs", new Vector2(236, 4), new Vector2(412, 376), EveUi.SubPanelBg).rectTransform;
@@ -115,6 +129,7 @@ namespace SpaceMMO
             foreach (var mesh in model.GetComponentsInChildren<MeshRenderer>()) bounds.Encapsulate(mesh.bounds);
             model.position += model.position - bounds.center;
             camera.orthographicSize = Mathf.Max(.1f, bounds.extents.magnitude * 1.08f);
+            camera.Render();
         }
 
         public HullDefinition Tick()
@@ -136,6 +151,12 @@ namespace SpaceMMO
             if (StepBtn(prev, prevBg, prevBorder, prevText, ref prevHover) || kb?.leftArrowKey.wasPressedThisFrame == true) Select(index - 1);
             if (StepBtn(next, nextBg, nextBorder, nextText, ref nextHover) || kb?.rightArrowKey.wasPressedThisFrame == true) Select(index + 1);
             model.Rotate(Vector3.up, Time.unscaledDeltaTime * 8);
+            renderTimer -= Time.unscaledDeltaTime;
+            if (renderTimer <= 0f)
+            {
+                renderTimer = 0.04f;
+                camera.Render();
+            }
             BackPressed = StepBtn(back, backBg, backBorder, backText, ref backHover) || kb?.escapeKey.wasPressedThisFrame == true;
             return StepBtn(enter, enterBg, enterBorder, enterText, ref enterHover) || kb?.enterKey.wasPressedThisFrame == true ? owned[index] : null;
         }

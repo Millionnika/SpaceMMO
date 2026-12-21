@@ -25,6 +25,7 @@ namespace SpaceMMO
         private readonly Transform fallbackModel;
         private Transform previewModel;
         private Page page;
+        private float renderTimer;
 
         public bool Open => root != null && root.activeSelf;
 
@@ -144,8 +145,19 @@ namespace SpaceMMO
             previewCamera.clearFlags = CameraClearFlags.SolidColor;
             previewCamera.backgroundColor = EveUi.SubPanelBg;
             previewCamera.farClipPlane = 80;
+            previewCamera.cullingMask = 1;
             previewCamera.allowHDR = false;
             previewCamera.allowMSAA = false;
+            previewCamera.useOcclusionCulling = false;
+            previewCamera.enabled = false;
+            if (previewCamera.TryGetComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>(out var uac))
+            {
+                uac.renderShadows = false;
+                uac.renderPostProcessing = false;
+                uac.antialiasing = UnityEngine.Rendering.Universal.AntialiasingMode.None;
+                uac.requiresColorOption = UnityEngine.Rendering.Universal.CameraOverrideOption.Off;
+                uac.requiresDepthOption = UnityEngine.Rendering.Universal.CameraOverrideOption.Off;
+            }
             previewCamera.targetTexture = previewTexture;
 
             playBtn.SetClickHandler(onPlay);
@@ -234,16 +246,18 @@ namespace SpaceMMO
             foreach (var mr in previewModel.GetComponentsInChildren<MeshRenderer>()) bounds.Encapsulate(mr.bounds);
             previewModel.position += previewModel.position - bounds.center;
             previewCamera.orthographicSize = Mathf.Max(.2f, bounds.extents.magnitude * 1.15f);
+            if (Open) previewCamera.Render();
         }
 
         public void SetVisible(bool visible, string status = null)
         {
             if (root != null && root.activeSelf != visible) root.SetActive(visible);
-            if (previewCamera != null) previewCamera.enabled = visible;
+            if (previewCamera != null) previewCamera.enabled = false;
             if (visible)
             {
                 ShowPage(Page.Root);
                 RefreshSettings();
+                renderTimer = 0f;
             }
             if (!string.IsNullOrEmpty(status) && mpStatus != null) mpStatus.text = status;
         }
@@ -253,6 +267,15 @@ namespace SpaceMMO
             if (!Open) return;
             if (mpStatus != null && mpStatus.text != status) mpStatus.text = status;
             if (previewModel != null) previewModel.Rotate(0f, 18f * Time.unscaledDeltaTime, 0f, Space.World);
+            if (previewCamera != null)
+            {
+                renderTimer -= Time.unscaledDeltaTime;
+                if (renderTimer <= 0f)
+                {
+                    renderTimer = 0.04f;
+                    previewCamera.Render();
+                }
+            }
         }
 
         public void Dispose()
