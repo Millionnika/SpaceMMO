@@ -239,8 +239,9 @@ namespace SpaceMMO.EditorTools
                 hintsTr = hgo.transform;
             }
             EnsurePlate(hintsTr, "Interaction Prompt", new Vector2(.5f, 0f), new Vector2(0f, 148f), new Vector2(440f, 34f), font, 15f, t.borderHover, t.panelBg, "", false);
-            EnsurePlate(hintsTr, "Control Bar", new Vector2(.5f, 0f), new Vector2(0f, 13f), new Vector2(780f, 22f), font, 11.5f, t.borderIdle, t.panelBg, "[WASD] Тяга  ·  [Мышь] Обзор  ·  [E] Пульт  ·  [Esc] Меню", true);
+            EnsurePlate(hintsTr, "Control Bar", new Vector2(.5f, 0f), new Vector2(0f, 13f), new Vector2(860f, 22f), font, 11.5f, t.borderIdle, t.panelBg, "[WASD] Тяга  ·  [Мышь] Обзор  ·  [E] Пульт  ·  [I] Модули  ·  [Esc] Меню", true);
             EnsurePlate(hintsTr, "Menu Button", new Vector2(0f, 1f), new Vector2(214f, -25f), new Vector2(78f, 26f), font, 12.5f, t.borderIdle, t.buttonIdle, "МЕНЮ", true, raycast: true);
+            EnsurePlate(hintsTr, "Cargo Button", new Vector2(0f, 1f), new Vector2(308f, -25f), new Vector2(96f, 26f), font, 12f, t.borderIdle, t.buttonIdle, "МОДУЛИ [I]", true, raycast: true);
 
             // 2. Overview Panel на сцене (под камерой выбранного объекта)
             var co = hudGo.GetComponentInChildren<CrewOverview>(true);
@@ -285,10 +286,11 @@ namespace SpaceMMO.EditorTools
 
             // 3. Main Menu Canvas на сцене (полностью редактируемый)
             var mmExisting = pf.transform.Find("Main Menu Canvas");
-            if (mmExisting == null)
+            if (mmExisting == null || mmExisting.Find("Main Frame/Menu Column/Root Page/Btn Continue") == null)
             {
+                if (mmExisting != null) Object.DestroyImmediate(mmExisting.gameObject);
                 var dummyShip = FindAnyObjectByType<SpaceBody>(FindObjectsInactive.Include)?.transform;
-                var tmpMenu = new MainMenuUi(pf.transform, font, dummyShip, () => { }, () => { }, () => { }, () => { }, () => { }, () => { });
+                var tmpMenu = new MainMenuUi(pf.transform, font, dummyShip, () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { });
                 var mmTr = pf.transform.Find("Main Menu Canvas");
                 if (mmTr != null)
                 {

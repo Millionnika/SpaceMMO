@@ -20,7 +20,7 @@ namespace SpaceMMO
 
         public bool Open => root.activeSelf;
 
-        public GameMenu(Transform parent, TMP_FontAsset font, Action host, Action join, Action crew, Action disconnect, Action toMainMenu, Action quit)
+        public GameMenu(Transform parent, TMP_FontAsset font, Action resume, Action openInventory, Action host, Action join, Action crew, Action disconnect, Action toMainMenu, Action quit)
         {
             var existing = parent.Find("Game menu")?.gameObject;
             if (existing != null) UnityEngine.Object.Destroy(existing);
@@ -74,11 +74,12 @@ namespace SpaceMMO
 
             mainRows = new[]
             {
-                new MenuRow(main.transform, font, "ПРОДОЛЖИТЬ", 116, Hide),
-                new MenuRow(main.transform, font, "НАСТРОЙКИ", 62, () => SelectPage(Page.Settings)),
-                new MenuRow(main.transform, font, "МУЛЬТИПЛЕЕР", 8, () => SelectPage(Page.Multiplayer)),
-                new MenuRow(main.transform, font, "В ГЛАВНОЕ МЕНЮ", -76, () => { Hide(); toMainMenu?.Invoke(); }),
-                new MenuRow(main.transform, font, "ВЫХОД", -136, quit, danger: true)
+                new MenuRow(main.transform, font, "ПРОДОЛЖИТЬ", 132, () => (resume ?? Hide)()),
+                new MenuRow(main.transform, font, "ИНВЕНТАРЬ И МОДУЛИ", 82, () => { Hide(); openInventory?.Invoke(); }),
+                new MenuRow(main.transform, font, "НАСТРОЙКИ", 32, () => SelectPage(Page.Settings)),
+                new MenuRow(main.transform, font, "МУЛЬТИПЛЕЕР", -18, () => SelectPage(Page.Multiplayer)),
+                new MenuRow(main.transform, font, "В ГЛАВНОЕ МЕНЮ", -84, () => { Hide(); toMainMenu?.Invoke(); }),
+                new MenuRow(main.transform, font, "ВЫХОД", -138, quit, danger: true)
             };
 
             status = EveUi.Text(multiplayer.transform, font, "", new Vector2(0, 130), new Vector2(250, 24), 13, EveUi.Accent);

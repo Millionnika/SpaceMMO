@@ -18,7 +18,7 @@ MonoBehaviour:
     +20"
   icon: {fileID: 0}
   cargoType: 0
-  rarity: 0
+  rarity: 1
   stackLimit: 1
   blueprintResult: {fileID: 0}
   slot: 4
@@ -26,5 +26,5 @@ MonoBehaviour:
   weapon: {fileID: 0}
   speedBonus: 0
   accelerationBonus: 0
-  shieldBonus: 0
+  shieldBonus: 20
   armorBonus: 0

@@ -22,20 +22,27 @@ namespace SpaceMMO
         private readonly Image menuBg;
         private readonly Image[] menuBorders;
         private readonly TMP_Text menuText;
+        private readonly RectTransform cargoBtn;
+        private readonly Image cargoBg;
+        private readonly Image[] cargoBorders;
+        private readonly TMP_Text cargoText;
         private readonly Image[] actionBorders, barBorders;
         private readonly Action onMenuClick;
+        private readonly Action onCargoClick;
 
         private string lastAction = string.Empty;
         private string lastBar = string.Empty;
-        private float menuHover;
+        private float menuHover, cargoHover;
         private float lastScale = -1f;
 
-        public ControlHintsHud(Transform parent, TMP_FontAsset font, Action onMenu)
+        public ControlHintsHud(Transform parent, TMP_FontAsset font, Action onMenu, Action onInventory = null)
         {
             onMenuClick = onMenu;
+            onCargoClick = onInventory;
             var existingGo = parent.Find("Control Hints HUD")?.gameObject;
             if (existingGo != null && existingGo.transform.Find("Interaction Prompt") != null
-                && existingGo.transform.Find("Control Bar") != null && existingGo.transform.Find("Menu Button") != null)
+                && existingGo.transform.Find("Control Bar") != null && existingGo.transform.Find("Menu Button") != null
+                && existingGo.transform.Find("Cargo Button") != null)
             {
                 root = existingGo.GetComponent<RectTransform>();
                 canvas = existingGo.GetComponent<Canvas>();
@@ -49,6 +56,10 @@ namespace SpaceMMO
                 menuBg = menuBtn.GetComponent<Image>();
                 menuText = menuBtn.GetComponentInChildren<TMP_Text>(true);
                 menuBorders = FindBorders(menuBtn);
+                cargoBtn = existingGo.transform.Find("Cargo Button") as RectTransform;
+                cargoBg = cargoBtn.GetComponent<Image>();
+                cargoText = cargoBtn.GetComponentInChildren<TMP_Text>(true);
+                cargoBorders = FindBorders(cargoBtn);
                 actionPrompt.gameObject.SetActive(false);
                 return;
             }
@@ -68,19 +79,31 @@ namespace SpaceMMO
             (actionPrompt, actionText, actionBorders) = CreatePlate("Interaction Prompt", new Vector2(.5f, 0f), new Vector2(0f, 148f), new Vector2(440f, 34f), font, 15, EveUi.BorderHover);
             actionPrompt.gameObject.SetActive(false);
 
-            (bar, barText, barBorders) = CreatePlate("Control Bar", new Vector2(.5f, 0f), new Vector2(0f, 13f), new Vector2(780f, 22f), font, 11.5f, EveUi.BorderIdle);
+            (bar, barText, barBorders) = CreatePlate("Control Bar", new Vector2(.5f, 0f), new Vector2(0f, 13f), new Vector2(860f, 22f), font, 11.5f, EveUi.BorderIdle);
 
-            // Кнопка «МЕНЮ» справа от компактной миникарты в левом верхнем углу (как в референсе EVE).
+            // Кнопки «МЕНЮ» и «МОДУЛИ [I]» справа от миникарты в левом верхнем углу.
             (menuBtn, menuText, menuBorders) = CreatePlate("Menu Button", new Vector2(0f, 1f), new Vector2(214f, -25f), new Vector2(78f, 26f), font, 12.5f, EveUi.BorderIdle);
             menuText.text = "МЕНЮ";
             menuBg = menuBtn.GetComponent<Image>();
             menuBg.color = EveUi.ButtonIdle;
             menuBg.raycastTarget = true;
 
+            (cargoBtn, cargoText, cargoBorders) = CreatePlate("Cargo Button", new Vector2(0f, 1f), new Vector2(308f, -25f), new Vector2(96f, 26f), font, 12f, EveUi.BorderIdle);
+            cargoText.text = "МОДУЛИ [I]";
+            cargoBg = cargoBtn.GetComponent<Image>();
+            cargoBg.color = EveUi.ButtonIdle;
+            cargoBg.raycastTarget = true;
+
             actionPrompt.SetParent(root, false);
             bar.SetParent(root, false);
             menuBtn.SetParent(root, false);
+            cargoBtn.SetParent(root, false);
         }
+
+        public bool Contains(Vector2 point) =>
+            root != null && root.gameObject.activeInHierarchy &&
+            (RectTransformUtility.RectangleContainsScreenPoint(menuBtn, point) ||
+             (cargoBtn != null && RectTransformUtility.RectangleContainsScreenPoint(cargoBtn, point)));
 
         private static Image[] FindBorders(RectTransform rect)
         {
@@ -139,6 +162,7 @@ namespace SpaceMMO
             Apply(actionBorders);
             Apply(barBorders);
             Apply(menuBorders);
+            Apply(cargoBorders);
         }
 
         public void Update(bool visible, string interactionPrompt, bool piloting, bool gunning, bool sight, bool tacticalView)
@@ -157,6 +181,14 @@ namespace SpaceMMO
                 EveUi.AnimateButton(menuBtn, menuBg, menuBorders, menuText, over, mouse.leftButton.isPressed, true, false, ref menuHover);
                 if (over && mouse.leftButton.wasPressedThisFrame)
                     onMenuClick?.Invoke();
+
+                if (cargoBtn != null)
+                {
+                    bool overCargo = RectTransformUtility.RectangleContainsScreenPoint(cargoBtn, ptr);
+                    EveUi.AnimateButton(cargoBtn, cargoBg, cargoBorders, cargoText, overCargo, mouse.leftButton.isPressed, true, false, ref cargoHover);
+                    if (overCargo && mouse.leftButton.wasPressedThisFrame)
+                        onCargoClick?.Invoke();
+                }
             }
 
             bool showAction = !string.IsNullOrEmpty(interactionPrompt);
@@ -175,15 +207,15 @@ namespace SpaceMMO
 
             string barMsg;
             if (sight)
-                barMsg = "<color=#63ECD7>[ЛКМ]</color> Выстрел  ·  <color=#63ECD7>[Space]</color> Авто  ·  <color=#63ECD7>[Tab]</color> Цель  ·  <color=#63ECD7>[Alt]</color> Курсор  ·  <color=#63ECD7>[G]</color> Выход  ·  <color=#63ECD7>[E]</color> Встать";
+                barMsg = "<color=#63ECD7>[ЛКМ]</color> Выстрел  ·  <color=#63ECD7>[Space]</color> Авто  ·  <color=#63ECD7>[Tab]</color> Цель  ·  <color=#63ECD7>[Alt]</color> Курсор  ·  <color=#63ECD7>[I]</color> Модули  ·  <color=#63ECD7>[G]</color> Выход";
             else if (gunning)
-                barMsg = "<color=#63ECD7>[G]</color> Прицел  ·  <color=#63ECD7>[Space]</color> Авто  ·  <color=#63ECD7>[Tab]</color> Цель  ·  <color=#63ECD7>[E]</color> Встать";
+                barMsg = "<color=#63ECD7>[G]</color> Прицел  ·  <color=#63ECD7>[Space]</color> Авто  ·  <color=#63ECD7>[Tab]</color> Цель  ·  <color=#63ECD7>[I]</color> Модули  ·  <color=#63ECD7>[E]</color> Встать";
             else if (piloting && tacticalView)
-                barMsg = "<color=#63ECD7>[ЛКМ]</color> Курс/Цель  ·  <color=#63ECD7>[Колесо]</color> Зум  ·  <color=#63ECD7>[WASD]</color> Тяга  ·  <color=#63ECD7>[Q/C]</color> Высота  ·  <color=#63ECD7>[V]</color> Кабина  ·  <color=#63ECD7>[O/1-3]</color> Орбита  ·  <color=#63ECD7>[E]</color> Встать";
+                barMsg = "<color=#63ECD7>[ЛКМ]</color> Курс/Цель  ·  <color=#63ECD7>[Колесо]</color> Зум  ·  <color=#63ECD7>[WASD]</color> Тяга  ·  <color=#63ECD7>[V]</color> Кабина  ·  <color=#63ECD7>[O/1-3]</color> Орбита  ·  <color=#63ECD7>[I]</color> Модули";
             else if (piloting)
-                barMsg = "<color=#63ECD7>[WASD]</color> Тяга  ·  <color=#63ECD7>[Мышь]</color> Курс  ·  <color=#63ECD7>[Alt]</color> Курсор  ·  <color=#63ECD7>[Q/C]</color> Высота  ·  <color=#63ECD7>[V]</color> Изометрия  ·  <color=#63ECD7>[G]</color> Прицел  ·  <color=#63ECD7>[E]</color> Встать";
+                barMsg = "<color=#63ECD7>[WASD]</color> Тяга  ·  <color=#63ECD7>[Мышь]</color> Курс  ·  <color=#63ECD7>[Alt]</color> Курсор  ·  <color=#63ECD7>[V]</color> Изометрия  ·  <color=#63ECD7>[G]</color> Прицел  ·  <color=#63ECD7>[I]</color> Модули";
             else
-                barMsg = "<color=#63ECD7>[WASD]</color> Ходьба  ·  <color=#63ECD7>[Мышь]</color> Обзор  ·  <color=#63ECD7>[Alt]</color> Курсор  ·  <color=#63ECD7>[E]</color> Занять пульт  ·  <color=#63ECD7>[I]</color> Трюм  ·  <color=#63ECD7>[M]</color> Карта  ·  <color=#63ECD7>[Esc]</color> Меню";
+                barMsg = "<color=#63ECD7>[WASD]</color> Ходьба  ·  <color=#63ECD7>[Мышь]</color> Обзор  ·  <color=#63ECD7>[Alt]</color> Курсор  ·  <color=#63ECD7>[E]</color> Занять пульт  ·  <color=#63ECD7>[I]</color> Трюм/Модули  ·  <color=#63ECD7>[M]</color> Карта";
 
             if (lastBar != barMsg)
             {

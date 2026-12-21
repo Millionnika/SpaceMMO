@@ -33,6 +33,14 @@ namespace SpaceMMO
         private TargetPortrait objectPortrait;
         private Image objectCard;
         private SectorPoint inspected;
+        private RectTransform modulesStrip;
+        private Image modulesBg;
+        private Image[] modulesBorders;
+        private TMP_Text modulesTitle;
+        private Image[] modulePips;
+        private TMP_Text[] modulePipLabels;
+        private float modulesHover;
+        public System.Action OnModulesClicked;
 
         internal bool Inspect(SectorDefinition sector, Camera camera, Vector2 cursor)
         {
@@ -188,7 +196,7 @@ namespace SpaceMMO
         private float[] slotHover;
         private float fireHover;
 
-        internal void ConfigureWeapons(int count)
+        internal void ConfigureWeapons(int count, TMP_FontAsset font = null)
         {
             int original = slots.Length;
             for (int i = count; i < original; i++) slots[i].gameObject.SetActive(false);
@@ -229,13 +237,42 @@ namespace SpaceMMO
                     labels[i].textWrappingMode = TextWrappingModes.NoWrap;
                 }
             }
-            // Компактная кнопка AUTO в стиле EVE справа от слотов модулей.
+            // Компактная кнопка AUTO в стиле EVE справа от слотов оружия.
             fire.rectTransform.sizeDelta = new Vector2(50f, 44f);
             fire.rectTransform.anchoredPosition = new Vector2(268f, 60f);
             fireLabel.fontSize = 10f;
             fireLabel.alignment = TextAlignmentOptions.Center;
             EveUi.AddBorder(fire.rectTransform, EveUi.BorderIdle, 1.2f);
+
+            EnsureModulesStrip(fire.transform.parent, font);
         }
+
+        private void EnsureModulesStrip(Transform parent, TMP_FontAsset font)
+        {
+            if (modulesStrip != null || parent == null) return;
+            modulesBg = EveUi.Box(parent, "Modules Strip", new Vector2(368f, 60f), new Vector2(138f, 44f), EveUi.PanelBg, true);
+            modulesStrip = modulesBg.rectTransform;
+            modulesStrip.anchorMin = fire.rectTransform.anchorMin;
+            modulesStrip.anchorMax = fire.rectTransform.anchorMax;
+            modulesStrip.pivot = fire.rectTransform.pivot;
+            modulesStrip.anchoredPosition = new Vector2(fire.rectTransform.anchoredPosition.x + 98f, fire.rectTransform.anchoredPosition.y);
+            modulesBorders = EveUi.AddBorder(modulesStrip, EveUi.BorderIdle, 1.2f);
+            modulesTitle = EveUi.Text(modulesStrip, font, "МОДУЛИ [I]", new Vector2(0f, 13f), new Vector2(130f, 14f), 9f, EveUi.Accent);
+
+            modulePips = new Image[4];
+            modulePipLabels = new TMP_Text[4];
+            string[] tags = { "ДВГ", "УСК", "СКР", "ЩИТ" };
+            for (int i = 0; i < 4; i++)
+            {
+                var pip = EveUi.Box(modulesStrip, "ModPip_" + i, new Vector2(-46.5f + i * 31f, -6f), new Vector2(28f, 20f), EveUi.ButtonDisabled);
+                EveUi.AddBorder(pip.rectTransform, EveUi.BorderIdle, 1f);
+                modulePips[i] = pip;
+                modulePipLabels[i] = EveUi.Text(pip.transform, font, tags[i], Vector2.zero, new Vector2(26f, 16f), 8f, EveUi.Muted);
+            }
+        }
+
+        internal bool ContainsModules(Vector2 cursor) =>
+            modulesStrip != null && modulesStrip.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(modulesStrip, cursor);
 
         internal void ClearTargets() => System.Array.Clear(pinned, 0, pinned.Length);
 
@@ -403,6 +440,30 @@ namespace SpaceMMO
             {
                 lastFireText = fireText;
                 fireLabel.text = fireText;
+            }
+            if (modulesStrip != null)
+            {
+                bool overMod = ContainsModules(cursor);
+                bool pressedMod = UnityEngine.InputSystem.Mouse.current?.leftButton.isPressed == true;
+                EveUi.AnimateButton(modulesStrip, modulesBg, modulesBorders, modulesTitle, overMod, pressedMod, true, false, ref modulesHover);
+                bool[] activeMods =
+                {
+                    state.Engine == ModuleState.Installed,
+                    state.Booster == ModuleState.Installed,
+                    state.SpeedFitted > 0,
+                    state.ShieldFitted > 0
+                };
+                string[] tags = { "ДВГ", "УСК", "СКР", "ЩИТ" };
+                for (int i = 0; i < 4; i++)
+                {
+                    bool on = activeMods[i];
+                    modulePips[i].color = on ? selected : EveUi.ButtonDisabled;
+                    modulePipLabels[i].color = on ? EveUi.Accent : EveUi.Muted;
+                    modulePipLabels[i].text = i == 2 && state.SpeedFitted > 1 ? $"СК{state.SpeedFitted}"
+                        : i == 3 && state.ShieldFitted > 1 ? $"ЩТ{state.ShieldFitted}" : tags[i];
+                }
+                if (overMod && UnityEngine.InputSystem.Mouse.current?.leftButton.wasPressedThisFrame == true)
+                    OnModulesClicked?.Invoke();
             }
         }
     }

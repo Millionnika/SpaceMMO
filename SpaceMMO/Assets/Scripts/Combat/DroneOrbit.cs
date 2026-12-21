@@ -20,6 +20,10 @@ namespace SpaceMMO
         private float jinkPhase;
         private float targetAltitude;
         private float altitudeVelocity;
+        private float angularVelocity;
+        private float avoidSideMemory;
+        private Vector2 smoothedDesired;
+        private Vector2 smoothedFacing;
         private float hitCooldown;
         private uint seed;
         private const float AltitudeBand = 2.2f;
@@ -95,7 +99,7 @@ namespace SpaceMMO
             SpaceBody[] bodies = null, Vector2? wingmanPos = null, float shieldFraction = 1f)
         {
             if (hitCooldown > 0f) hitCooldown -= dt;
-            jinkPhase += dt * (Style == BehaviorStyle.Interceptor ? 2.4f : 1.5f);
+            jinkPhase += dt * (Style == BehaviorStyle.Interceptor ? 1.35f : 0.95f);
 
             Vector2 offset = ship - Position;
             float distance = offset.magnitude;
@@ -160,8 +164,8 @@ namespace SpaceMMO
                     }
                     else if (maneuver == Maneuver.EvadeJink)
                     {
-                        // Противоракетный зигзаг с заходом во фланг.
-                        float jink = Mathf.Sin(jinkPhase) * 1.15f;
+                        // Плавный противоракетный синусоидальный заход во фланг.
+                        float jink = Mathf.Sin(jinkPhase) * 0.85f;
                         desired = (radial * Mathf.Max(correction, .25f) + tangent * jink).normalized;
                     }
                     else if (tactic == MobTactic.Orbit || Style == BehaviorStyle.Heavy || Style == BehaviorStyle.Escort)
@@ -190,17 +194,19 @@ namespace SpaceMMO
                     moveSpeed = speed * 1.15f;
                 }
 
-                // Не прилипаем к напарнику и не сталкиваемся вплотную с игроком; облетаем астероиды, планеты и станции.
+                // Не прилипаем к напарнику и не сталкиваемся вплотную с игроком; плавно облетаем астероиды, планеты и станции.
                 Vector2? avoidBuddy = wingmanPos;
-                float avoidRadius = wingmanPos.HasValue ? 3.4f : 0f;
-                if (engaged && distance < 4.5f)
+                float avoidRadius = wingmanPos.HasValue ? 3.6f : 0f;
+                if (engaged && distance < 5.2f)
                 {
                     avoidBuddy = ship;
-                    avoidRadius = 3.2f;
+                    avoidRadius = 3.5f;
                 }
-                desired = SpaceBody.SteerAroundObstacles(Position, desired, moveSpeed, 1.35f, bodies, avoidBuddy, avoidRadius, sidePref);
+                desired = SpaceBody.SteerAroundObstacles(Position, desired, moveSpeed, 1.35f, bodies, ref avoidSideMemory, avoidBuddy, avoidRadius, sidePref);
+                if (smoothedDesired.sqrMagnitude < 0.001f) smoothedDesired = desired;
+                else smoothedDesired = Vector2.Lerp(smoothedDesired, desired, 1f - Mathf.Exp(-3.8f * dt)).normalized;
 
-                velocity = Vector2.MoveTowards(velocity, desired * moveSpeed, acceleration * 1.3f * dt);
+                velocity = Vector2.MoveTowards(velocity, smoothedDesired * moveSpeed, acceleration * 1.05f * dt);
                 Position += velocity * dt;
 
                 if (bodies != null)
@@ -219,11 +225,26 @@ namespace SpaceMMO
                 }
             }
 
-            Vector2 facing = engaged && maneuver != Maneuver.BreakOff && maneuver != Maneuver.EvadeJink && distance < (maxRange > 0f ? maxRange * 1.15f : 22f)
-                ? offset
+            Vector2 rawFacing = engaged && maneuver != Maneuver.BreakOff && maneuver != Maneuver.EvadeJink && distance < (maxRange > 0f ? maxRange * 1.15f : 22f)
+                ? Vector2.Lerp(velocity.sqrMagnitude > 0.01f ? velocity.normalized : radial, offset.normalized, 0.72f)
                 : velocity;
-            if (facing.sqrMagnitude > .0001f)
-                Heading = Mathf.MoveTowardsAngle(Heading, Mathf.Atan2(facing.x, facing.y) * Mathf.Rad2Deg, (mob != null ? mob.turnRate : fallback.turnRate) * dt);
+            if (rawFacing.sqrMagnitude > .0001f)
+            {
+                Vector2 targetFace = rawFacing.normalized;
+                if (smoothedFacing.sqrMagnitude < 0.001f) smoothedFacing = targetFace;
+                else smoothedFacing = Vector2.Lerp(smoothedFacing, targetFace, 1f - Mathf.Exp(-4.6f * dt)).normalized;
+
+                float targetHeading = Mathf.Atan2(smoothedFacing.x, smoothedFacing.y) * Mathf.Rad2Deg;
+                float turnRate = mob != null ? mob.turnRate : fallback.turnRate;
+                float turnAccel = Mathf.Max(20f, turnRate * 2.9f);
+                float error = Mathf.DeltaAngle(Heading, targetHeading);
+                float desiredRate = Mathf.Clamp(error * 3.6f, -turnRate, turnRate);
+                float brakeLimit = Mathf.Sqrt(2f * turnAccel * Mathf.Abs(error));
+                if (Mathf.Abs(desiredRate) > brakeLimit)
+                    desiredRate = brakeLimit * Mathf.Sign(error);
+                angularVelocity = Mathf.MoveTowards(angularVelocity, desiredRate, turnAccel * dt);
+                Heading = Mathf.Repeat(Heading + angularVelocity * dt, 360f);
+            }
 
             float altDelta = targetAltitude - Altitude;
             float desiredAltVel = Mathf.Clamp(altDelta * 1.5f, -1.7f, 1.7f);

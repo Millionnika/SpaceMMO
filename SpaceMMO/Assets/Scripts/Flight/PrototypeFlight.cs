@@ -413,6 +413,9 @@ namespace SpaceMMO
         private bool dedicated;
         private FleetView fleetView;
         private System.Action pendingNetworkStart;
+        private Vector3 prevShipPos, currShipPos;
+        private Quaternion prevShipRot, currShipRot;
+        private bool hasTickInterp;
 
         private void Awake()
         {
@@ -500,6 +503,17 @@ namespace SpaceMMO
             SetMenuClearCamera(true);
             int sh = shipDefense != null ? shipDefense.shield : 0;
             mainMenu = new MainMenuUi(transform, inventoryFont, ship,
+                onContinue: () =>
+                {
+                    if (profile != null && !string.IsNullOrEmpty(profile.lastHull))
+                    {
+                        var savedHull = System.Array.Find(availableHulls, h => h != null && h.id == profile.lastHull);
+                        if (savedHull != null) hull = savedHull;
+                    }
+                    mainMenu?.Dispose();
+                    mainMenu = null;
+                    BeginFlight();
+                },
                 onPlay: () =>
                 {
                     mainMenu?.Dispose();
@@ -517,6 +531,12 @@ namespace SpaceMMO
                 onJoin: () => LaunchWithNetwork(() => StartNetwork(false)),
                 onCrew: () => LaunchWithNetwork(() => StartNetwork(false, true)),
                 onQuit: QuitGame);
+            if (profile != null && !string.IsNullOrEmpty(profile.lastHull))
+            {
+                var savedHull = System.Array.Find(availableHulls, h => h != null && h.id == profile.lastHull);
+                if (savedHull != null) hull = savedHull;
+            }
+            mainMenu.SetContinueAvailable(profile != null && PilotProfile.HasSavedFile(profile.Key));
             mainMenu.SetShip(hull, sh);
             mainMenu.SetVisible(true, network != null ? network.MenuStatus : null);
         }
@@ -645,7 +665,11 @@ namespace SpaceMMO
             world.SetBodies(sectorBodies);
             authority.HullIndex = (byte)System.Array.IndexOf(ownedHulls, hull);
             authority.Cargo.Initialize(goods, authority.HullIndex, railguns.Length);
-            if (profile != null) authority.LoadProfile(profile);
+            if (profile != null)
+            {
+                authority.LoadProfile(profile);
+                profile.Flush(authority, true);
+            }
             network.Initialize(authority, ownedHulls, CreateShip, dedicated, minimap.MaxViewRadius);
             if (dedicated)
             {
@@ -658,7 +682,8 @@ namespace SpaceMMO
             GameObject missilePrefab = FindMissileProjectilePrefab();
             projectiles = new ProjectileView(transform, shell, incomingMaterial, railguns, count,
                 combatAudio, railShotClip, missileShotClip, missilePrefab);
-            overview.ConfigureWeapons(railguns.Length);
+            overview.ConfigureWeapons(railguns.Length, inventoryFont);
+            overview.OnModulesClicked = OpenInventoryFromHud;
             overview.Configure(patrolTypes, startingDefense, startingDefense != null ? startingMob.displayName : null, inventoryFont, startingMob?.icon);
             targetIndicator.transform.SetParent(transform, true);
             targetIndicator.SetActive(false);
@@ -696,8 +721,9 @@ namespace SpaceMMO
             inventory.Requested += network.Trade;
             inventory.MoveRequested += network.MoveCargo;
             dock = new DockPanel(transform, inventoryFont, goods, network, sector);
-            hintsHud = new ControlHintsHud(transform, inventoryFont, OpenGameMenu);
-            menu = new GameMenu(transform, inventoryFont, () => StartNetwork(true), () => StartNetwork(false), () => StartNetwork(false, true),
+            hintsHud = new ControlHintsHud(transform, inventoryFont, OpenGameMenu, OpenInventoryFromHud);
+            menu = new GameMenu(transform, inventoryFont, CloseGameMenu, OpenInventoryFromHud,
+                () => StartNetwork(true), () => StartNetwork(false), () => StartNetwork(false, true),
                 network.StopSession, ReturnToMainMenu, QuitGame);
             cameraOffset = flightCamera.transform.position - position;
             pilotCameraRotation = flightCamera.transform.rotation;
@@ -1191,7 +1217,7 @@ namespace SpaceMMO
             if (mouse != null && mouse.leftButton.wasPressedThisFrame)
             {
                 Vector2 cursor = mouse.position.ReadValue();
-                if (overview.Preview.Contains(cursor))
+                if (overview.Preview.Contains(cursor) || hintsHud?.Contains(cursor) == true || overview.ContainsModules(cursor))
                     return;
                 int slot = overview.PickRail(cursor);
                 if (slot >= 0)
@@ -1243,6 +1269,7 @@ namespace SpaceMMO
                     Vector2 cursor = mouse.position.ReadValue();
                     if (!overview.Preview.Contains(cursor) && overview.PickRail(cursor) < 0 &&
                         overview.Pick(cursor) == 0 && !overview.OnFireButton(cursor) &&
+                        !overview.ContainsModules(cursor) && hintsHud?.Contains(cursor) != true &&
                         !minimap.TryGetWorldPoint(cursor, out _))
                         SetPointerCourse(cursor, false);
                 }
@@ -1306,14 +1333,41 @@ namespace SpaceMMO
             network.SetAutoFire(!state.AutoFire);
         }
 
-        private void FixedUpdate() { if (ready) network.Tick(Time.fixedDeltaTime); }
+        private void FixedUpdate()
+        {
+            if (!ready) return;
+            var prev = network.Snapshot;
+            if (!hasTickInterp)
+            {
+                prevShipPos = new Vector3(prev.Position.x, prev.Altitude, prev.Position.y);
+                prevShipRot = Quaternion.Euler(0f, prev.Heading, 0f) * Quaternion.Euler(prev.Pitch, 0f, prev.Bank);
+            }
+            else
+            {
+                prevShipPos = currShipPos;
+                prevShipRot = currShipRot;
+            }
+            network.Tick(Time.fixedDeltaTime);
+            var curr = network.Snapshot;
+            currShipPos = new Vector3(curr.Position.x, curr.Altitude, curr.Position.y);
+            currShipRot = Quaternion.Euler(0f, curr.Heading, 0f) * Quaternion.Euler(curr.Pitch, 0f, curr.Bank);
+            hasTickInterp = true;
+            patrolPresentation?.CaptureTick(curr);
+        }
 
         private void LateUpdate()
         {
             if (!ready || dedicated) return;
             var state = network.Snapshot;
-            Vector3 position = new Vector3(state.Position.x, state.Altitude, state.Position.y);
-            Quaternion rotation = Quaternion.Euler(0f, state.Heading, 0f) * Quaternion.Euler(state.Pitch, 0f, state.Bank);
+            float tickAlpha = Time.fixedDeltaTime > 0f
+                ? Mathf.Clamp01((Time.time - Time.fixedTime) / Time.fixedDeltaTime)
+                : 1f;
+            Vector3 position = hasTickInterp
+                ? Vector3.Lerp(prevShipPos, currShipPos, tickAlpha)
+                : new Vector3(state.Position.x, state.Altitude, state.Position.y);
+            Quaternion rotation = hasTickInterp
+                ? Quaternion.Slerp(prevShipRot, currShipRot, tickAlpha)
+                : Quaternion.Euler(0f, state.Heading, 0f) * Quaternion.Euler(state.Pitch, 0f, state.Bank);
             float blend = 1f - Mathf.Exp(-18f * Time.deltaTime);
             if (respawns != state.Respawns)
             {
@@ -1322,9 +1376,10 @@ namespace SpaceMMO
                 combatAudio?.Play(explosionClip, 0.55f);
                 respawns = state.Respawns;
                 blend = 1f;
+                hasTickInterp = false;
                 overview.ClearTargets();
             }
-            if (network.IsRemoteClient || (tacticalView && !sight))
+            if (network.IsRemoteClient)
             {
                 position = Vector3.Lerp(ship.position, position, blend);
                 rotation = Quaternion.Slerp(ship.rotation, rotation, blend);
@@ -1373,7 +1428,7 @@ namespace SpaceMMO
             fleetView.Draw(network, blend);
             traffic.Draw(state.SectorTime);
             displayedContacts.Update(state);
-            patrolPresentation.Draw(state, network.IsRemoteClient ? blend : 1f);
+            patrolPresentation.Draw(state, network.IsRemoteClient ? blend : 1f, tickAlpha);
             int target = sight || gunning ? state.WeaponTarget : piloting ? state.PilotTarget : 0;
             dock.Hint(piloting && !sight && !state.Docked && !menu.Open && !inventory.Open && sectorMap?.Open != true &&
                 sector.StationAt(state.Position) != null);
@@ -1589,6 +1644,16 @@ namespace SpaceMMO
             interiorCamera.transform.localRotation = Quaternion.Euler(pitch, 0f, 0f);
         }
 
+        private void OpenInventoryFromHud()
+        {
+            if (!ready || inventory == null || inventory.Open || !network.Synced) return;
+            restoreCursor = menu.Open ? menuCursorCaptured : cursorCaptured;
+            if (menu.Open) menu.Hide();
+            inventory.Show(network.Snapshot);
+            SetCursorCaptured(false);
+            network.LocalCommand = default;
+        }
+
         private void OpenGameMenu()
         {
             menuCursorCaptured = cursorCaptured;
@@ -1607,6 +1672,7 @@ namespace SpaceMMO
 
         private void ReturnToMainMenu()
         {
+            if (profile != null && world != null) profile.Flush(world, true);
             network?.FlushProfiles();
             network?.StopSession();
             SetCursorCaptured(false);
@@ -1615,6 +1681,7 @@ namespace SpaceMMO
 
         private void QuitGame()
         {
+            if (profile != null && world != null) profile.Flush(world, true);
             network.StopSession();
 #if UNITY_EDITOR
             UnityEditor.EditorApplication.isPlaying = false;

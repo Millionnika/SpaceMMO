@@ -37,6 +37,8 @@ namespace SpaceMMO
         private readonly float maxPitch;
         private readonly float maxBank;
         private Vector2 localVelocity;
+        private float angularVelocity;
+        private Vector2 smoothedSteerDir;
         public float Speed => localVelocity.magnitude;
         public float Pitch { get; private set; }
         public float Bank { get; private set; }
@@ -85,6 +87,8 @@ namespace SpaceMMO
             Altitude = 0f;
             Heading = heading;
             localVelocity = Vector2.zero;
+            angularVelocity = 0f;
+            smoothedSteerDir = Vector2.zero;
             gravityAccum = Vector2.zero;
             Pitch = Bank = 0f;
             CancelRoute();
@@ -133,19 +137,45 @@ namespace SpaceMMO
         /// <summary>Добавляет ускорение от гравитации тел (вызывается из FlightAuthority).</summary>
         public void AddGravity(Vector2 acceleration) => gravityAccum += acceleration;
 
+        private void SteerHeadingSmooth(float targetHeading, float deltaTime, float accelScale = 1f)
+        {
+            float maxTurn = Mathf.Max(1f, turnRate);
+            float angularAccel = maxTurn * 3.8f * accelScale;
+            float error = Mathf.DeltaAngle(Heading, targetHeading);
+            float absErr = Mathf.Abs(error);
+            if (absErr < 0.05f && Mathf.Abs(angularVelocity) < 1f)
+            {
+                angularVelocity = 0f;
+                Heading = Mathf.Repeat(targetHeading, 360f);
+                return;
+            }
+
+            float brakeLimit = Mathf.Sqrt(2f * angularAccel * absErr);
+            float desiredRate = Mathf.Clamp(error * 4.2f, -maxTurn, maxTurn);
+            if (Mathf.Abs(desiredRate) > brakeLimit)
+                desiredRate = brakeLimit * Mathf.Sign(error);
+
+            angularVelocity = Mathf.MoveTowards(angularVelocity, desiredRate, angularAccel * deltaTime);
+            Heading = Mathf.Repeat(Heading + angularVelocity * deltaTime, 360f);
+        }
+
         public void Step(PilotCommand command, bool hasPilot, float deltaTime, Vector2? orbitVelocity = null, Vector2? routeSteerDir = null)
         {
             if (hasPilot && command.IsActive)
                 CancelRoute();
 
-            float previousHeading = Heading;
             Vector2 velocityTarget = Vector2.zero;
             if (orbitVelocity.HasValue)
             {
                 Vector2 velocity = orbitVelocity.Value;
-                float targetHeading = Mathf.Atan2(velocity.x, velocity.y) * Mathf.Rad2Deg;
-                Heading = Mathf.MoveTowardsAngle(Heading, targetHeading, turnRate * deltaTime);
-                float alignment = Mathf.Max(0f, Mathf.Cos(Mathf.DeltaAngle(Heading, targetHeading) * Mathf.Deg2Rad));
+                Vector2 desiredDir = velocity.sqrMagnitude > 0.0001f ? velocity.normalized : new Vector2(Mathf.Sin(Heading * Mathf.Deg2Rad), Mathf.Cos(Heading * Mathf.Deg2Rad));
+                if (smoothedSteerDir.sqrMagnitude < 0.001f) smoothedSteerDir = desiredDir;
+                else smoothedSteerDir = Vector2.Lerp(smoothedSteerDir, desiredDir, 1f - Mathf.Exp(-6.5f * deltaTime)).normalized;
+
+                float targetHeading = Mathf.Atan2(smoothedSteerDir.x, smoothedSteerDir.y) * Mathf.Rad2Deg;
+                SteerHeadingSmooth(targetHeading, deltaTime);
+                float headingError = Mathf.Abs(Mathf.DeltaAngle(Heading, targetHeading));
+                float alignment = Mathf.Lerp(0.35f, 1f, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(1f - headingError / 120f)));
                 velocityTarget.y = Mathf.Min(maxSpeed, velocity.magnitude) * alignment;
             }
             else if (RouteActive && Destination.HasValue)
@@ -164,26 +194,36 @@ namespace SpaceMMO
                 }
                 else
                 {
-                    Vector2 desiredDir = routeSteerDir.HasValue && routeSteerDir.Value.sqrMagnitude > 0.001f
+                    Vector2 rawDir = routeSteerDir.HasValue && routeSteerDir.Value.sqrMagnitude > 0.001f
                         ? routeSteerDir.Value.normalized
                         : offset / distance;
-                    float targetHeading = Mathf.Atan2(desiredDir.x, desiredDir.y) * Mathf.Rad2Deg;
-                    Heading = Mathf.MoveTowardsAngle(Heading, targetHeading, turnRate * deltaTime);
+                    if (smoothedSteerDir.sqrMagnitude < 0.001f) smoothedSteerDir = rawDir;
+                    else smoothedSteerDir = Vector2.Lerp(smoothedSteerDir, rawDir, 1f - Mathf.Exp(-6.5f * deltaTime)).normalized;
+
+                    float targetHeading = Mathf.Atan2(smoothedSteerDir.x, smoothedSteerDir.y) * Mathf.Rad2Deg;
+                    SteerHeadingSmooth(targetHeading, deltaTime);
                     float headingError = Mathf.Abs(Mathf.DeltaAngle(Heading, targetHeading));
-                    float turnSpeedFactor = Mathf.Lerp(RouteSpeedInTightTurn, 1f, 1f - headingError / 180f);
-                    if (distance < arrivalRadius * 6f && headingError > 45f)
-                        turnSpeedFactor *= Mathf.Clamp01(1f - (headingError - 45f) / 90f);
-                    float approachSpeed = Mathf.Min(maxSpeed, Mathf.Sqrt(braking * distance));
-                    // Tighten the turn near a waypoint so the ship can still reach it cleanly.
-                    float turnRadiusSpeed = distance * turnRate * Mathf.Deg2Rad * RouteTurnRadiusMargin;
-                    velocityTarget.y = Mathf.Min(approachSpeed * turnSpeedFactor, turnRadiusSpeed);
+                    float turnSpeedFactor = Mathf.Lerp(0.45f, 1f, Mathf.SmoothStep(1f, 0f, headingError / 135f));
+                    float approachSpeed = WaypointCount <= 1
+                        ? Mathf.Min(maxSpeed, Mathf.Sqrt(Mathf.Max(0.1f, braking) * 1.45f * distance))
+                        : maxSpeed;
+                    velocityTarget.y = approachSpeed * turnSpeedFactor;
                 }
             }
             else if (hasPilot)
             {
-                Heading = Mathf.Repeat(Heading + command.Turn * turnRate * deltaTime, 360f);
+                smoothedSteerDir = Vector2.zero;
+                float desiredRate = command.Turn * turnRate;
+                angularVelocity = Mathf.MoveTowards(angularVelocity, desiredRate, turnRate * 9f * deltaTime);
+                Heading = Mathf.Repeat(Heading + angularVelocity * deltaTime, 360f);
                 velocityTarget = Vector2.ClampMagnitude(new Vector2(command.Strafe, command.Throttle), 1f) * maxSpeed;
                 Pitch = Mathf.Clamp(Pitch + command.Pitch * turnRate * deltaTime, -maxPitch, maxPitch);
+            }
+            else
+            {
+                smoothedSteerDir = Vector2.zero;
+                angularVelocity = Mathf.MoveTowards(angularVelocity, 0f, turnRate * 4f * deltaTime);
+                Heading = Mathf.Repeat(Heading + angularVelocity * deltaTime, 360f);
             }
 
             if (!hasPilot || orbitVelocity.HasValue || RouteActive)
@@ -198,9 +238,8 @@ namespace SpaceMMO
             else if (Mathf.Abs(Pitch) < .5f)
                 Altitude = Mathf.MoveTowards(Altitude, 0f, .2f * deltaTime);
 
-            float yawRate = Mathf.DeltaAngle(previousHeading, Heading) / deltaTime;
-            float bankTarget = -maxBank * Mathf.Clamp(yawRate / turnRate, -1f, 1f);
-            Bank = Mathf.Lerp(Bank, bankTarget, 1f - Mathf.Exp(-5.5f * deltaTime));
+            float bankTarget = -maxBank * Mathf.Clamp(angularVelocity / Mathf.Max(1f, turnRate), -1f, 1f);
+            Bank = Mathf.Lerp(Bank, bankTarget, 1f - Mathf.Exp(-6f * deltaTime));
 
             // Плавная физика разгона и торможения без резких рывков и скольжения.
             bool brakingNow = velocityTarget.sqrMagnitude < localVelocity.sqrMagnitude ||

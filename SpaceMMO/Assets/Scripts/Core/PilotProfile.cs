@@ -21,11 +21,17 @@ namespace SpaceMMO
         }
 
         public int version = 1;
+        public string lastHull;
         public int credits, experience, gold;
         public List<Hold> ships = new();
         [NonSerialized] public Guid Key;
         private string path;
         private Hold active;
+
+        private static string PathFor(Guid key) =>
+            Path.Combine(Application.persistentDataPath, "Profiles", key.ToString("N") + ".json");
+
+        public static bool HasSavedFile(Guid key) => File.Exists(PathFor(key));
 
         public static Guid LocalKey()
         {
@@ -72,6 +78,7 @@ namespace SpaceMMO
             Array.Clear(cargo.Slots, 0, cargo.Slots.Length);
             for (int i = 0; i < cargo.Owned.Length; i++) cargo.Owned[i] = Owns(goods.Hulls[i]);
             string requestedHull = goods.Hulls[actor.HullIndex].id;
+            lastHull = requestedHull;
             active = ships.Find(x => x != null && x.hull == requestedHull);
             if (active == null)
             {
@@ -98,15 +105,26 @@ namespace SpaceMMO
                     cargo.Used += cargo.Slots[i];
                 }
             }
+            else
+            {
+                // Выдаём новичку стартовые модули в трюм (ускоритель, генераторы скорости и щита), чтобы их можно было сразу экипировать.
+                cargo.Add(goods.Code("booster"), 1);
+                cargo.Add(goods.Code("speed-gen"), 1);
+                cargo.Add(goods.Code("shield-gen"), 1);
+            }
             cargo.Dirty = false;
             cargo.Revision++;
             return active;
         }
 
-        public void Flush(FlightAuthority actor)
+        public void Flush(FlightAuthority actor) => Flush(actor, false);
+
+        public void Flush(FlightAuthority actor, bool force)
         {
-            var cargo = actor.Cargo;
-            if (!cargo.Dirty) return;
+            var cargo = actor?.Cargo;
+            if (cargo == null || active == null) return;
+            if (!force && !cargo.Dirty) return;
+            lastHull = cargo.Goods.Hulls[actor.HullIndex].id;
             credits = cargo.Credits;
             experience = cargo.Experience;
             gold = cargo.Gold;

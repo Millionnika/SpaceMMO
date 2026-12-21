@@ -17,7 +17,7 @@ MonoBehaviour:
   description: "\u0421\u043A\u043E\u0440\u043E\u0441\u0442\u044C +2 \u043A\u043C/\u0441"
   icon: {fileID: 0}
   cargoType: 0
-  rarity: 0
+  rarity: 2
   stackLimit: 1
   blueprintResult: {fileID: 0}
   slot: 2

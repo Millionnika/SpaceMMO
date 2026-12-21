@@ -27,7 +27,9 @@ namespace SpaceMMO
 
         public void Trade(ulong player, Deal deal, int index, ushort expected, bool stack)
         {
-            if (!Docked || player != Pilot || player == NoPilot) return;
+            if (player != Pilot || player == NoPilot) return;
+            bool stationOnly = deal is Deal.Buy or Deal.Sell or Deal.Hull or Deal.Repair;
+            if (stationOnly && !Docked) return;
             if (player != HostPlayerId) { Cargo.Result = Receipt.OwnerOnly; Cargo.Revision++; return; }
             Cargo.Result = deal switch
             {
@@ -66,6 +68,14 @@ namespace SpaceMMO
                 Combat.Equip(i, item.weapon);
                 Cargo.Weapons[i] = code;
             }
+            else if (item.slot == ItemSlot.Engine && special > 0 && Engine != ModuleState.Installed)
+                Engine = ModuleState.Installed;
+            else if (item.slot == ItemSlot.Booster && special > 1 && Booster != ModuleState.Installed)
+                Booster = ModuleState.Installed;
+            else if (item.slot == ItemSlot.General && SpeedFitted + ShieldFitted < GeneratorSlots)
+                SpeedFitted++;
+            else if (item.slot == ItemSlot.Shield && SpeedFitted + ShieldFitted < GeneratorSlots)
+                ShieldFitted++;
             else switch (item.id)
             {
                 case "engine" when special > 0 && Engine != ModuleState.Installed: Engine = ModuleState.Installed; break;

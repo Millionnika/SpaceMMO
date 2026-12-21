@@ -17,13 +17,13 @@ MonoBehaviour:
   description: "\u0421\u043A\u043E\u0440\u043E\u0441\u0442\u044C +0,5 \u043A\u043C/\u0441"
   icon: {fileID: 0}
   cargoType: 0
-  rarity: 0
+  rarity: 1
   stackLimit: 1
   blueprintResult: {fileID: 0}
   slot: 5
   price: 150
   weapon: {fileID: 0}
-  speedBonus: 0
+  speedBonus: 0.5
   accelerationBonus: 0
   shieldBonus: 0
   armorBonus: 0

@@ -80,7 +80,7 @@ namespace SpaceMMO
             close = Frame(1010, 17, 128, 34);
             Center(1010, 17, 128, 34, "Закрыть   Esc", 15, Color.white);
             inventory = panel = Rect(window, 0, 0, 1160, 680);
-            Label(24, 10, 450, 46, "ИНВЕНТАРЬ   /   " + hull.displayName, 24, Color.white);
+            Label(24, 10, 520, 46, "ИНВЕНТАРЬ И МОДУЛИ   /   " + hull.displayName, 24, Color.white);
             Frame(22, 68, 260, 550);
             preview = Rect(panel, 30, 78, 244, 122);
             texture = new RenderTexture(512, 256, 24);
@@ -161,8 +161,8 @@ namespace SpaceMMO
             ghostCount = Object.Instantiate(counts[0], ghost);
             ghostCount.rectTransform.anchoredPosition = new Vector2(26, -29);
             message = Label(788, 410, 332, 54, "", 16, Cyan);
-            Label(788, 474, 330, 124, "В доке нажмите на снаряжение в трюме, чтобы установить его.\nНажмите на занятый слот, чтобы снять предмет.", 16, Muted);
-            Center(20, 626, 1120, 42, "Перетаскивайте груз мышью       /       Колесо  ·  прокрутка       /       I  ·  закрыть", 16, Muted);
+            Label(788, 474, 330, 124, "ЛКМ по модулю или оружию в трюме — установить на корабль.\nЛКМ по занятому слоту — снять в трюм.", 16, Muted);
+            Center(20, 626, 1120, 42, "Перетаскивайте предметы мышью       /       Колесо  ·  прокрутка слотов       /       I или Esc  ·  закрыть", 16, Muted);
 
             panel = window;
             tooltipFrame = Frame(0, 0, 302, 151);
@@ -186,6 +186,7 @@ namespace SpaceMMO
         private sealed class EquipmentCell
         {
             public RectTransform Rect;
+            public Image Border;
             public RawImage Icon;
             public TMP_Text Badge;
             public string Tip;
@@ -201,7 +202,7 @@ namespace SpaceMMO
             badge.rectTransform.SetParent(border, false);
             badge.rectTransform.anchoredPosition = new Vector2(3, -size + 17);
             badge.alignment = TextAlignmentOptions.BottomRight;
-            return new EquipmentCell { Rect = border, Icon = icon, Badge = badge };
+            return new EquipmentCell { Rect = border, Border = border.GetComponent<Image>(), Icon = icon, Badge = badge };
         }
 
         private void Paint(EquipmentCell cell, int item, string note, bool available = true, string badge = "")
@@ -210,6 +211,8 @@ namespace SpaceMMO
             cell.Icon.enabled = cell.Icon.texture != null;
             cell.Icon.color = available ? Color.white : new Color(.65f, .72f, .8f);
             cell.Badge.text = item < 0 ? "" : badge;
+            if (cell.Border != null)
+                cell.Border.color = item >= 0 ? (item == 0 ? new Color32(80, 168, 255, 255) : new Color32(97, 213, 122, 255)) : Edge;
             cell.Tip = item < 0 ? note : itemDetails[item] + "\n\n" + note;
         }
 
@@ -247,26 +250,36 @@ namespace SpaceMMO
         {
             bool engine = state.Engine == ModuleState.Installed;
             bool booster = state.Booster == ModuleState.Installed;
-            float speed = hull.maxSpeed + (engine ? config.speedBonus : 0f) + state.SpeedFitted * config.generatorSpeed;
+            float speedBonus = (engine ? config.speedBonus : 0f) + state.SpeedFitted * config.generatorSpeed;
+            float speed = hull.maxSpeed + speedBonus;
             RefreshGenerators(state);
-            float acceleration = hull.acceleration + (booster ? config.accelerationBonus : 0f);
-            performance.text = $"Скорость: {speed:0.#} км/с\nУскорение: {acceleration:0.#} км/с²\nТорможение: {hull.braking:0.#} км/с²\nПоворот: {hull.turnRate:0.#}°/с";
-            equipment.text = $"Захват целей: {hull.maxLockedTargets}\nЭкипаж: {hull.crewCapacity}\nБазовый щит: {hull.shield}";
+            float accelBonus = booster ? config.accelerationBonus : 0f;
+            float acceleration = hull.acceleration + accelBonus;
+            int shieldBonus = state.ShieldFitted * config.generatorShield;
+            performance.text =
+                $"Скорость: {speed:0.#} км/с" + (speedBonus > 0f ? $" <color=#61D57A>(+{speedBonus:0.#})</color>" : "") +
+                $"\nУскорение: {acceleration:0.#} км/с²" + (accelBonus > 0f ? $" <color=#61D57A>(+{accelBonus:0.#})</color>" : "") +
+                $"\nТорможение: {hull.braking:0.#} км/с²\nПоворот: {hull.turnRate:0.#}°/с";
+            equipment.text =
+                $"Цели: {hull.maxLockedTargets}  ·  Экипаж: {hull.crewCapacity}\n" +
+                $"Модули: {(engine ? 1 : 0) + (booster ? 1 : 0) + state.SpeedFitted + state.ShieldFitted} / {Mathf.Min(2, hull.specialSlots) + generatorSlots}" +
+                (shieldBonus > 0 ? $"\nБонус щита: <color=#61D57A>+{shieldBonus}</color>" : "");
         }
 
         private void RefreshGenerators(FlightSnapshot state)
         {
-            string remove = docked ? "ЛКМ  ·  снять в трюм" : "Установлен";
+            const string remove = "<color=#63ECD7>ЛКМ  ·  снять в трюм</color>";
             int used = state.SpeedFitted + state.ShieldFitted;
             if (generatorTitle != null) generatorTitle.text = $"ГЕНЕРАТОРЫ   {used} / {generatorSlots}";
             if (modules.Length > 0) Paint(modules[0], state.Engine == ModuleState.Installed ? 0 : -1,
-                state.Engine == ModuleState.Installed ? remove : "Свободный слот двигателя");
+                state.Engine == ModuleState.Installed ? remove : "Свободный слот двигателя", true, state.Engine == ModuleState.Installed ? "ДВГ" : "");
             if (modules.Length > 1) Paint(modules[1], state.Booster == ModuleState.Installed ? 1 : -1,
-                state.Booster == ModuleState.Installed ? remove : "Свободный слот ускорителя");
+                state.Booster == ModuleState.Installed ? remove : "Свободный слот ускорителя", true, state.Booster == ModuleState.Installed ? "УСК" : "");
             for (int i = 0; i < generators.Length; i++)
             {
                 int item = GeneratorItem(state, i);
-                Paint(generators[i], item, item >= 0 ? remove : "Общий слот генераторов скорости и щита");
+                string tag = item == 2 ? "СКР" : item == 3 ? "ЩИТ" : "";
+                Paint(generators[i], item, item >= 0 ? remove : "Общий слот генераторов скорости и щита", true, tag);
             }
             for (int i = 0; i < weapons.Length; i++)
             {
@@ -275,7 +288,15 @@ namespace SpaceMMO
                 var gun = item?.weapon;
                 cell.Icon.texture = item && item.icon ? item.icon.texture : railIcon;
                 cell.Icon.enabled = gun != null;
-                cell.Tip = gun ? $"{item.displayName}\nУрон: {gun.damage}     Точность: {gun.accuracy:P0}\nДальность: {gun.range:0.##} км\nПерезарядка: {gun.reload:0.##} с\n{remove}" : "Свободный слот оружия";
+                if (cell.Border != null)
+                    cell.Border.color = gun != null && item != null ? item.RarityColor : Edge;
+                if (cell.Badge != null)
+                {
+                    cell.Badge.text = gun != null ? (gun.kind == WeaponKind.Missile ? "РК" : "ОГН") : "";
+                    cell.Badge.rectTransform.anchoredPosition = new Vector2(-1, -cell.Rect.sizeDelta.y + 16);
+                }
+                string hex = item != null ? ColorUtility.ToHtmlStringRGB(item.RarityColor) : "56E4DF";
+                cell.Tip = gun ? $"<color=#{hex}>{item.displayName}</color>\nУрон: {gun.damage}   Точность: {gun.accuracy:P0}\nДальность: {gun.range:0.##} км\nПерезарядка: {gun.reload:0.##} с\n\n{remove}" : "Свободный слот оружия";
             }
         }
 
@@ -323,7 +344,17 @@ namespace SpaceMMO
                     if (index >= 0 && shown[index] != 0)
                     {
                         var item = goods[shown[index]];
-                        tip = item.displayName + "\n" + item.description;
+                        string hex = ColorUtility.ToHtmlStringRGB(item.RarityColor);
+                        string rareName = item.rarity switch
+                        {
+                            ItemRarity.Uncommon => "Необычный",
+                            ItemRarity.Rare => "Редкий",
+                            ItemRarity.Epic => "Эпический",
+                            ItemRarity.Legendary => "Легендарный",
+                            _ => "Обычный"
+                        };
+                        string action = item.slot != ItemSlot.None ? "\n\n<color=#63ECD7>ЛКМ  ·  установить на корабль</color>" : "";
+                        tip = $"<color=#{hex}>{item.displayName}</color>  <color=#9DBDD1>[{rareName}]</color>\n{item.description}{action}";
                     }
                 }
             }
@@ -370,7 +401,7 @@ namespace SpaceMMO
             UpdateTooltip(point);
             if (pressed)
             {
-                if (docked && TryEquipmentClick(point)) return;
+                if (TryEquipmentClick(point)) return;
                 rotating = RectTransformUtility.RectangleContainsScreenPoint(preview, point);
                 int cell = CellAt(point);
                 if (cell >= 0 && displayed[cell] > 0)
@@ -391,7 +422,7 @@ namespace SpaceMMO
                 {
                     if (target >= 0 && target != source)
                         MoveRequested?.Invoke(source, target);
-                    else if (target == source && docked && shown[source] != 0 && goods[shown[source]].slot != ItemSlot.None)
+                    else if (target == source && shown[source] != 0 && goods[shown[source]].slot != ItemSlot.None)
                         Requested?.Invoke(Deal.Install, source, shown[source], false);
                     CancelDrag();
                     return;
@@ -475,6 +506,10 @@ namespace SpaceMMO
                 pictures[i].texture = image;
                 pictures[i].enabled = image != null;
                 for (int j = 0; j < 3; j++) stacks[i].transform.GetChild(j).gameObject.SetActive(image == null);
+                if (stacks[i].TryGetComponent<Image>(out var cellBg))
+                    cellBg.color = item != null && item.slot != ItemSlot.None
+                        ? Color.Lerp(new Color32(30, 74, 98, 255), item.RarityColor, 0.28f)
+                        : new Color32(38, 92, 116, 255);
                 if (source == i) CancelDrag();
                 displayed[i] = n;
                 stacks[i].SetActive(n > 0);

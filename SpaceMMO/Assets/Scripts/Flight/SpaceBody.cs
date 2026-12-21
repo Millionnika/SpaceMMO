@@ -186,30 +186,39 @@ namespace SpaceMMO
         public static Vector2 SteerAroundObstacles(Vector2 position, Vector2 desiredDir, float speed, float shipRadius,
             SpaceBody[] bodies, Vector2? extraAvoidPos = null, float extraAvoidRadius = 0f, float sidePreference = 1f)
         {
+            float unusedSide = sidePreference;
+            return SteerAroundObstacles(position, desiredDir, speed, shipRadius, bodies, ref unusedSide, extraAvoidPos, extraAvoidRadius, sidePreference);
+        }
+
+        public static Vector2 SteerAroundObstacles(Vector2 position, Vector2 desiredDir, float speed, float shipRadius,
+            SpaceBody[] bodies, ref float sideMemory, Vector2? extraAvoidPos = null, float extraAvoidRadius = 0f, float sidePreference = 1f)
+        {
             if (desiredDir.sqrMagnitude < 0.0001f) return Vector2.zero;
             Vector2 dir = desiredDir.normalized;
-            float lookAhead = Mathf.Clamp(speed * 1.8f + 4.5f, 4.5f, 20f);
+            float lookAhead = Mathf.Clamp(speed * 1.95f + 5.2f, 5.2f, 24f);
             Vector2 steer = dir;
             float maxWeight = 0f;
+            float dominantSide = sideMemory;
 
             void EvaluateObstacle(Vector2 center, float radius)
             {
-                float safeRadius = radius + shipRadius + 1.8f;
+                float safeRadius = radius + shipRadius + 2.2f;
                 Vector2 toCenter = center - position;
                 float dist = toCenter.magnitude;
                 if (dist > lookAhead + safeRadius) return;
 
                 float along = Vector2.Dot(toCenter, dir);
-                if (along < -safeRadius * 0.45f && dist >= safeRadius) return;
+                if (along < -safeRadius * 0.4f && dist >= safeRadius) return;
 
                 Vector2 closest = position + dir * Mathf.Clamp(along, 0f, lookAhead);
                 float clearDist = (closest - center).magnitude;
                 if (clearDist >= safeRadius && dist >= safeRadius) return;
 
                 float threat = Mathf.Min(clearDist, dist);
-                float weight = dist < safeRadius
+                float rawWeight = dist < safeRadius
                     ? 1f
-                    : 1f - Mathf.Clamp01((threat - radius) / Mathf.Max(1.5f, safeRadius + lookAhead * 0.35f - radius));
+                    : 1f - Mathf.Clamp01((threat - radius) / Mathf.Max(1.8f, safeRadius + lookAhead * 0.35f - radius));
+                float weight = Mathf.SmoothStep(0f, 1f, rawWeight);
                 if (weight <= 0.01f) return;
 
                 Vector2 radialOut = dist > 0.001f ? -toCenter / dist : Vector2.up;
@@ -217,14 +226,31 @@ namespace SpaceMMO
                 Vector2 tangentR = new(radialOut.y, -radialOut.x);
                 float dotL = Vector2.Dot(tangentL, dir);
                 float dotR = Vector2.Dot(tangentR, dir);
-                Vector2 tangent = Mathf.Abs(dotL - dotR) > 0.05f
-                    ? (dotL >= dotR ? tangentL : tangentR)
-                    : (sidePreference >= 0f ? tangentL : tangentR);
 
-                float pushBias = dist < safeRadius ? 0.92f : 0.48f;
-                Vector2 avoidDir = (tangent * 0.90f + radialOut * pushBias).normalized;
-                steer += avoidDir * (weight * 1.65f);
-                if (weight > maxWeight) maxWeight = weight;
+                // Гистерезис стороны облёта: не дёргаем руль влево-вправо на каждом тике при лобовом сближении.
+                float chosenSign;
+                if (Mathf.Abs(dominantSide) > 0.1f)
+                {
+                    float curDot = dominantSide > 0f ? dotL : dotR;
+                    float oppDot = dominantSide > 0f ? dotR : dotL;
+                    chosenSign = oppDot > curDot + 0.62f ? -dominantSide : dominantSide;
+                }
+                else
+                {
+                    chosenSign = Mathf.Abs(dotL - dotR) > 0.08f
+                        ? (dotL >= dotR ? 1f : -1f)
+                        : (sidePreference >= 0f ? 1f : -1f);
+                }
+
+                Vector2 tangent = chosenSign > 0f ? tangentL : tangentR;
+                float pushBias = dist < safeRadius ? 0.85f : 0.42f;
+                Vector2 avoidDir = (tangent * 0.92f + radialOut * pushBias).normalized;
+                steer += avoidDir * (weight * 1.55f);
+                if (weight > maxWeight)
+                {
+                    maxWeight = weight;
+                    if (weight > 0.18f) dominantSide = chosenSign;
+                }
             }
 
             if (bodies != null)
@@ -240,6 +266,7 @@ namespace SpaceMMO
             if (extraAvoidPos.HasValue && extraAvoidRadius > 0.1f)
                 EvaluateObstacle(extraAvoidPos.Value, extraAvoidRadius);
 
+            sideMemory = maxWeight > 0.08f ? dominantSide : 0f;
             if (maxWeight <= 0f || steer.sqrMagnitude < 0.0001f) return dir;
             return steer.normalized;
         }

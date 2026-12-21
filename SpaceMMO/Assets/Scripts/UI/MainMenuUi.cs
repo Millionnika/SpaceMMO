@@ -15,7 +15,7 @@ namespace SpaceMMO
 
         private readonly GameObject root;
         private readonly GameObject rootPage, mpPage, settingsPage;
-        private readonly HudButton playBtn, hangarBtn, mpBtn, settingsBtn, quitBtn;
+        private readonly HudButton continueBtn, playBtn, hangarBtn, mpBtn, settingsBtn, quitBtn;
         private readonly HudButton hostBtn, joinBtn, crewBtn, mpBackBtn;
         private readonly HudButton vsyncBtn, fpsBtn, setBackBtn;
         private readonly TMP_Text hullTitle, hullClass, hullStats, mpStatus, vsyncLabel, fpsLabel;
@@ -26,16 +26,18 @@ namespace SpaceMMO
         private Transform previewModel;
         private Page page;
         private float renderTimer;
+        private bool canContinue = true;
 
         public bool Open => root != null && root.activeSelf;
 
         public MainMenuUi(Transform parent, TMP_FontAsset font, Transform fallbackShip,
-            Action onPlay, Action onHangar, Action onHost, Action onJoin, Action onCrew, Action onQuit)
+            Action onContinue, Action onPlay, Action onHangar, Action onHost, Action onJoin, Action onCrew, Action onQuit)
         {
             fallbackModel = fallbackShip;
 
             var existing = parent.Find("Main Menu Canvas");
-            if (existing != null && existing.Find("Main Frame/Menu Column/Root Page/Btn Play") != null)
+            if (existing != null && existing.Find("Main Frame/Menu Column/Root Page/Btn Continue") != null
+                && existing.Find("Main Frame/Menu Column/Root Page/Btn Play") != null)
             {
                 root = existing.gameObject;
                 var frame = existing.Find("Main Frame");
@@ -47,6 +49,7 @@ namespace SpaceMMO
                 mpPage = mp.gameObject;
                 settingsPage = sp.gameObject;
 
+                continueBtn = rp.Find("Btn Continue").GetComponent<HudButton>();
                 playBtn = rp.Find("Btn Play").GetComponent<HudButton>();
                 hangarBtn = rp.Find("Btn Hangar").GetComponent<HudButton>();
                 mpBtn = rp.Find("Btn Multiplayer").GetComponent<HudButton>();
@@ -88,16 +91,17 @@ namespace SpaceMMO
 
                 var frame = CreatePanel(go.transform, "Main Frame", Vector2.zero, new Vector2(920, 520), "КОСМИЧЕСКИЙ РУБЕЖ   /   SpaceMMO", 54f, font);
 
-                var left = CreatePanel(frame, "Menu Column", new Vector2(-280, -24), new Vector2(310, 404), "КОМАНДНЫЙ МОСТИК", 26f, font);
+                var left = CreatePanel(frame, "Menu Column", new Vector2(-280, -24), new Vector2(310, 412), "КОМАНДНЫЙ МОСТИК", 26f, font);
                 rootPage = EveUi.Rect(left, "Root Page", Vector2.zero, left.sizeDelta).gameObject;
                 mpPage = EveUi.Rect(left, "Multiplayer Page", Vector2.zero, left.sizeDelta).gameObject;
                 settingsPage = EveUi.Rect(left, "Settings Page", Vector2.zero, left.sizeDelta).gameObject;
 
-                playBtn = CreateBtn(rootPage.transform, "Btn Play", new Vector2(0, 124), new Vector2(266, 46), "В ПОЛЁТ", HudButtonVariant.Accent, font);
-                hangarBtn = CreateBtn(rootPage.transform, "Btn Hangar", new Vector2(0, 68), new Vector2(266, 42), "ВЫБРАТЬ КОРАБЛЬ", HudButtonVariant.Standard, font);
-                mpBtn = CreateBtn(rootPage.transform, "Btn Multiplayer", new Vector2(0, 14), new Vector2(266, 42), "МУЛЬТИПЛЕЕР", HudButtonVariant.Standard, font);
-                settingsBtn = CreateBtn(rootPage.transform, "Btn Settings", new Vector2(0, -40), new Vector2(266, 42), "НАСТРОЙКИ", HudButtonVariant.Standard, font);
-                quitBtn = CreateBtn(rootPage.transform, "Btn Quit", new Vector2(0, -148), new Vector2(266, 42), "ВЫХОД", HudButtonVariant.Danger, font);
+                continueBtn = CreateBtn(rootPage.transform, "Btn Continue", new Vector2(0, 134), new Vector2(266, 44), "ПРОДОЛЖИТЬ", HudButtonVariant.Accent, font);
+                playBtn = CreateBtn(rootPage.transform, "Btn Play", new Vector2(0, 82), new Vector2(266, 40), "В ПОЛЁТ", HudButtonVariant.Standard, font);
+                hangarBtn = CreateBtn(rootPage.transform, "Btn Hangar", new Vector2(0, 34), new Vector2(266, 40), "ВЫБРАТЬ КОРАБЛЬ", HudButtonVariant.Standard, font);
+                mpBtn = CreateBtn(rootPage.transform, "Btn Multiplayer", new Vector2(0, -14), new Vector2(266, 40), "МУЛЬТИПЛЕЕР", HudButtonVariant.Standard, font);
+                settingsBtn = CreateBtn(rootPage.transform, "Btn Settings", new Vector2(0, -62), new Vector2(266, 40), "НАСТРОЙКИ", HudButtonVariant.Standard, font);
+                quitBtn = CreateBtn(rootPage.transform, "Btn Quit", new Vector2(0, -148), new Vector2(266, 40), "ВЫХОД", HudButtonVariant.Danger, font);
 
                 mpStatus = EveUi.Text(mpPage.transform, font, "Соло-режим", new Vector2(0, 134), new Vector2(270, 24), 13, EveUi.Accent);
                 mpStatus.name = "Status";
@@ -160,6 +164,7 @@ namespace SpaceMMO
             }
             previewCamera.targetTexture = previewTexture;
 
+            continueBtn.SetClickHandler(() => { if (canContinue) onContinue?.Invoke(); });
             playBtn.SetClickHandler(onPlay);
             hangarBtn.SetClickHandler(onHangar);
             mpBtn.SetClickHandler(() => ShowPage(Page.Multiplayer));
@@ -209,6 +214,25 @@ namespace SpaceMMO
                 if (lbl != null) lbl.font = font;
             }
             return btn;
+        }
+
+        public void SetContinueAvailable(bool available)
+        {
+            canContinue = available;
+            if (continueBtn != null)
+            {
+                continueBtn.variant = available ? HudButtonVariant.Accent : HudButtonVariant.Standard;
+                continueBtn.SetText(available ? "ПРОДОЛЖИТЬ" : "ПРОДОЛЖИТЬ (НЕТ СОХР.)");
+                continueBtn.ApplyStyle();
+                if (continueBtn.TryGetComponent<CanvasGroup>(out var cg) || (cg = continueBtn.gameObject.AddComponent<CanvasGroup>()) != null)
+                    cg.alpha = available ? 1f : 0.45f;
+            }
+            if (playBtn != null)
+            {
+                playBtn.variant = available ? HudButtonVariant.Standard : HudButtonVariant.Accent;
+                playBtn.SetText(available ? "В ПОЛЁТ (НОВЫЙ СТАРТ)" : "В ПОЛЁТ");
+                playBtn.ApplyStyle();
+            }
         }
 
         private void ShowPage(Page p)

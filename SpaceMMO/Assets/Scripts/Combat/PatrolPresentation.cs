@@ -10,6 +10,10 @@ namespace SpaceMMO
         private readonly int[] maxShields;
         private readonly uint[] lastIds;
         private readonly float[] prevYaw, prevY, smoothYawRate, smoothClimbRate;
+        private readonly Vector3[] prevTickPos, currTickPos;
+        private readonly float[] prevTickYaw, currTickYaw;
+        private readonly uint[] tickIds;
+        private bool hasTickInterp;
         private readonly GameObject explosionPrefab;
 
         public PatrolPresentation(Transform parent, Transform first, Transform second, Transform indicator,
@@ -29,6 +33,11 @@ namespace SpaceMMO
             prevY = new float[total];
             smoothYawRate = new float[total];
             smoothClimbRate = new float[total];
+            prevTickPos = new Vector3[total];
+            currTickPos = new Vector3[total];
+            prevTickYaw = new float[total];
+            currTickYaw = new float[total];
+            tickIds = new uint[total];
             firstModels[0] = first;
 
             GameObject secondZero = variantPrefabs != null && variantPrefabs.Length > 1 ? variantPrefabs[1] : null;
@@ -122,7 +131,34 @@ namespace SpaceMMO
 
         public Transform Model(int index) => index % 2 == 0 ? First(index / 2) : Second(index / 2);
 
-        public void Draw(in FlightSnapshot state, float blend)
+        public void CaptureTick(in FlightSnapshot state)
+        {
+            var mobs = state.Contacts.Mobs;
+            if (mobs == null) return;
+            for (int i = 0; i < mobs.Length && i < currTickPos.Length; i++)
+            {
+                ref var mob = ref mobs[i];
+                var p = new Vector3(mob.Position.x, mob.Altitude, mob.Position.y);
+                if (!hasTickInterp || tickIds[i] != mob.Id || mob.Id == 0)
+                {
+                    prevTickPos[i] = p;
+                    currTickPos[i] = p;
+                    prevTickYaw[i] = mob.Heading;
+                    currTickYaw[i] = mob.Heading;
+                    tickIds[i] = mob.Id;
+                }
+                else
+                {
+                    prevTickPos[i] = currTickPos[i];
+                    prevTickYaw[i] = currTickYaw[i];
+                    currTickPos[i] = p;
+                    currTickYaw[i] = mob.Heading;
+                }
+            }
+            hasTickInterp = true;
+        }
+
+        public void Draw(in FlightSnapshot state, float blend, float tickAlpha = 1f)
         {
             var mobs = state.Contacts.Mobs;
             float dt = Mathf.Max(Time.deltaTime, .001f);
@@ -147,7 +183,9 @@ namespace SpaceMMO
                     continue;
                 }
 
-                float yaw = mob.Heading;
+                float yaw = hasTickInterp && tickIds[i] == mob.Id
+                    ? Mathf.LerpAngle(prevTickYaw[i], currTickYaw[i], tickAlpha)
+                    : mob.Heading;
                 if (!sameId)
                 {
                     prevYaw[i] = yaw;
@@ -156,11 +194,15 @@ namespace SpaceMMO
                     smoothClimbRate[i] = 0f;
                 }
 
-                // Сглаживаем угловую скорость, чтобы дискретные тики симуляции не вызывали судорожный крен.
+                var point = hasTickInterp && tickIds[i] == mob.Id
+                    ? Vector3.Lerp(prevTickPos[i], currTickPos[i], tickAlpha)
+                    : new Vector3(mob.Position.x, mob.Altitude, mob.Position.y);
+
+                // Сглаживаем угловую скорость и крен по интерполированному курсу.
                 float deltaYaw = Mathf.DeltaAngle(prevYaw[i], yaw);
-                float deltaY = mob.Altitude - prevY[i];
+                float deltaY = point.y - prevY[i];
                 prevYaw[i] = yaw;
-                prevY[i] = mob.Altitude;
+                prevY[i] = point.y;
                 if (Mathf.Abs(deltaYaw) > .001f)
                     smoothYawRate[i] = Mathf.Lerp(smoothYawRate[i], deltaYaw / dt, rateBlend);
                 else
@@ -173,7 +215,6 @@ namespace SpaceMMO
 
                 float bank = Mathf.Clamp(-smoothYawRate[i] * .20f, -20f, 20f);
                 float pitch = Mathf.Clamp(-smoothClimbRate[i] * 7.5f, -15f, 15f);
-                var point = new Vector3(mob.Position.x, mob.Altitude, mob.Position.y);
                 model.SetPositionAndRotation(Vector3.Lerp(model.position, point, t),
                     Quaternion.Slerp(model.rotation, Quaternion.Euler(pitch, yaw, bank), sameId ? rotBlend : 1f));
 

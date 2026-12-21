@@ -78,11 +78,31 @@ namespace SpaceMMO
             Missed = 0;
             if (Goods != null)
             {
-                if (mob == null) Missed = Add(Goods.Code("scrap"), 1);
-                else foreach (var drop in mob.loot)
+                if (mob == null)
                 {
-                    int count = drop?.Roll(random) ?? 0;
-                    if (count > 0) Missed = Sum(Missed, Add(Goods.Code(drop.item.id), count));
+                    Missed = Add(Goods.Code("scrap"), 1);
+                }
+                else
+                {
+                    foreach (var drop in mob.loot)
+                    {
+                        int count = drop?.Roll(random) ?? 0;
+                        if (count > 0) Missed = Sum(Missed, Add(Goods.Code(drop.item.id), count));
+                    }
+                }
+                // Шанс выпадения модуля или вооружения из сбитого корабля (как лут модулей в Roguelike).
+                if (random.Next(100) < 35 && config.offers != null && config.offers.Length > 0)
+                {
+                    int start = random.Next(config.offers.Length);
+                    for (int k = 0; k < config.offers.Length; k++)
+                    {
+                        var offer = config.offers[(start + k) % config.offers.Length];
+                        if (offer != null && offer.slot != ItemSlot.None)
+                        {
+                            Missed = Sum(Missed, Add(Goods.Code(offer.id), 1));
+                            break;
+                        }
+                    }
                 }
             }
             Changed();

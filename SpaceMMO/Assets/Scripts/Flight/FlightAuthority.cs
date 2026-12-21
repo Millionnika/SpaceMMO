@@ -130,6 +130,7 @@ namespace SpaceMMO
         private Vector2 gunConsole;
         private PilotCommand manual;
         private float commandAge;
+        private float pilotAvoidSide;
         private bool brakingAfterTargetLoss;
 
         public readonly ShipSimulation Ship;
@@ -446,7 +447,7 @@ namespace SpaceMMO
             }
             if (orbitVelocity.HasValue && orbitVelocity.Value.sqrMagnitude > 0.001f)
             {
-                Vector2 steered = SpaceBody.SteerAroundObstacles(Ship.Position, orbitVelocity.Value, Ship.Speed, 1.35f, bodies);
+                Vector2 steered = SpaceBody.SteerAroundObstacles(Ship.Position, orbitVelocity.Value, Ship.Speed, 1.35f, bodies, ref pilotAvoidSide);
                 orbitVelocity = steered * orbitVelocity.Value.magnitude;
             }
             Vector2? routeSteerDir = null;
@@ -454,7 +455,11 @@ namespace SpaceMMO
             {
                 Vector2 rawOffset = Ship.Destination.Value - Ship.Position;
                 if (rawOffset.sqrMagnitude > 0.01f)
-                    routeSteerDir = SpaceBody.SteerAroundObstacles(Ship.Position, rawOffset, Ship.Speed, 1.35f, bodies);
+                    routeSteerDir = SpaceBody.SteerAroundObstacles(Ship.Position, rawOffset, Ship.Speed, 1.35f, bodies, ref pilotAvoidSide);
+            }
+            else if (!orbitVelocity.HasValue)
+            {
+                pilotAvoidSide = 0f;
             }
             Vector2 gravity = GravityPull();
             Ship.AddGravity(gravity);
