@@ -25,7 +25,7 @@ MonoBehaviour:
     keepPatrols: 1
     groups:
     - title: "\u041D\u043E\u0432\u0430\u044F \u0433\u0440\u0443\u043F\u043F\u04301"
-      center: {x: -38, y: 96}
+      center: {x: 11, y: 81}
       radius: 4
       delay: 5
       chance: 10
@@ -108,6 +108,32 @@ MonoBehaviour:
       effect: 3
       visual: {fileID: 0}
       duration: 3
+    - title: "\u041D\u043E\u0432\u0430\u044F \u0433\u0440\u0443\u043F\u043F\u0430"
+      center: {x: 88, y: -54}
+      radius: 4
+      delay: 1
+      chance: 10
+      intervalMinutes: 30
+      together: 0
+      periodic: 0
+      members:
+      - mob: {fileID: 11400000, guid: dbef137fea3951b4c9b1483c99904213, type: 2}
+        count: 1
+      leader: 0
+      formation: 0
+      spacing: 5
+      wander: 12
+      leash: 50
+      motion: 2
+      mode: 0
+      route:
+      - point: {x: -62, y: 105}
+        wait: 0
+      - point: {x: -158, y: -73}
+        wait: 0
+      effect: 0
+      visual: {fileID: 0}
+      duration: 2
   points:
   - kind: 0
     title: "\u0423 \u041A\u043E\u0441\u0442\u0440\u0430"

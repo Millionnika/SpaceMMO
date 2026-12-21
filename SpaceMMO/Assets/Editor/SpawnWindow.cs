@@ -167,7 +167,12 @@ namespace SpaceMMO
                     GUIUtility.ExitGUI();
                 }
                 using (new EditorGUI.DisabledScope(!hasUnsavedChanges || issue != null || Application.isPlaying))
+                {
+                    Color previousColor = GUI.backgroundColor;
+                    GUI.backgroundColor = hasUnsavedChanges ? new Color(0.82f, 0.16f, 0.16f) : previousColor;
                     if (GUILayout.Button("Сохранить",GUILayout.Height(26))) SaveChanges();
+                    GUI.backgroundColor = previousColor;
+                }
             }
             GUILayout.EndArea();
             Map(new Rect(204,44,right-214,height-120));
@@ -270,9 +275,12 @@ namespace SpaceMMO
             {
                 var member = g.members[i];
                 using var line = new EditorGUILayout.HorizontalScope();
-                int pick = EditorGUILayout.Popup(System.Array.IndexOf(mobs, member.mob)+1,names);
-                if (pick > 0) member.mob = mobs[pick-1];
-                else member.mob = null;
+                var chosen = (MobDefinition)EditorGUILayout.ObjectField(member.mob, typeof(MobDefinition), false);
+                if (chosen != member.mob)
+                {
+                    member.mob = chosen;
+                    hasUnsavedChanges = true;
+                }
                 int count = Mathf.Clamp(EditorGUILayout.IntField(member.count,GUILayout.Width(32)),1,128);
                 if (g.leader >= index + member.count) g.leader += count - member.count;
                 member.count = count;
@@ -327,7 +335,8 @@ namespace SpaceMMO
 
             GUILayout.Space(10);
             GUILayout.Label("ДВИЖЕНИЕ",EditorStyles.boldLabel);
-            g.leash = Number("Преследование, км",g.leash);
+            g.leash = Mathf.Max(0, EditorGUILayout.FloatField(new GUIContent("Преследование, км",
+                "Дистанция от моба до игрока. При отрыве всей группы патруль продолжает маршрут."), g.leash));
             g.motion = (SpawnMotion)EditorGUILayout.Popup("Патруль",(int)g.motion,new[]{"Держать позицию","Блуждать","Маршрут"});
             if (g.motion == SpawnMotion.Wander) g.wander = Number("Радиус, км",g.wander);
             if (g.motion == SpawnMotion.Route)
@@ -445,12 +454,12 @@ namespace SpaceMMO
                     else
                     {
                         if (Current?.motion == SpawnMotion.Route)
-                            drag = Current.route.FindIndex(p => Vector2.Distance(Screen(p.point),mouse)<10);
-                        if (drag < 0)
-                        {
-                            Select(Plan.groups.FindLastIndex(g => Vector2.Distance(Screen(g.center),mouse)<11));
-                            if (Current != null) drag = -2;
-                        }
+                        drag = Current.route.FindIndex(p => Vector2.Distance(Screen(p.point),mouse) < 16);
+                    if (drag < 0)
+                    {
+                        Select(Plan.groups.FindLastIndex(g => Vector2.Distance(Screen(g.center),mouse) < 11));
+                        if (Current != null) drag = -2;
+                    }
                     }
                     e.Use();
                 }

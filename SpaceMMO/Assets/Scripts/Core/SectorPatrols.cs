@@ -103,7 +103,7 @@ namespace SpaceMMO
         public void Step(float dt, IReadOnlyList<FlightAuthority> fleet)
         {
             Time += dt;
-            foreach (var group in waves) group.Tick(this);
+            foreach (var group in waves) group.Tick(this, fleet);
             for (int index = 0; index < mobs.Length; index++)
             {
                 var mob = mobs[index];
@@ -123,7 +123,8 @@ namespace SpaceMMO
                 if (mob.Wave != null) wingIdx = mob.Wave.Leader == index ? -1 : mob.Wave.Leader;
                 uint wingAggro = wingIdx >= 0 && wingIdx < mobs.Length && mobs[wingIdx].Defense.Armor > 0
                     ? mobs[wingIdx].Aggro : 0;
-                var target = mob.Defense.Armor > 0 ? ChooseTarget(mob, settings, fleet, wingAggro) : null;
+                var target = mob.Wave != null ? mob.PatrolTarget :
+                    mob.Defense.Armor > 0 ? ChooseTarget(mob, settings, fleet, wingAggro) : null;
                 mob.Aggro = target?.ShipId ?? 0;
                 bool fleeing = settings != null && settings.fleeBelow > 0 && mob.Defense.Armor <= settings.armor * settings.fleeBelow * .01f;
                 Vector2? wingPos = wingIdx >= 0 && wingIdx < mobs.Length && mobs[wingIdx].Defense.Armor > 0
@@ -140,12 +141,7 @@ namespace SpaceMMO
         private FlightAuthority ChooseTarget(Mob mob, MobDefinition settings, IReadOnlyList<FlightAuthority> fleet, uint wingAggro = 0)
         {
             float leash = settings != null ? settings.pursuitRange : Mathf.Max(motion.pursuitRange, 75f);
-            Vector2 origin = mob.Orbit.Center;
-            if (mob.Wave != null)
-            {
-                leash = mob.Wave.Config.leash;
-                origin = mob.Orbit.PatrolGoal ?? origin;
-            }
+            if (mob.Wave != null) leash = mob.Wave.Config.leash;
             var disposition = settings != null ? settings.disposition : MobDisposition.Aggressive;
             float radius = settings != null ? settings.detectionRange : Mathf.Max(alertRange, 28f);
             float best = radius * radius;
@@ -154,7 +150,7 @@ namespace SpaceMMO
             {
                 var candidate = fleet[i];
                 if (candidate.Protected || candidate.Combat.ShipDefense.Armor <= 0 ||
-                    (candidate.Ship.Position - origin).sqrMagnitude > leash * leash) continue;
+                    (candidate.Ship.Position - mob.Orbit.Position).sqrMagnitude > leash * leash) continue;
                 if (disposition == MobDisposition.Peaceful) continue;
                 if (candidate.ShipId == mob.Aggro) return candidate;
                 if (disposition == MobDisposition.Aggressive && wingAggro != 0 && candidate.ShipId == wingAggro) return candidate;
@@ -173,6 +169,7 @@ namespace SpaceMMO
         {
             if (mob.Defense.Armor > 0 || !living.Remove(mob.Id)) return false;
             mob.Aggro = 0;
+            mob.PatrolTarget = null;
             mob.RespawnAt = Time + (mob.Wave?.Config.delay ?? respawnDelay);
             mob.Wave?.Death(Time);
             return true;
@@ -181,6 +178,7 @@ namespace SpaceMMO
         internal sealed class Mob
         {
             public Wave Wave;
+            public FlightAuthority PatrolTarget;
             public float ArrivalAt;
             public uint Aggro;
             public MobDefinition Definition;

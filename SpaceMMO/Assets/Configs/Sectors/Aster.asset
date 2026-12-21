@@ -23,31 +23,115 @@ MonoBehaviour:
   intensity: 2.15
   sunAngles: {x: 14, y: 120}
   spawns:
-    keepPatrols: 1
+    keepPatrols: 0
     groups:
-    - title: "\u0422\u0435\u0441\u0442\u043E\u0432\u0430\u044F 1"
-      center: {x: 29, y: 55}
+    - title: "\u0421\u043A\u0430\u0443\u0442\u044B"
+      center: {x: -24, y: 103}
       radius: 4
-      delay: 5
+      delay: 20
       chance: 10
       intervalMinutes: 30
       together: 1
       periodic: 0
       members:
-      - mob: {fileID: 11400000, guid: 341e8a2a29adeeb489eb33da62589146, type: 2}
-        count: 3
-      - mob: {fileID: 11400000, guid: 5cb584ad18f60fe4f94a72f4c412710f, type: 2}
-        count: 1
       - mob: {fileID: 11400000, guid: 6080929fc0f22284cb1ad3038e90a793, type: 2}
-        count: 1
-      leader: 4
-      formation: 1
-      spacing: 3
+        count: 5
+      leader: -1
+      formation: 3
+      spacing: 5
       wander: 12
-      leash: 50
-      motion: 0
+      leash: 30
+      motion: 2
       mode: 0
-      route: []
+      route:
+      - point: {x: -186, y: 114}
+        wait: 0
+      - point: {x: -187, y: -117}
+        wait: 0
+      - point: {x: -35, y: -107}
+        wait: 0
+      effect: 1
+      visual: {fileID: 0}
+      duration: 2
+    - title: "\u041D\u043E\u0432\u0430\u044F \u0433\u0440\u0443\u043F\u043F\u0430"
+      center: {x: 62, y: -40}
+      radius: 4
+      delay: 20
+      chance: 10
+      intervalMinutes: 30
+      together: 0
+      periodic: 0
+      members:
+      - mob: {fileID: 11400000, guid: 341e8a2a29adeeb489eb33da62589146, type: 2}
+        count: 1
+      leader: -1
+      formation: 0
+      spacing: 5
+      wander: 12
+      leash: 33
+      motion: 2
+      mode: 0
+      route:
+      - point: {x: 69, y: 125}
+        wait: 0
+      - point: {x: 114, y: -112}
+        wait: 0
+      effect: 1
+      visual: {fileID: 0}
+      duration: 2
+    - title: "\u0421\u043A\u0430\u0443\u0442\u044B 2"
+      center: {x: 189, y: 109}
+      radius: 4
+      delay: 20
+      chance: 10
+      intervalMinutes: 30
+      together: 1
+      periodic: 0
+      members:
+      - mob: {fileID: 11400000, guid: 6080929fc0f22284cb1ad3038e90a793, type: 2}
+        count: 5
+      leader: -1
+      formation: 3
+      spacing: 5
+      wander: 12
+      leash: 30
+      motion: 2
+      mode: 0
+      route:
+      - point: {x: 82, y: 108}
+        wait: 0
+      - point: {x: 60, y: 21}
+        wait: 0
+      - point: {x: 191, y: 35}
+        wait: 0
+      effect: 1
+      visual: {fileID: 0}
+      duration: 2
+    - title: "\u0421\u043A\u0430\u0443\u0442\u044B 2 2"
+      center: {x: 189, y: -23}
+      radius: 4
+      delay: 20
+      chance: 10
+      intervalMinutes: 30
+      together: 1
+      periodic: 0
+      members:
+      - mob: {fileID: 11400000, guid: 6080929fc0f22284cb1ad3038e90a793, type: 2}
+        count: 5
+      leader: -1
+      formation: 3
+      spacing: 5
+      wander: 12
+      leash: 30
+      motion: 2
+      mode: 0
+      route:
+      - point: {x: 65, y: -40}
+        wait: 0
+      - point: {x: 42, y: -115}
+        wait: 0
+      - point: {x: 169, y: -103}
+        wait: 0
       effect: 1
       visual: {fileID: 0}
       duration: 2

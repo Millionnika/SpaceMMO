@@ -45,6 +45,9 @@ namespace SpaceMMO
             private Vector2 destination;
             private bool waiting;
             private int live;
+            private uint attacker;
+
+            public void Alert(uint shipId) => attacker = shipId;
 
             public Wave(SpawnGroup config, int start, Vector2 extent)
             {
@@ -70,7 +73,7 @@ namespace SpaceMMO
                     (radius * Mathf.Sqrt((float)random.NextDouble())));
             }
 
-            public void Tick(SectorPatrols sector)
+            public void Tick(SectorPatrols sector, IReadOnlyList<FlightAuthority> fleet = null)
             {
                 var mobs = sector.mobs;
                 float time = sector.Time;
@@ -83,6 +86,7 @@ namespace SpaceMMO
                 }
                 if (start)
                 {
+                    attacker = 0;
                     destination = Config.center;
                     waiting = false;
                     waypoint = -1;
@@ -110,6 +114,11 @@ namespace SpaceMMO
                 }
                 if (Leader < 0) return;
                 var pilot = mobs[Leader].Orbit;
+                if (fleet != null && AcquireTargets(sector, fleet))
+                {
+                    waiting = false;
+                    return;
+                }
                 Advance(pilot.Position, time, sector.random);
                 int rank = 0;
                 for (int i = first; i < end; i++)
@@ -130,6 +139,50 @@ namespace SpaceMMO
                         m.Orbit.PatrolGoal = Clamp(anchor + offset);
                     }
                 }
+            }
+
+            private bool AcquireTargets(SectorPatrols sector, IReadOnlyList<FlightAuthority> fleet)
+            {
+                FlightAuthority retaliation = null;
+                if (attacker != 0)
+                    for (int i = 0; i < fleet.Count; i++)
+                    {
+                        var ship = fleet[i];
+                        if (ship.ShipId != attacker || ship.Protected || ship.Combat.ShipDefense.Armor <= 0) continue;
+                        retaliation = ship;
+                        break;
+                    }
+
+                float limit = Config.leash * Config.leash;
+                bool pursuingAttacker = false;
+                FlightAuthority contact = null;
+                // Resolve detection before movement so the leader can react to a wingman's sighting.
+                for (int i = first; i < end; i++)
+                {
+                    var mob = sector[i];
+                    if (mob.Defense.Armor <= 0) continue;
+                    if (retaliation != null && mob.Definition.disposition != MobDisposition.Peaceful &&
+                        (retaliation.Ship.Position - mob.Orbit.Position).sqrMagnitude <= limit)
+                    {
+                        mob.PatrolTarget = retaliation;
+                        pursuingAttacker = true;
+                        continue;
+                    }
+                    mob.PatrolTarget = sector.ChooseTarget(mob, mob.Definition, fleet);
+                    if (mob.PatrolTarget != null && (contact == null || i == Leader))
+                        contact = mob.PatrolTarget;
+                }
+                if (!pursuingAttacker) attacker = 0;
+                if (contact == null) return pursuingAttacker;
+                for (int i = first; i < end; i++)
+                {
+                    var mob = sector[i];
+                    if (mob.Defense.Armor <= 0 || mob.PatrolTarget != null ||
+                        mob.Definition.disposition != MobDisposition.Aggressive) continue;
+                    if ((contact.Ship.Position - mob.Orbit.Position).sqrMagnitude <= limit)
+                        mob.PatrolTarget = contact;
+                }
+                return true;
             }
 
             private Vector2 Offset(int rank)

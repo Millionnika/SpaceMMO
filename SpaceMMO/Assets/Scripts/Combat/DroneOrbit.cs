@@ -20,13 +20,15 @@ namespace SpaceMMO
         private float jinkPhase;
         private float targetAltitude;
         private float altitudeVelocity;
+        private float patrolAltitude;
         private float angularVelocity;
         private float avoidSideMemory;
         private Vector2 smoothedDesired;
         private Vector2 smoothedFacing;
         private float hitCooldown;
         private uint seed;
-        private const float AltitudeBand = 2.2f;
+        private const float AltitudeBand = 1.05f;
+        private const float PatrolAltitudeBand = .35f;
 
         public BehaviorStyle Style { get; set; } = BehaviorStyle.Scout;
         public float Heading { get; private set; }
@@ -46,6 +48,8 @@ namespace SpaceMMO
             this.radii = radii;
             angularSpeed = 2f * Mathf.PI / period;
             seed = (uint)(Mathf.Abs(Mathf.RoundToInt(center.x * 73f + center.y * 139f)) + 17);
+            patrolAltitude = (NextRand() * 2f - 1f) * PatrolAltitudeBand;
+            targetAltitude = patrolAltitude;
             SetTime(0f);
         }
 
@@ -62,7 +66,9 @@ namespace SpaceMMO
             Position = point;
             offRoute = true;
             velocity = Vector2.zero;
-            Altitude = altitudeVelocity = targetAltitude = hitCooldown = maneuverTimer = 0;
+            Altitude = altitudeVelocity = 0;
+            targetAltitude = patrolAltitude;
+            hitCooldown = maneuverTimer = 0;
         }
 
         public void ReactToHit()
@@ -131,8 +137,16 @@ namespace SpaceMMO
                 targetAltitude = (NextRand() > .5f ? 1f : -1f) * AltitudeBand * 0.85f;
             }
 
-            maneuverTimer -= dt;
-            if (maneuverTimer <= 0f)
+            if (engaged)
+            {
+                maneuverTimer -= dt;
+            }
+            else
+            {
+                maneuverTimer = 0f;
+                targetAltitude = patrolAltitude;
+            }
+            if (engaged && maneuverTimer <= 0f)
             {
                 float r = NextRand();
                 switch (Style)
@@ -237,7 +251,7 @@ namespace SpaceMMO
                 if (fleeing && engaged)
                 {
                     desired = (-radial + tangent * .45f).normalized;
-                    targetAltitude = AltitudeBand * .85f;
+                    targetAltitude = patrolAltitude + (patrolAltitude >= 0f ? .72f : -.72f);
                     moveSpeed = speed * 1.15f;
                 }
 
@@ -294,8 +308,8 @@ namespace SpaceMMO
             }
 
             float altDelta = targetAltitude - Altitude;
-            float desiredAltVel = Mathf.Clamp(altDelta * 1.5f, -1.7f, 1.7f);
-            altitudeVelocity = Mathf.MoveTowards(altitudeVelocity, desiredAltVel, 2.5f * dt);
+            float desiredAltVel = Mathf.Clamp(altDelta * 1.15f, -.8f, .8f);
+            altitudeVelocity = Mathf.MoveTowards(altitudeVelocity, desiredAltVel, 1.35f * dt);
             Altitude = Mathf.Clamp(Altitude + altitudeVelocity * dt, -AltitudeBand, AltitudeBand);
         }
 

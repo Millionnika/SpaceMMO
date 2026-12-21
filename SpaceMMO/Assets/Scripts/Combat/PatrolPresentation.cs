@@ -271,8 +271,8 @@ namespace SpaceMMO
                 else
                     smoothClimbRate[i] = Mathf.Lerp(smoothClimbRate[i], 0f, rateBlend * .35f);
 
-                float bank = Mathf.Clamp(-smoothYawRate[i] * .20f, -20f, 20f);
-                float pitch = Mathf.Clamp(-smoothClimbRate[i] * 7.5f, -15f, 15f);
+                float bank = Mathf.Clamp(-smoothYawRate[i] * .13f, -12f, 12f);
+                float pitch = Mathf.Clamp(-smoothClimbRate[i] * 4.5f, -8f, 8f);
                 model.SetPositionAndRotation(Vector3.Lerp(model.position, point, t),
                     Quaternion.Slerp(model.rotation, Quaternion.Euler(pitch, yaw, bank), sameId ? rotBlend : 1f));
 

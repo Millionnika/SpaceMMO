@@ -234,9 +234,10 @@ namespace SpaceMMO
 
         private void Hit(uint id, int amount)
         {
-            if (!sector.TryGetLiving(id, out var victim)) return;
+            if (amount <= 0 || !sector.TryGetLiving(id, out var victim)) return;
             victim.Defense.Hit(amount);
             victim.Orbit.ReactToHit();
+            victim.Wave?.Alert(ShipId);
             if (sector.ScheduleRespawn(victim))
             {
                 Destroyed?.Invoke(victim);
