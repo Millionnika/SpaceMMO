@@ -41,6 +41,7 @@ namespace SpaceMMO
         private float angularVelocity;
         private Vector2 smoothedSteerDir;
         public float Speed => localVelocity.magnitude;
+        public float MaxSpeed => maxSpeed;
         public float Pitch { get; private set; }
         public float Bank { get; private set; }
         public const int MaxWaypoints = 16;

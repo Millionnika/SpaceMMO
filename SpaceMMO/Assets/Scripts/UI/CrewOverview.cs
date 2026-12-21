@@ -398,7 +398,8 @@ namespace SpaceMMO
             Vector2 cursor = UnityEngine.InputSystem.Mouse.current != null
                 ? UnityEngine.InputSystem.Mouse.current.position.ReadValue()
                 : Vector2.negativeInfinity;
-            bool available = !state.Protected && (gunner || state.Gunner == FlightAuthority.NoPilot);
+            bool canUse = gunner || state.Gunner == FlightAuthority.NoPilot;
+            bool available = !state.Protected && canUse;
             for (int i = 0; i < slots.Length; i++)
             {
                 var rail = state.Rails[i];
@@ -430,11 +431,12 @@ namespace SpaceMMO
                 }
                 labels[i].color = rail.Retarget ? Color.yellow : Color.white;
             }
-            bool overFire = available && Contains(fire, cursor);
+            bool overFire = canUse && Contains(fire, cursor);
             fireHover = Mathf.Lerp(fireHover, overFire ? 1f : 0f, 1f - Mathf.Exp(-14f * Time.unscaledDeltaTime));
-            fire.color = Color.Lerp(available && state.AutoFire ? selected : idle, EveUi.ButtonHover, fireHover * .65f);
+            fire.color = Color.Lerp(canUse && state.AutoFire ? selected : idle, EveUi.ButtonHover, fireHover * .65f);
             fire.rectTransform.localScale = Vector3.one * (1f + fireHover * .03f);
-            string fireText = state.Protected ? "SAFE\nOFF" : !available ? "GUN\nLOCK" :
+            string fireText = !canUse ? "GUN\nLOCK" :
+                state.Protected ? (state.AutoFire ? "<color=#63ECD7>SAFE</color>\nAUTO" : "SAFE\nOFF") :
                 state.AutoFire ? "<color=#63ECD7>AUTO</color>\nВКЛ" : "AUTO\nВЫКЛ";
             if (lastFireText != fireText)
             {

@@ -63,19 +63,30 @@ namespace SpaceMMO
             sector.Capture(Combat.FlightTime);
         }
 
-        private uint Nearest()
+        private uint Nearest(bool allowBeyondSensors = false)
         {
-            float best = SensorRange * SensorRange;
-            uint result = 0;
+            float sensorSq = SensorRange * SensorRange;
+            float bestInSensor = sensorSq;
+            float bestAny = float.PositiveInfinity;
+            uint resultInSensor = 0;
+            uint resultAny = 0;
             for (int i = 0; i < sector.Count; i++)
             {
                 var mob = sector[i];
+                if (mob.Defense.Armor <= 0) continue;
                 float distance = (mob.Orbit.Position - Ship.Position).sqrMagnitude;
-                if (mob.Defense.Armor <= 0 || distance > best) continue;
-                best = distance;
-                result = mob.Id;
+                if (distance <= bestInSensor)
+                {
+                    bestInSensor = distance;
+                    resultInSensor = mob.Id;
+                }
+                if (allowBeyondSensors && distance < bestAny)
+                {
+                    bestAny = distance;
+                    resultAny = mob.Id;
+                }
             }
-            return result;
+            return resultInSensor != 0 ? resultInSensor : resultAny;
         }
 
         internal bool Tracks(uint id)
@@ -96,14 +107,17 @@ namespace SpaceMMO
             bool lostGun = Lost(Combat.Target);
             if (lostPilot) PilotTarget = 0;
             if (lostGun) Combat.Target = 0;
-            bool needTarget = (PilotAutoRetarget && PilotTarget == 0) || (GunAutoRetarget && Combat.Target == 0);
+            bool autoFire = Combat.AutoFire;
+            bool needTarget = (PilotAutoRetarget && PilotTarget == 0) || (GunAutoRetarget && Combat.Target == 0)
+                || (autoFire && (PilotTarget == 0 || Combat.Target == 0));
             for (int i = 0; i < Combat.SlotCount; i++)
             {
                 ref var rail = ref Combat.Rails[i];
                 if (Lost(rail.Target)) rail.Target = 0;
-                needTarget |= rail.Armed && rail.Retarget && rail.Target == 0;
+                needTarget |= rail.Armed && (rail.Retarget || autoFire) && rail.Target == 0;
             }
-            if (!Protected && needTarget) AssignNearestWaiting(Nearest());
+            if ((!Protected || autoFire) && needTarget)
+                AssignNearestWaiting(Nearest(autoFire));
             if (lostPilot && PilotTarget == 0) StopOrbit();
         }
 
@@ -124,7 +138,7 @@ namespace SpaceMMO
             for (int i = 0; i < Combat.SlotCount; i++)
             {
                 var rail = Combat.Rails[i];
-                if (rail.Armed && rail.Target == 0 && rail.Retarget)
+                if (rail.Armed && rail.Target == 0 && (rail.Retarget || Combat.AutoFire))
                     Combat.Assign(i, target, true);
             }
         }
@@ -251,18 +265,20 @@ namespace SpaceMMO
 
         public void SetAutoFire(ulong player, bool active)
         {
-            if (Protected || !ControlsGun(player))
+            if (Docked || !ControlsGun(player))
                 return;
             uint target = Gunner == player ? Combat.Target : PilotTarget;
-            if (active && target == 0)
+            if (active && (target == 0 || !sector.TryGetLiving(target, out _)))
+                target = Nearest(true);
+            if (active && target != 0)
             {
-                target = Nearest();
-                if (target != 0)
-                {
-                    if (PilotTarget == 0 && Pilot == player) PilotTarget = target;
-                    if (Combat.Target == 0) Combat.Target = target;
-                }
+                if (Pilot == player && (PilotTarget == 0 || !sector.TryGetLiving(PilotTarget, out _)))
+                    PilotTarget = target;
+                if (Combat.Target == 0 || !sector.TryGetLiving(Combat.Target, out _))
+                    Combat.Target = target;
             }
+            if (active && Pilot == player)
+                Ship.PauseRoute();
             for (int i = 0; i < Combat.SlotCount; i++)
                 Combat.Assign(i, target, active);
         }
@@ -372,7 +388,19 @@ namespace SpaceMMO
                 return;
             PilotTarget = target;
             if (ControlsGun(player))
-                Combat.AssignWaiting(target);
+            {
+                if (target != 0 && Combat.AutoFire)
+                {
+                    Combat.Target = target;
+                    for (int i = 0; i < Combat.SlotCount; i++)
+                        if (Combat.Rails[i].Armed)
+                            Combat.Assign(i, target, true);
+                }
+                else
+                {
+                    Combat.AssignWaiting(target);
+                }
+            }
             if (target == 0)
                 OrbitActive = false;
         }
@@ -400,13 +428,14 @@ namespace SpaceMMO
         private void RewardKill(SectorPatrols.Mob victim)
         {
             uint deadId = victim.Id;
-            uint next = Nearest();
+            bool autoFire = Combat != null && Combat.AutoFire;
+            uint next = Nearest(autoFire);
             Combat.ReplaceTarget(deadId, next);
             DronesDestroyed++;
             Cargo?.Collect(victim == sector[0] ? startingMob : null);
-            if (Combat.Target == deadId) Combat.Target = GunAutoRetarget ? next : 0;
+            if (Combat.Target == deadId) Combat.Target = (GunAutoRetarget || autoFire) ? next : 0;
             if (PilotTarget != deadId) return;
-            PilotTarget = PilotAutoRetarget ? next : 0;
+            PilotTarget = (PilotAutoRetarget || autoFire) ? next : 0;
             if (PilotTarget == 0) StopOrbit();
         }
 
@@ -441,30 +470,34 @@ namespace SpaceMMO
             if (Docked) return;
             Vector2? orbitVelocity = null;
             if (OrbitActive && sector.TryGetLiving(PilotTarget, out var tracked))
-                orbitVelocity = tracked.Orbit.Steer(Ship.Position, OrbitDistance);
-            else if (Pilot != NoPilot && !Protected && Combat != null && Combat.AutoFire && !Ship.RouteActive && !command.BreaksAutopilot)
             {
-                // Режим AUTO автоматически сближается с врагом до дистанции поражения и держит боевую орбиту.
-                uint chaseId = Combat.Target != 0 ? Combat.Target : PilotTarget;
-                if (chaseId == 0)
-                {
-                    chaseId = Nearest();
-                    if (chaseId != 0)
-                    {
-                        if (PilotTarget == 0) PilotTarget = chaseId;
-                        if (Combat.Target == 0) Combat.Target = chaseId;
-                        Combat.AssignWaiting(chaseId);
-                    }
-                }
-                else
-                {
-                    if (PilotTarget == 0) PilotTarget = chaseId;
-                    if (Combat.Target == 0) Combat.Target = chaseId;
-                }
+                Vector2 toOrbit = tracked.Orbit.Position - Ship.Position;
+                orbitVelocity = toOrbit.sqrMagnitude > OrbitDistance * OrbitDistance * 1.55f
+                    ? toOrbit.normalized * Ship.MaxSpeed
+                    : tracked.Orbit.Steer(Ship.Position, OrbitDistance);
+            }
+            else if (Pilot != NoPilot && Combat != null && Combat.AutoFire && !Ship.RouteActive && !command.BreaksAutopilot)
+            {
+                // Режим AUTO автоматически сближается с врагом на полной скорости до дистанции поражения и держит боевую орбиту.
+                uint chaseId = (Gunner == NoPilot && PilotTarget != 0) ? PilotTarget
+                    : (Combat.Target != 0 ? Combat.Target : PilotTarget);
+                if (chaseId == 0 || !sector.TryGetLiving(chaseId, out _))
+                    chaseId = Nearest(true);
                 if (chaseId != 0 && sector.TryGetLiving(chaseId, out var chaseMob))
                 {
+                    if (PilotTarget == 0 || (Gunner == NoPilot && PilotTarget != chaseId))
+                        PilotTarget = chaseId;
+                    if (Combat.Target == 0 || (Gunner == NoPilot && Combat.Target != chaseId))
+                        Combat.Target = chaseId;
+                    Combat.AssignWaiting(chaseId);
+
                     float engageRadius = Mathf.Clamp(Combat.Range * .74f, 3.5f, Mathf.Max(4f, Combat.Range - 1.5f));
-                    orbitVelocity = chaseMob.Orbit.Steer(Ship.Position, engageRadius);
+                    Vector2 toTarget = chaseMob.Orbit.Position - Ship.Position;
+                    float distSq = toTarget.sqrMagnitude;
+                    if (distSq > engageRadius * engageRadius * 1.55f)
+                        orbitVelocity = toTarget.normalized * Ship.MaxSpeed;
+                    else
+                        orbitVelocity = chaseMob.Orbit.Steer(Ship.Position, engageRadius);
                 }
             }
             if (orbitVelocity.HasValue && orbitVelocity.Value.sqrMagnitude > 0.001f)
@@ -519,9 +552,7 @@ namespace SpaceMMO
             }
         }
 
-        private bool CanSelectTarget(uint target) => target == 0 ||
-            (sector.TryGetLiving(target, out var mob) &&
-             (Ship.Position - mob.Orbit.Position).sqrMagnitude <= SensorRange * SensorRange);
+        private bool CanSelectTarget(uint target) => target == 0 || sector.TryGetLiving(target, out _);
     }
 
     internal enum ModuleState : byte { Unowned, Installed }

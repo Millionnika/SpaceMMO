@@ -243,9 +243,9 @@ namespace SpaceMMO
                 }
 
                 Vector2 tangent = chosenSign > 0f ? tangentL : tangentR;
-                float pushBias = dist < safeRadius ? 0.85f : 0.42f;
-                Vector2 avoidDir = (tangent * 0.92f + radialOut * pushBias).normalized;
-                steer += avoidDir * (weight * 1.55f);
+                float pushBias = dist < safeRadius ? 0.56f : 0.32f;
+                Vector2 avoidDir = (tangent * 0.96f + radialOut * pushBias).normalized;
+                steer += avoidDir * (weight * 1.45f);
                 if (weight > maxWeight)
                 {
                     maxWeight = weight;
@@ -267,7 +267,14 @@ namespace SpaceMMO
                 EvaluateObstacle(extraAvoidPos.Value, extraAvoidRadius);
 
             sideMemory = maxWeight > 0.08f ? dominantSide : 0f;
-            if (maxWeight <= 0f || steer.sqrMagnitude < 0.0001f) return dir;
+            if (maxWeight <= 0f) return dir;
+            // Защита от взаимного гашения встречных векторов: при застое уходим по доминирующей касательной.
+            if (steer.sqrMagnitude < 0.08f || Vector2.Dot(steer.normalized, dir) < -0.15f)
+            {
+                float fallbackSign = Mathf.Abs(dominantSide) > 0.1f ? dominantSide : (sidePreference >= 0f ? 1f : -1f);
+                Vector2 sideDir = fallbackSign > 0f ? new Vector2(-dir.y, dir.x) : new Vector2(dir.y, -dir.x);
+                return (sideDir * 0.94f + dir * 0.25f).normalized;
+            }
             return steer.normalized;
         }
     }

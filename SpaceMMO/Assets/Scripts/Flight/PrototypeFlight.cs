@@ -690,8 +690,8 @@ namespace SpaceMMO
             targetIndicator.SetActive(false);
             if (targetIndicator.TryGetComponent<LineRenderer>(out var targetRing))
             {
-                targetRing.startWidth = targetRing.endWidth = 0.045f;
-                targetRing.startColor = targetRing.endColor = new Color(0.35f, 0.92f, 1.0f, 0.72f);
+                targetRing.startWidth = targetRing.endWidth = 0.085f;
+                targetRing.startColor = targetRing.endColor = new Color(0.35f, 0.92f, 1.0f, 0.85f);
             }
             patrolPresentation = new PatrolPresentation(transform, drone, reserveDrone, targetIndicator.transform,
                 patrolCenters, explosionPrefab, patrolTypes, startingDefense, patrolShipVariants);
@@ -1461,7 +1461,7 @@ namespace SpaceMMO
                     ? viewCam.transform.rotation * Quaternion.Euler(90f, 0f, 0f)
                     : Quaternion.identity;
                 targetIndicator.transform.SetPositionAndRotation(targetModel.position, ringRot);
-                targetIndicator.transform.localScale = Vector3.one * 1.25f;
+                targetIndicator.transform.localScale = Vector3.one * patrolPresentation.IndicatorScale(target - 1);
             }
             bool expanded = overview.Preview.Expanded;
             overview.Preview.Display(target, targetModel, overview.ContactName(target), inventoryFont, atStore || inventory.Open || menu.Open || sight || sectorMap?.Open == true);

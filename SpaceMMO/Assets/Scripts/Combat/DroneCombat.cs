@@ -143,7 +143,6 @@ namespace SpaceMMO
                 else
                 {
                     impacts[i] = 0;
-                    rail.Target = 0;
                     rail.End = drone.PredictPosition(config.travel) + new Vector2(-offset.y, offset.x).normalized * 2.4f;
                 }
             }
@@ -194,8 +193,17 @@ namespace SpaceMMO
 
         public void SetProtected(bool active)
         {
-            if (active && !protectedArea) Disengage();
+            // При входе в безопасную зону лишь ставим огонь на паузу, не сбрасывая AUTO и выбранную цель.
+            if (active && !protectedArea) HoldFire();
             protectedArea = active;
+        }
+
+        private void HoldFire()
+        {
+            ShotId = 0;
+            ShotAge = 0;
+            willHit = false;
+            System.Array.Clear(impacts, 0, impacts.Length);
         }
 
         public void ResetShip()

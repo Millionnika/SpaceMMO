@@ -8,6 +8,7 @@ namespace SpaceMMO
         private readonly Transform[] firstModels, secondModels;
         private readonly ShipShieldEffect[] shields;
         private readonly int[] maxShields;
+        private readonly float[] modelRadii;
         private readonly uint[] lastIds;
         private readonly float[] prevYaw, prevY, smoothYawRate, smoothClimbRate;
         private readonly Vector3[] prevTickPos, currTickPos;
@@ -28,6 +29,7 @@ namespace SpaceMMO
             int total = centers.Length * 2;
             shields = new ShipShieldEffect[total];
             maxShields = new int[total];
+            modelRadii = new float[total];
             lastIds = new uint[total];
             prevYaw = new float[total];
             prevY = new float[total];
@@ -88,8 +90,32 @@ namespace SpaceMMO
                 int sh = i == 0 && firstDefense != null ? firstDefense.shield
                     : patrolTypes != null && (i / 2) < patrolTypes.Length && patrolTypes[i / 2] != null ? patrolTypes[i / 2].shield : 40;
                 maxShields[i] = Mathf.Max(1, sh);
-                shields[i] = ShipShieldEffect.Attach(Model(i), hostile: true, sh);
+                var mdl = Model(i);
+                modelRadii[i] = ComputeVisualRadius(mdl);
+                shields[i] = ShipShieldEffect.Attach(mdl, hostile: true, sh);
             }
+        }
+
+        private static float ComputeVisualRadius(Transform model)
+        {
+            if (model == null) return 1.55f;
+            Bounds bounds = default;
+            bool hasBounds = false;
+            foreach (var r in model.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r is ParticleSystemRenderer) continue;
+                if (r.name == "Energy Shield") continue;
+                if (!hasBounds) { bounds = r.bounds; hasBounds = true; }
+                else bounds.Encapsulate(r.bounds);
+            }
+            return hasBounds ? Mathf.Max(bounds.extents.x, bounds.extents.z, 1.35f) : 1.55f;
+        }
+
+        /// <summary>Масштаб кольца выделения (локальный радиус Target Lock = 1.25) с запасом поверх корпуса и щита.</summary>
+        public float IndicatorScale(int index)
+        {
+            float r = index >= 0 && index < modelRadii.Length ? modelRadii[index] : 1.55f;
+            return Mathf.Max(2.35f, r * 1.48f) / 1.25f;
         }
 
         private static Transform InstantiateNormalizedVariant(GameObject prefab, Vector3 position, Transform parent, float targetRadius)
@@ -123,6 +149,7 @@ namespace SpaceMMO
             template.gameObject.SetActive(false);
             firstModels[0] = InstantiateNormalizedVariant(prefab, template.position, root, 1.55f);
             maxShields[0] = Mathf.Max(1, shield);
+            modelRadii[0] = ComputeVisualRadius(firstModels[0]);
             shields[0] = ShipShieldEffect.Attach(firstModels[0], hostile: true, shield);
         }
 
