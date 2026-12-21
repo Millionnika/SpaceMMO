@@ -436,15 +436,19 @@ namespace SpaceMMO
                 if (!incoming && missileSalvos[i] != null)
                 {
                     int targetCount = 0;
-                    for (int k = 0; k < RailState.MaxMultiTargets; k++)
+                    int salvoCount = 0;
+                    if (isMissile && visible)
                     {
-                        uint tid = rail.GetTarget(k);
-                        if (tid != 0) multiTargetBuf[targetCount++] = tid;
+                        for (int k = 0; k < RailState.MaxMultiTargets; k++)
+                        {
+                            uint tid = rail.GetTarget(k);
+                            if (tid != 0) multiTargetBuf[targetCount++] = tid;
+                        }
+                        int desiredSalvo = targetCount > 1
+                            ? Mathf.Max(gun.salvoCount, targetCount)
+                            : gun.salvoCount;
+                        salvoCount = Mathf.Clamp(desiredSalvo, 1, MaxSalvo);
                     }
-                    int desiredSalvo = targetCount > 1
-                        ? Mathf.Max(gun.salvoCount, targetCount)
-                        : gun.salvoCount;
-                    int salvoCount = isMissile && visible ? Mathf.Clamp(desiredSalvo, 1, MaxSalvo) : 0;
                     for (int s = 0; s < MaxSalvo; s++)
                     {
                         var m = missileSalvos[i][s];

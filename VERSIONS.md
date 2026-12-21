@@ -1,5 +1,13 @@
 # Журнал версий SpaceMMO
 
+## v0.4.1 — 2026-12-22
+- **Настоящий слой фона (`Backdrop`) и глубина планеты `Tinniuq`**:
+  - `PrototypeFlight.cs`: добавлена выделенная базовая URP-камера `Backdrop Camera` (`cullingMask = Backdrop`, `farClipPlane = 2400`, Skybox), а `flightCamera`, `windowCamera` и `interiorCamera` переведены в стек `Overlay` с исключением слоя `Backdrop` — объекты фона (планета, туманности, звезда) всегда рисуются строго позади кораблей, станций, щитов и снарядов. Расширена `farClipPlane` у `windowCamera` до `600`.
+  - `Tinniuq/Object.asset`: заданы слой `9` (`Backdrop`) и высота `elevation: -115` при `radius: 100`, чтобы верхний полюс планеты (`-15`) находился ниже плоскости полёта (`Y = 0`) и не резался сеткой и камерой.
+  - `SpaceObjectWindow.cs`: при включении флага «Слой фона» автоматически назначается слой `Backdrop` и глубина `elevation` ниже радиуса объекта.
+- **Исправление `NullReferenceException` в `ProjectileView.cs:444`**:
+  - `ProjectileView.cs`: чтение `gun.salvoCount` и сбор многоцелевого залпа перенесены внутрь проверки `if (isMissile && visible)`, поэтому пустые слоты оружия (`gun == null`) больше не вызывают `NullReferenceException` в `LateUpdate()`.
+
 ## v0.4.0 — 2026-12-21
 - **Скрытие пустых панелей и адаптивная позиция кнопок меню/модулей**:
   - `PrototypeMinimap.cs`: панель `targetStatus` скрыта, пока игрок не за пультом или пока рядом/в захвате нет контактов (`!selected && contacts.Count == 0`); добавлено свойство `IsMapVisible`.

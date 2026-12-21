@@ -66,6 +66,7 @@ namespace SpaceMMO
         private float targetOrthoSize;
         private Vector3 shipVisualCenterLocal;
         private Camera menuClearCamera;
+        private Camera backdropCamera;
 
         private Vector3 cameraOffset;
         private float pitch;
@@ -414,20 +415,91 @@ namespace SpaceMMO
 
         private void ConfigureBridgeVisibility()
         {
-            int layer = LayerMask.NameToLayer("BridgeInterior");
-            if (layer < 0 || !bridgeInterior) return;
+            int bridgeLayer = LayerMask.NameToLayer("BridgeInterior");
+            int backdropLayer = LayerMask.NameToLayer(SpaceBody.BackdropLayer);
 
-            SetInteriorLayer(bridgeInterior);
-            int mask = 1 << layer;
-            if (flightCamera) flightCamera.cullingMask &= ~mask;
-            if (windowCamera) windowCamera.cullingMask &= ~mask;
-            if (interiorCamera) interiorCamera.cullingMask |= mask;
-
-            void SetInteriorLayer(Transform node)
+            if (bridgeLayer >= 0 && bridgeInterior)
             {
-                node.gameObject.layer = layer;
-                foreach (Transform child in node) SetInteriorLayer(child);
+                SetLayerTree(bridgeInterior, bridgeLayer);
+                int mask = 1 << bridgeLayer;
+                if (flightCamera) flightCamera.cullingMask &= ~mask;
+                if (windowCamera) windowCamera.cullingMask &= ~mask;
+                if (interiorCamera) interiorCamera.cullingMask |= mask;
             }
+
+            if (backdropLayer >= 0)
+            {
+                int bMask = 1 << backdropLayer;
+                if (flightCamera) flightCamera.cullingMask &= ~bMask;
+                if (windowCamera) windowCamera.cullingMask &= ~bMask;
+                EnsureBackdropCamera(backdropLayer);
+            }
+            if (windowCamera)
+                windowCamera.farClipPlane = Mathf.Max(windowCamera.farClipPlane, 600f);
+
+            static void SetLayerTree(Transform node, int targetLayer)
+            {
+                node.gameObject.layer = targetLayer;
+                foreach (Transform child in node) SetLayerTree(child, targetLayer);
+            }
+        }
+
+        private void EnsureBackdropCamera(int backdropLayer)
+        {
+            if (backdropCamera == null)
+            {
+                var go = new GameObject("Backdrop Camera", typeof(Camera));
+                go.transform.SetParent(transform, false);
+                backdropCamera = go.GetComponent<Camera>();
+                backdropCamera.cullingMask = 1 << backdropLayer;
+                backdropCamera.depth = -10f;
+                backdropCamera.nearClipPlane = 0.5f;
+                backdropCamera.farClipPlane = 2400f;
+                backdropCamera.useOcclusionCulling = false;
+                if (backdropCamera.TryGetComponent<UniversalAdditionalCameraData>(out var uac))
+                {
+                    uac.renderType = CameraRenderType.Base;
+                    uac.renderShadows = false;
+                    uac.renderPostProcessing = false;
+                    uac.requiresColorOption = CameraOverrideOption.Off;
+                    uac.requiresDepthOption = CameraOverrideOption.Off;
+                }
+            }
+            backdropCamera.backgroundColor = sector != null ? sector.background : Color.black;
+            backdropCamera.clearFlags = sector != null && sector.skybox ? CameraClearFlags.Skybox : CameraClearFlags.SolidColor;
+
+            if (flightCamera != null)
+                flightCamera.GetUniversalAdditionalCameraData().renderType = CameraRenderType.Overlay;
+            if (windowCamera != null)
+                windowCamera.GetUniversalAdditionalCameraData().renderType = CameraRenderType.Overlay;
+            if (interiorCamera != null)
+                interiorCamera.GetUniversalAdditionalCameraData().renderType = CameraRenderType.Overlay;
+        }
+
+        private void UpdateBackdropStack(bool exterior)
+        {
+            if (backdropCamera == null) return;
+            var uac = backdropCamera.GetUniversalAdditionalCameraData();
+            if (uac == null) return;
+            uac.cameraStack.Clear();
+            if (exterior)
+            {
+                if (flightCamera != null) uac.cameraStack.Add(flightCamera);
+            }
+            else
+            {
+                if (windowCamera != null) uac.cameraStack.Add(windowCamera);
+                if (interiorCamera != null) uac.cameraStack.Add(interiorCamera);
+            }
+        }
+
+        private void SyncBackdropCamera(Camera source)
+        {
+            if (backdropCamera == null || source == null) return;
+            backdropCamera.transform.SetPositionAndRotation(source.transform.position, source.transform.rotation);
+            backdropCamera.orthographic = source.orthographic;
+            backdropCamera.orthographicSize = source.orthographicSize;
+            backdropCamera.fieldOfView = source.fieldOfView;
         }
 
         private Vector2 StationPoint(Transform station) => station != null
@@ -541,6 +613,7 @@ namespace SpaceMMO
                 }
             }
             if (menuClearCamera != null) menuClearCamera.gameObject.SetActive(active);
+            if (backdropCamera != null) backdropCamera.gameObject.SetActive(!active);
         }
 
         private void OpenMainMenu()
@@ -1546,6 +1619,8 @@ namespace SpaceMMO
             }
             if (!gunning && !sight && !tacticalView)
                 UpdateWindowView();
+            bool exteriorActive = gunning || sight || (piloting && tacticalView);
+            SyncBackdropCamera(exteriorActive ? flightCamera : windowCamera);
             UpdateCrew(blend);
         }
 
@@ -1713,6 +1788,8 @@ namespace SpaceMMO
             }
             if (windowCamera != null)
                 windowCamera.enabled = !exterior;
+            UpdateBackdropStack(exterior);
+            SyncBackdropCamera(exterior ? flightCamera : windowCamera);
             minimap.Layout((piloting || (gunning && overview.Preview.Expanded)) && !sight, sight);
             minimap.SetMapVisible(active);
             pilotLookRate = Vector2.zero;

@@ -156,7 +156,15 @@ namespace SpaceMMO
                     if (b >= 0) layerProp.intValue = b;
                 }
             }
+            bool wasBackdrop = backdropProp.boolValue;
             Field("backdrop","Слой фона","Визуальное тело без взаимодействия: проходит насквозь, цель выбрать нельзя.");
+            if (!wasBackdrop && backdropProp.boolValue)
+            {
+                int b = LayerMask.NameToLayer(SpaceBody.BackdropLayer);
+                if (b >= 0) layerProp.intValue = b;
+                if (Mathf.Approximately(elevationProp.floatValue, 0f))
+                    elevationProp.floatValue = -Mathf.Max(20f, so.FindProperty("radius").floatValue * 1.15f);
+            }
             EditorGUILayout.LabelField("Игровой слой",EditorStyles.boldLabel);
             EditorGUILayout.HelpBox("Слой GameObject в рантайме. При включённой галочке «Слой фона» принудительно ставится Backdrop.",MessageType.None);
             layerProp.intValue = EditorGUILayout.LayerField(new GUIContent("Игровой слой","Слой объекта в рантайме (Default, Backdrop и др.)"),layerProp.intValue);

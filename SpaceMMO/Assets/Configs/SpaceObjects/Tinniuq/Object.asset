@@ -40,8 +40,8 @@ MonoBehaviour:
   gravitySoftening: 2
   gravityColor: {r: 0.28, g: 0.62, b: 1, a: 0.11}
   backdrop: 1
-  elevation: 0
-  layer: 0
+  elevation: -115
+  layer: 9
   collisionColor: {r: 1, g: 0.8, b: 0.2, a: 0.32}
 
 
