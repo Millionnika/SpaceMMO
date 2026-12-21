@@ -14,11 +14,13 @@ namespace SpaceMMO
         public const string BackdropLayer = "Backdrop";
 
         private SpaceObjectDefinition body;
+        private Collider[] colliders = System.Array.Empty<Collider>();
 
         public Vector2 Center => new(transform.position.x, transform.position.z);
         public float Radius => body && body.radius > 0 ? body.radius : 0;
         public float Restitution => body ? body.collisionRestitution : 0f;
         public bool IsBackdrop => body && body.backdrop;
+        private bool IsSpherical => body && (body.type is SpaceObjectType.Planet or SpaceObjectType.Star);
 
         /// <summary>Твердое тело: корабль не проходит сквозь него (в симуляции).</summary>
         public bool IsSolid => body && body.physics && body.radius > 0 && !body.backdrop;
@@ -42,8 +44,57 @@ namespace SpaceMMO
                 atmoColor.a = Mathf.Clamp(Mathf.Max(atmoColor.a * 2.8f, 0.42f), 0.32f, 0.72f);
                 CreateSphere("Атмосфера", body.radius * 1.16f, atmoColor, transform, parentScale, targetLayer, 3000, 1.7f, 0.38f, 0.24f);
             }
-            if (body.physics && !body.backdrop && body.radius > 0 && body.collisionColor.a > 0.001f)
+            if (body.physics && !body.backdrop && body.radius > 0 && body.showCollisionSphere && body.collisionColor.a > 0.001f)
                 CreateSphere("Зона столкновения", body.radius * 1.04f, body.collisionColor, transform, parentScale, targetLayer, 3001, 2.4f, 0.10f, 0.10f);
+            RefreshColliders();
+        }
+
+        public void RefreshColliders() =>
+            colliders = GetComponentsInChildren<Collider>(true);
+
+        /// <summary>Проверяет столкновение корабля со сферой (для планет/звёзд) или реальным коллайдером модели.</summary>
+        public bool TryResolveCollision(Vector2 shipPos, float shipAltitude, float shipRadius, out Vector2 resolvedPos, out Vector2 normal)
+        {
+            resolvedPos = shipPos;
+            normal = Vector2.up;
+            if (!IsSolid) return false;
+
+            if (IsSpherical || colliders == null || colliders.Length == 0)
+            {
+                Vector2 offset = shipPos - Center;
+                float distance = offset.magnitude;
+                float limit = Radius + shipRadius;
+                if (distance >= limit) return false;
+                normal = distance < .0001f ? Vector2.up : offset / distance;
+                resolvedPos = Center + normal * limit;
+                return true;
+            }
+
+            Vector3 ship3D = new(shipPos.x, shipAltitude, shipPos.y);
+            bool hit = false;
+            float bestPush = 0f;
+            for (int i = 0; i < colliders.Length; i++)
+            {
+                var col = colliders[i];
+                if (!col || !col.enabled) continue;
+                Vector3 closest = col.ClosestPoint(ship3D);
+                Vector2 deltaXZ = new(shipPos.x - closest.x, shipPos.y - closest.z);
+                float dist3D = Vector3.Distance(ship3D, closest);
+                if (dist3D >= shipRadius) continue;
+
+                float distXZ = deltaXZ.magnitude;
+                Vector2 dir = distXZ > .0001f ? deltaXZ / distXZ
+                    : (shipPos - Center).sqrMagnitude > .0001f ? (shipPos - Center).normalized : Vector2.up;
+                float penetration = shipRadius - dist3D;
+                if (penetration > bestPush)
+                {
+                    bestPush = penetration;
+                    normal = dir;
+                    resolvedPos = new Vector2(closest.x, closest.z) + dir * shipRadius;
+                    hit = true;
+                }
+            }
+            return hit;
         }
 
         private static void SetLayerRecursively(GameObject root, int layer)

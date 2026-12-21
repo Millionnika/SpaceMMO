@@ -26,6 +26,7 @@ MonoBehaviour:
   physics: 1
   isTrigger: 0
   collisionRestitution: 0.3
+  showCollisionSphere: 1
   spinSpeed: 1
   spinAxis: {x: 0, y: 1, z: 0}
   spinPhase: 0

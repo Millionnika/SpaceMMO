@@ -183,17 +183,17 @@ namespace SpaceMMO
                 Pitch = Mathf.Clamp(Pitch + command.Pitch * turnRate * deltaTime, -maxPitch, maxPitch);
             }
 
-            if (!hasPilot || orbitVelocity.HasValue || RouteActive || command.Pitch == 0f)
+            if (!hasPilot || orbitVelocity.HasValue || RouteActive)
                 Pitch = Mathf.MoveTowards(Pitch, 0f, turnRate * deltaTime);
 
             // Небольшой вертикальный коридор ±AltitudeLimit для иллюзии объёма полёта.
             float verticalInput = hasPilot && !orbitVelocity.HasValue && !RouteActive ? -command.Pitch : 0f;
-            float pitchClimb = -Mathf.Sin(Pitch * Mathf.Deg2Rad) * (Mathf.Abs(localVelocity.y) * .45f + 1.2f);
-            float climbRate = pitchClimb + verticalInput * 2.2f;
+            float pitchClimb = -Mathf.Sin(Pitch * Mathf.Deg2Rad) * (Mathf.Abs(localVelocity.y) * .28f + .45f);
+            float climbRate = pitchClimb + verticalInput * 1.4f;
             if (Mathf.Abs(climbRate) > .01f)
                 Altitude = Mathf.Clamp(Altitude + climbRate * deltaTime, -AltitudeLimit, AltitudeLimit);
-            else
-                Altitude = Mathf.MoveTowards(Altitude, 0f, .25f * deltaTime);
+            else if (Mathf.Abs(Pitch) < .5f)
+                Altitude = Mathf.MoveTowards(Altitude, 0f, .2f * deltaTime);
 
             float yawRate = Mathf.DeltaAngle(previousHeading, Heading) / deltaTime;
             float bankTarget = -maxBank * Mathf.Clamp(yawRate / turnRate, -1f, 1f);

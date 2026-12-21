@@ -27,6 +27,7 @@ MonoBehaviour:
   physics: 1
   isTrigger: 0
   collisionRestitution: 0.25
+  showCollisionSphere: 0
   spinSpeed: 26
   spinAxis: {x: -0.3, y: 0.9, z: 0.4}
   spinPhase: 0
@@ -40,4 +41,4 @@ MonoBehaviour:
   backdrop: 0
   elevation: 0
   layer: 0
-  collisionColor: {r: 1, g: 0.8, b: 0.2, a: 0.05}
+  collisionColor: {r: 1, g: 0.8, b: 0.2, a: 0}

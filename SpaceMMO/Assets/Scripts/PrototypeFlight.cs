@@ -85,6 +85,7 @@ namespace SpaceMMO
         [SerializeField] private Transform berth;
         [SerializeField] private SectorDefinition sector;
         [SerializeField] private Light sectorSun;
+        private Light rimLight;
 
         private SpaceBody[] sectorBodies = System.Array.Empty<SpaceBody>();
 
@@ -98,7 +99,25 @@ namespace SpaceMMO
             {
                 sectorSun.color = sector.sunlight;
                 sectorSun.intensity = sector.intensity;
-                sectorSun.transform.rotation = Quaternion.Euler(sector.sunAngles.x,sector.sunAngles.y,0);
+                Vector2 starPos = default;
+                bool hasStar = false;
+                foreach (var p in sector.points)
+                    if (p.definition && p.definition.type == SpaceObjectType.Star)
+                    {
+                        starPos = p.position;
+                        hasStar = true;
+                        break;
+                    }
+                if (hasStar && starPos.sqrMagnitude > 1f)
+                {
+                    Vector3 lightDir = new Vector3(-starPos.x, 0f, -starPos.y).normalized;
+                    float yaw = Mathf.Atan2(lightDir.x, lightDir.z) * Mathf.Rad2Deg;
+                    sectorSun.transform.rotation = Quaternion.Euler(14f, yaw, 0f);
+                }
+                else
+                    sectorSun.transform.rotation = Quaternion.Euler(sector.sunAngles.x, sector.sunAngles.y, 0f);
+
+                EnsureRimLight(sectorSun.transform.eulerAngles.y);
             }
             RenderSettings.skybox = sector.skybox;
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
@@ -131,6 +150,20 @@ namespace SpaceMMO
             berth.gameObject.SetActive(used);
             sectorBodies = spawned.ToArray();
             if (world != null) world.SetBodies(sectorBodies);
+        }
+
+        private void EnsureRimLight(float sunYaw)
+        {
+            if (rimLight == null)
+            {
+                var go = new GameObject("EVE Rim Light");
+                rimLight = go.AddComponent<Light>();
+                rimLight.type = LightType.Directional;
+                rimLight.shadows = LightShadows.None;
+            }
+            rimLight.color = new Color(.34f, .72f, 1f, 1f);
+            rimLight.intensity = .52f;
+            rimLight.transform.rotation = Quaternion.Euler(16f, sunYaw + 155f, 0f);
         }
 
         private SpaceBody[] CreateDedicatedBodies()
@@ -166,9 +199,31 @@ namespace SpaceMMO
             spaceBody.Bind(body);
             if (body.physics && body.radius > 0 && !backdrop)
             {
-                var collider = station.GetComponentInChildren<Collider>(true);
-                if (!collider) collider = station.gameObject.AddComponent<SphereCollider>();
-                collider.isTrigger = body.isTrigger;
+                var existing = station.GetComponentsInChildren<Collider>(true);
+                if (existing.Length == 0)
+                {
+                    if (body.type is SpaceObjectType.Planet or SpaceObjectType.Star)
+                        existing = new Collider[] { station.gameObject.AddComponent<SphereCollider>() };
+                    else
+                    {
+                        var meshes = station.GetComponentsInChildren<MeshFilter>(true);
+                        var created = new System.Collections.Generic.List<Collider>(meshes.Length);
+                        foreach (var mf in meshes)
+                        {
+                            if (!mf.sharedMesh) continue;
+                            var mc = mf.gameObject.AddComponent<MeshCollider>();
+                            mc.sharedMesh = mf.sharedMesh;
+                            mc.convex = true;
+                            created.Add(mc);
+                        }
+                        if (created.Count == 0)
+                            created.Add(station.gameObject.AddComponent<BoxCollider>());
+                        existing = created.ToArray();
+                    }
+                }
+                foreach (var col in existing)
+                    col.isTrigger = body.isTrigger;
+                spaceBody.RefreshColliders();
             }
             return spaceBody;
         }
@@ -198,6 +253,7 @@ namespace SpaceMMO
         private SectorTraffic traffic;
         private SectorMap sectorMap;
         private DockPanel dock;
+        private ControlHintsHud hintsHud;
         private bool atStore;
         private Goods goods;
         private PilotProfile profile;
@@ -452,6 +508,7 @@ namespace SpaceMMO
             inventory.Requested += network.Trade;
             inventory.MoveRequested += network.MoveCargo;
             dock = new DockPanel(transform, inventoryFont, goods, network, sector);
+            hintsHud = new ControlHintsHud(transform, inventoryFont);
             menu = new GameMenu(transform, inventoryFont, () => StartNetwork(true), () => StartNetwork(false), () => StartNetwork(false, true),
                 network.StopSession, QuitGame);
             cameraOffset = flightCamera.transform.position - position;
@@ -673,7 +730,7 @@ namespace SpaceMMO
             bool navigating = piloting && !sight;
             bool usePointer = navigating && (tacticalView || cursorReleased || keyboard?.leftAltKey.isPressed == true ||
                 keyboard?.rightAltKey.isPressed == true || keyboard?.shiftKey.isPressed == true);
-            network.LocalCommand = navigating ? ReadPilotCommand(axes, keyboard, mouse, usePointer, snapshot.Docked) : default;
+            network.LocalCommand = navigating ? ReadPilotCommand(axes, keyboard, mouse, usePointer, snapshot.Docked, snapshot.Pitch) : default;
             if (sight)
                 UpdateGunnerControls(keyboard, cursorCaptured ? mouse : null);
             else if (piloting || gunning)
@@ -692,7 +749,7 @@ namespace SpaceMMO
             network.LocalHeading = player.transform.localEulerAngles.y;
         }
 
-        private PilotCommand ReadPilotCommand(Vector2 axes, Keyboard keyboard, Mouse mouse, bool usePointer, bool docked)
+        private PilotCommand ReadPilotCommand(Vector2 axes, Keyboard keyboard, Mouse mouse, bool usePointer, bool docked, float currentPitch)
         {
             bool capture = !usePointer;
             bool captureChanged = cursorCaptured != capture;
@@ -702,9 +759,15 @@ namespace SpaceMMO
             float verticalKey = keyboard != null
                 ? Axis(keyboard.cKey.isPressed, keyboard.qKey.isPressed)
                 : 0f;
+            bool levelNose = keyboard?.xKey.isPressed == true;
 
             if (usePointer || captureChanged || mouse == null || docked)
-                pilotLookRate = new Vector2(0f, verticalKey * .45f);
+            {
+                float pitchCmd = verticalKey != 0f
+                    ? verticalKey * .45f
+                    : (Mathf.Abs(currentPitch) > .5f ? Mathf.Clamp(-currentPitch / 20f, -1f, 1f) : 0f);
+                pilotLookRate = new Vector2(0f, pitchCmd);
+            }
             else
             {
                 float seconds = Mathf.Max(Time.unscaledDeltaTime, .001f);
@@ -716,6 +779,8 @@ namespace SpaceMMO
                     pilotLookRate = Vector2.zero;
                 if (verticalKey != 0f)
                     pilotLookRate.y = verticalKey * .65f;
+                else if (levelNose && Mathf.Abs(currentPitch) > .5f)
+                    pilotLookRate.y = Mathf.Clamp(-currentPitch / 18f, -1f, 1f);
             }
             return new PilotCommand(axes.y, pilotLookRate.x, axes.x, pilotLookRate.y);
         }
@@ -938,6 +1003,8 @@ namespace SpaceMMO
             int target = sight || gunning ? state.WeaponTarget : piloting ? state.PilotTarget : 0;
             dock.Hint(piloting && !sight && !state.Docked && !menu.Open && !inventory.Open && sectorMap?.Open != true &&
                 sector.StationAt(state.Position) != null);
+            bool hudVisible = !state.Docked && !menu.Open && !inventory.Open && sectorMap?.Open != true;
+            hintsHud?.Update(hudVisible, ConsolePrompt(), piloting, gunning, sight, tacticalView, state.Speed, state.Altitude);
             if (network.IsRemoteClient && network.Synced)
                 for (int i = 0; i < railguns.Length; i++) railguns[i] = goods[state.Weapons[i]]?.weapon;
             overview.Render(state, target, piloting || gunning, sight, gunning, displayedContacts, railguns);
@@ -1031,6 +1098,16 @@ namespace SpaceMMO
         }
 
         private void OnDisable() => SetCursorCaptured(false);
+
+        private string ConsolePrompt()
+        {
+            if (piloting || gunning) return null;
+            var near = NearestStation();
+            if (near == null) return null;
+            if (near == captainConsole) return "Нажмите  <color=#63ECD7>[E]</color>, чтобы занять мостик капитана";
+            if (near == gunConsole) return "Нажмите  <color=#63ECD7>[E]</color>, чтобы занять пульт орудий";
+            return "Нажмите  <color=#63ECD7>[E]</color>, чтобы занять штурвал";
+        }
 
         private Transform NearestStation()
         {

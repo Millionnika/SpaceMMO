@@ -71,6 +71,7 @@ namespace SpaceMMO
             {
                 Position = ship.Position,
                 Altitude = ship.Altitude,
+                Speed = ship.Speed,
                 Heading = ship.Heading,
                 Pitch = ship.Pitch,
                 Bank = ship.Bank,
@@ -549,6 +550,7 @@ namespace SpaceMMO
             writer.WriteValueSafe((byte)state.WaypointCount);
             writer.WriteValueSafe(state.Position);
             writer.WriteValueSafe(state.Altitude);
+            writer.WriteValueSafe(state.Speed);
             writer.WriteValueSafe(state.Heading);
             writer.WriteValueSafe(state.Pitch);
             writer.WriteValueSafe(state.Bank);
@@ -668,6 +670,7 @@ namespace SpaceMMO
             received.WaypointCount = points;
             reader.ReadValueSafe(out received.Position);
             reader.ReadValueSafe(out received.Altitude);
+            reader.ReadValueSafe(out received.Speed);
             reader.ReadValueSafe(out received.Heading);
             reader.ReadValueSafe(out received.Pitch);
             reader.ReadValueSafe(out received.Bank);

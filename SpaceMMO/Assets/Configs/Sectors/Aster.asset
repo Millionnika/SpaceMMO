@@ -19,9 +19,9 @@ MonoBehaviour:
   size: {x: 420, y: 270}
   background: {r: 0.04, g: 0.08, b: 0.16, a: 1}
   skybox: {fileID: 2100000, guid: 44bcacd3bc98b284db990a44d424dd56, type: 2}
-  sunlight: {r: 1, g: 0.94, b: 0.86, a: 1}
-  intensity: 1.85
-  sunAngles: {x: 42, y: -32}
+  sunlight: {r: 1, g: 0.91, b: 0.76, a: 1}
+  intensity: 2.15
+  sunAngles: {x: 14, y: 120}
   points:
   - kind: 0
     title: "\u0410\u0441\u0442\u0435\u0440"
@@ -257,5 +257,18 @@ MonoBehaviour:
     overrideName: 0
     overrideElevation: 0
     elevation: 0
+    category: "\u0414\u0435\u043A\u043E\u0440\u0430\u0446\u0438\u044F"
+    interactable: 0
+  - kind: 3
+    title: "\u0417\u0432\u0435\u0437\u0434\u0430 \u0441\u0435\u043A\u0442\u043E\u0440\u0430"
+    position: {x: -162, y: 92}
+    radius: 19
+    dock: 15
+    heading: 0
+    model: {fileID: 0}
+    definition: {fileID: 11400000, guid: 62387cbc6f1b0504ab32681f776898d4, type: 2}
+    overrideName: 0
+    overrideElevation: 1
+    elevation: -10
     category: "\u0414\u0435\u043A\u043E\u0440\u0430\u0446\u0438\u044F"
     interactable: 0

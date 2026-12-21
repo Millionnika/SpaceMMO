@@ -1,5 +1,20 @@
 # Журнал версий SpaceMMO
 
+## v0.1.3 — 2026-12-21
+- **Освещение в духе EVE Online и звезда сектора (`StarCorona.shader`, `PrototypeFlight.cs`, `Aster.asset`)**:
+  - Создан шейдер [StarCorona.shader](SpaceMMO/Assets/Shaders/StarCorona.shader), префаб `Star_Sun.prefab` и карточка [Star Sun/Object.asset](SpaceMMO/Assets/Configs/SpaceObjects/Star%20Sun/Object.asset) (`type = Star`, `radius = 18`, `elevation = -10`), звезда размещена в [Aster.asset](SpaceMMO/Assets/Configs/Sectors/Aster.asset) (`(-162, 92)`).
+  - В `PrototypeFlight.ApplySector()` основной `Directional Light` автоматически разворачивается **от звезды сектора** под скользящим углом `14°` (терминатор день/ночь без блика «лампы» сверху), а с противоположной стороны добавлен холодный контровой свет `EVE Rim Light` (`0.52`, бирюзовый).
+- **Свободный обзор вверх/вниз из кабины пилота (`ShipSimulation.cs`, `PrototypeFlight.cs`)**:
+  - В `ShipSimulation.Step` убрано принудительное возвращение `Pitch` к `0` при остановке мыши в кабине — наклон взгляда вверх/вниз удерживается свободно в пределах `±pilotPitchLimit` (клавиша **`X`** мягко выравнивает нос). В изометрии после отпускания `Q`/`C` нос автоматически выравнивается.
+- **Шары столкновения только для сферических тел и невидимые коллайдеры моделей (`SpaceObjectDefinition.cs`, `SpaceObjectWindow.cs`, `SpaceBody.cs`, `FlightAuthority.cs`, `PrototypeFlight.cs`)**:
+  - Добавлен флаг `showCollisionSphere`: визуальный шар столкновения создаётся только для `Tinniuq` (`Planet`), а все астероиды и метеориты используют невидимые выпуклые `MeshCollider` формы модели (`TryResolveCollision` через `Collider.ClosestPoint`).
+- **Сетка миникарты при любых разрешениях (`PrototypeMinimap.cs`)**:
+  - Линии сетки переведены на якорные пропорции `1/6..5/6` с минимальной физической толщиной (`>= 1.6` физического пикселя, минимум `2f`) и добавлена рамка по периметру — сетка больше не пропадает при смене разрешения.
+- **Интерфейс и контекстные подсказки (`ControlHintsHud.cs`, `CrewOverview.cs`, `PrototypeMinimap.cs`, `PrototypeFlight.cs`)**:
+  - Добавлен `ControlHintsHud` в стиле `DockPanel`: контекстная табличка взаимодействия возле пультов (`Нажмите [E], чтобы занять штурвал / пульт орудий / мостик капитана`), нижняя панель горячих клавиш для текущего режима (ходьба, кабина, изометрия, прицел) и верхняя плашка телеметрии (`СКОРОСТЬ` и `ВЫСОТА`). Русифицированы строки в `CrewOverview` и `PrototypeMinimap`.
+- **Проверки**: `unity recompile` (`errors: 0, warnings: 0`), `console status` (`consoleErrors: 0, consoleWarnings: 0`), Play Mode (`colSpheres = ["Tinniuq"]`, `astColliders = 1`, `astPushHit = true`, `pitchedAfterDown = pitchedAfterIdle = 39.0`, `sunRot = (14, 119.59, 0)`, `rimRot = (16, 274.59, 0)`, `gridCount = 14`), визуальная проверка скриншотов.
+- **Бэкап**: `Backups/v0.1.3/`
+
 ## v0.1.2 — 2026-12-21
 - **Исправление кручения по часовой стрелке при остановке в изометрии (`ShipSimulation.cs`)**:
   - При входе в `arrivalRadius` точка маршрута теперь сразу снимается (`PauseRoute()`), а не кружит вокруг неё на скорости; при развороте на близкую точку позади (`headingError > 45°`, `distance < 6 * arrivalRadius`) скорость снижается до разворота носа.

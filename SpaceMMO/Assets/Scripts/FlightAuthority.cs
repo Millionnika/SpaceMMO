@@ -445,14 +445,8 @@ namespace SpaceMMO
             {
                 var body = bodies[i];
                 if (!body.IsSolid) continue;
-                float radius = body.Radius;
-                Vector2 offset = Ship.Position - body.Center;
-                float distance = offset.magnitude;
-                float limit = radius + 1.2f;
-                if (distance >= limit) continue;
-                if (distance < .0001f) offset = Vector2.up;
-                else offset /= distance;
-                Ship.Collide(body.Center + offset * limit, offset, body.Restitution);
+                if (body.TryResolveCollision(Ship.Position, Ship.Altitude, 1.2f, out var resolvedPos, out var normal))
+                    Ship.Collide(resolvedPos, normal, body.Restitution);
             }
         }
 
@@ -466,6 +460,7 @@ namespace SpaceMMO
     {
         public Vector2 Position;
         public float Altitude;
+        public float Speed;
         public float Heading;
         public float Pitch;
         public float Bank;

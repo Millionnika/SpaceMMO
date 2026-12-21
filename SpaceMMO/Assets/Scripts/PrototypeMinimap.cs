@@ -143,6 +143,80 @@ namespace SpaceMMO
             zoomLabel.color = Color.white;
             zoomLabel.raycastTarget = false;
             UpdateScale();
+            EnsureCrispGrid();
+        }
+
+        private float lastCanvasScale = -1f;
+        private readonly System.Collections.Generic.List<RectTransform> gridBars = new();
+        private readonly System.Collections.Generic.List<bool> gridVertical = new();
+
+        private void EnsureCrispGrid()
+        {
+            var canvas = map.GetComponentInParent<Canvas>();
+            float scale = canvas ? Mathf.Max(canvas.scaleFactor, .25f) : 1f;
+            if (gridBars.Count == 0)
+            {
+                float[] ratios = { 1f / 6f, 2f / 6f, 3f / 6f, 4f / 6f, 5f / 6f };
+                int vIdx = 0, hIdx = 0;
+                for (int i = 0; i < map.childCount; i++)
+                {
+                    var child = map.GetChild(i) as RectTransform;
+                    if (!child) continue;
+                    if (child.name == "Grid Vertical" && vIdx < ratios.Length)
+                    {
+                        float r = ratios[vIdx++];
+                        child.anchorMin = new Vector2(r, 0f);
+                        child.anchorMax = new Vector2(r, 1f);
+                        child.pivot = new Vector2(.5f, .5f);
+                        child.anchoredPosition = Vector2.zero;
+                        child.sizeDelta = new Vector2(2f, 0f);
+                        gridBars.Add(child);
+                        gridVertical.Add(true);
+                    }
+                    else if (child.name == "Grid Horizontal" && hIdx < ratios.Length)
+                    {
+                        float r = ratios[hIdx++];
+                        child.anchorMin = new Vector2(0f, r);
+                        child.anchorMax = new Vector2(1f, r);
+                        child.pivot = new Vector2(.5f, .5f);
+                        child.anchoredPosition = Vector2.zero;
+                        child.sizeDelta = new Vector2(0f, 2f);
+                        gridBars.Add(child);
+                        gridVertical.Add(false);
+                    }
+                }
+                AddBorder(Vector2.zero, new Vector2(0f, 1f), new Vector2(1f, 1f), false);
+                AddBorder(Vector2.zero, new Vector2(0f, 0f), new Vector2(1f, 0f), false);
+                AddBorder(Vector2.zero, new Vector2(0f, 0f), new Vector2(0f, 1f), true);
+                AddBorder(Vector2.zero, new Vector2(1f, 0f), new Vector2(1f, 1f), true);
+            }
+
+            if (Mathf.Approximately(scale, lastCanvasScale)) return;
+            lastCanvasScale = scale;
+            // Гарантируем толщину >= 1.6 физического пикселя при любом разрешении экрана.
+            float thickness = Mathf.Max(2f, 1.6f / scale);
+            for (int i = 0; i < gridBars.Count; i++)
+            {
+                var bar = gridBars[i];
+                bar.sizeDelta = gridVertical[i] ? new Vector2(thickness, 0f) : new Vector2(0f, thickness);
+            }
+        }
+
+        private void AddBorder(Vector2 pos, Vector2 anchorMin, Vector2 anchorMax, bool vertical)
+        {
+            var go = new GameObject("Grid Border", typeof(RectTransform), typeof(Image));
+            var rect = go.GetComponent<RectTransform>();
+            rect.SetParent(map, false);
+            rect.anchorMin = anchorMin;
+            rect.anchorMax = anchorMax;
+            rect.pivot = new Vector2(.5f, .5f);
+            rect.anchoredPosition = pos;
+            rect.sizeDelta = vertical ? new Vector2(2f, 0f) : new Vector2(0f, 2f);
+            var img = go.GetComponent<Image>();
+            img.color = new Color(.25f, .78f, .76f, .42f);
+            img.raycastTarget = false;
+            gridBars.Add(rect);
+            gridVertical.Add(vertical);
         }
 
         internal float MaxViewRadius => halfExtent * 2f;
@@ -160,6 +234,7 @@ namespace SpaceMMO
             if (next == zoomStep) return;
             zoomStep = next;
             UpdateScale();
+            EnsureCrispGrid();
         }
 
         private void UpdateScale()
@@ -264,6 +339,7 @@ namespace SpaceMMO
         internal void ShowTarget(Vector2 shipPosition, in FlightSnapshot state, SectorContactsView contacts,
             bool gunning, float gunRange)
         {
+            EnsureCrispGrid();
             center = shipPosition;
             float nearest = float.MaxValue;
             for (int i = 0; i < stations.Length; i++)
@@ -277,7 +353,7 @@ namespace SpaceMMO
             bool selected = target != 0;
             if (!selected && contacts.Count == 0)
             {
-                targetStatus.SetText("No contacts");
+                targetStatus.SetText("Контактов нет");
                 return;
             }
             var mob = state.Contacts.Mobs[(selected ? target : contacts.RowAt(0)) - 1];
@@ -286,18 +362,18 @@ namespace SpaceMMO
             int shield = mob.Shield;
             if (gunning)
             {
-                string status = !selected ? "Tab or click to lock"
-                    : distance > gunRange ? "Out of range  |  Shield {1}  Armor {2}"
-                    : "Drone {0:0} км  |  Shield {1}  Armor {2}";
+                string status = !selected ? "Tab или клик — захват цели"
+                    : distance > gunRange ? "Вне дальности  |  Щит {1}  Броня {2}"
+                    : "Дрон {0:0} км  |  Щит {1}  Броня {2}";
                 targetStatus.SetText(status, distance, shield, armor);
                 return;
             }
             if (!selected)
-                targetStatus.SetText("Drone {0:0} км  |  Tab or click to lock", distance);
+                targetStatus.SetText("Дрон {0:0} км  |  Tab или клик — цель", distance);
             else if (state.OrbitActive)
-                targetStatus.SetText("Orbit {0:0} / {1:0} км  |  O Stop  |  1/2/3 Range", distance, state.OrbitDistance);
+                targetStatus.SetText("Орбита {0:0} / {1:0} км  |  O Стоп  |  1/2/3 Радиус", distance, state.OrbitDistance);
             else
-                targetStatus.SetText("Locked {0:0} км  |  1/2/3 Start orbit", distance);
+                targetStatus.SetText("Цель {0:0} км  |  1/2/3 Орбита", distance);
         }
 
         public bool TryGetWorldPoint(Vector2 screenPoint, out Vector2 worldPoint)

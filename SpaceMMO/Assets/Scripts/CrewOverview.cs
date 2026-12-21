@@ -281,8 +281,8 @@ namespace SpaceMMO
                 labels[i].color = rail.Retarget ? Color.yellow : Color.white;
             }
             fire.color = available && state.AutoFire ? selected : idle;
-            fireLabel.SetText(state.Protected ? "SAFE ZONE   |   Weapons offline" : !available ? "Crew controls weapons" :
-                state.AutoFire ? "Space  Stop all   |   G  Sight" : "Space  Arm all   |   G  Sight");
+            fireLabel.SetText(state.Protected ? "БЕЗОПАСНАЯ ЗОНА   |   Оружие отключено" : !available ? "Оружием управляет стрелок" :
+                state.AutoFire ? "Space  Стоп-огонь   |   G  Прицел" : "Space  Залп   |   G  Прицел");
         }
     }
 }
