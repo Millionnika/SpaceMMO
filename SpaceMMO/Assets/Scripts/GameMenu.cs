@@ -1,18 +1,22 @@
 using System;
 using TMPro;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 namespace SpaceMMO
 {
     internal sealed class GameMenu
     {
-        private readonly GameObject root, main, multiplayer;
-        private readonly TMP_Text status;
-        private readonly MenuRow[] mainRows, multiplayerRows;
-        private static readonly Color RowColor = new Color32(23, 45, 65, 255);
-        private static readonly Color HoverColor = new Color32(35, 83, 106, 255);
-        private static readonly Color DisabledColor = new Color32(18, 30, 44, 255);
+        private enum Page { Main, Multiplayer, Settings }
+
+        private readonly GameObject root, main, multiplayer, settings;
+        private readonly RectTransform panel;
+        private readonly CanvasGroup panelGroup;
+        private readonly TMP_Text status, shipSummary, vsyncValue, fpsValue;
+        private readonly MenuRow[] mainRows, multiplayerRows, settingsRows;
+        private Page page;
+        private float openAnim;
 
         public bool Open => root.activeSelf;
 
@@ -27,38 +31,91 @@ namespace SpaceMMO
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1280, 720);
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
-            root.GetComponent<Image>().color = new Color(0f, .025f, .055f, .76f);
+            root.GetComponent<Image>().color = EveUi.Backdrop;
 
-            var panel = Rect(root.transform, "Panel", Vector2.zero, new Vector2(374, 342));
-            panel.gameObject.AddComponent<Image>().color = new Color32(10, 21, 33, 255);
-            Rect(panel, "Accent", new Vector2(0, 169), new Vector2(374, 4))
-                .gameObject.AddComponent<Image>().color = new Color32(86, 228, 223, 255);
+            panel = EveUi.Rect(root.transform, "Panel", Vector2.zero, new Vector2(780, 470));
+            panel.gameObject.AddComponent<Image>().color = EveUi.PanelBg;
+            panelGroup = panel.gameObject.AddComponent<CanvasGroup>();
+            EveUi.AddBorder(panel, EveUi.BorderIdle, 1.5f);
 
-            main = Rect(panel, "Main page", Vector2.zero, panel.sizeDelta).gameObject;
-            multiplayer = Rect(panel, "Multiplayer page", Vector2.zero, panel.sizeDelta).gameObject;
-            Label(main.transform, font, "Меню игры", 119, 26);
-            Label(main.transform, font, "Esc — вернуться в игру", -127, 15);
-            Label(multiplayer.transform, font, "Мультиплеер", 119, 26);
-            status = Label(multiplayer.transform, font, "", 83, 15);
+            // Заголовок в стиле EVE Pause
+            EveUi.Box(panel, "Header", new Vector2(0, 203), new Vector2(780, 64), EveUi.HeaderBg);
+            EveUi.Text(panel, font, "ПАУЗА", new Vector2(0, 213), new Vector2(500, 32), 25, Color.white);
+            EveUi.Text(panel, font, "SpaceMMO  ·  Esc — вернуться в полёт", new Vector2(0, 187), new Vector2(500, 22), 13, EveUi.Muted);
+
+            // Правая информационная колонка (Корабль и управление, как на референсе)
+            var infoBox = EveUi.Box(panel, "Info Box", new Vector2(146, -34), new Vector2(452, 374), EveUi.SubPanelBg).rectTransform;
+            EveUi.AddBorder(infoBox, EveUi.BorderIdle, 1f);
+            EveUi.Box(infoBox, "Info Header", new Vector2(0, 173), new Vector2(452, 28), EveUi.SubHeaderBg);
+            EveUi.Text(infoBox, font, "УПРАВЛЕНИЕ И СИСТЕМЫ", new Vector2(12, 173), new Vector2(420, 24), 13, Color.white, TextAlignmentOptions.Left);
+            shipSummary = EveUi.Text(infoBox, font, "", new Vector2(0, 118), new Vector2(416, 62), 16, EveUi.Gold, TextAlignmentOptions.TopLeft);
+            EveUi.Text(infoBox, font,
+                "<color=#63ECD7>WASD</color>  — тяга и стрейф / ходьба по мостику\n" +
+                "<color=#63ECD7>Мышь / ЛКМ</color>  — курс (изометрия) или поворот (кабина)\n" +
+                "<color=#63ECD7>Q / C</color>  — подъём и снижение в коридоре ±2.5 км\n" +
+                "<color=#63ECD7>X</color>  — выровнять нос в горизонт\n" +
+                "<color=#63ECD7>E</color>  — сесть за пульт / встать с кресла\n" +
+                "<color=#63ECD7>V</color>  — переключить кабина / изометрия\n" +
+                "<color=#63ECD7>G / Space</color>  — прицел орудий / залп\n" +
+                "<color=#63ECD7>B / I / M</color>  — док / трюм / карта сектора",
+                new Vector2(0, -38), new Vector2(416, 232), 14, new Color(.84f, .91f, .96f), TextAlignmentOptions.TopLeft);
+
+            // Левая колонка меню
+            var leftBox = EveUi.Box(panel, "Menu Box", new Vector2(-232, -34), new Vector2(280, 374), EveUi.SubPanelBg).rectTransform;
+            EveUi.AddBorder(leftBox, EveUi.BorderIdle, 1f);
+            EveUi.Box(leftBox, "Menu Header", new Vector2(0, 173), new Vector2(280, 28), EveUi.SubHeaderBg);
+            EveUi.Text(leftBox, font, "МЕНЮ", new Vector2(12, 173), new Vector2(250, 24), 13, Color.white, TextAlignmentOptions.Left);
+
+            main = EveUi.Rect(leftBox, "Main page", Vector2.zero, leftBox.sizeDelta).gameObject;
+            multiplayer = EveUi.Rect(leftBox, "Multiplayer page", Vector2.zero, leftBox.sizeDelta).gameObject;
+            settings = EveUi.Rect(leftBox, "Settings page", Vector2.zero, leftBox.sizeDelta).gameObject;
+
             mainRows = new[]
             {
-                new MenuRow(main.transform, font, "Мультиплеер", 39, () => SelectPage(true)),
-                new MenuRow(main.transform, font, "Выйти из игры", -17, quit)
+                new MenuRow(main.transform, font, "ПРОДОЛЖИТЬ", 112, Hide),
+                new MenuRow(main.transform, font, "НАСТРОЙКИ", 56, () => SelectPage(Page.Settings)),
+                new MenuRow(main.transform, font, "МУЛЬТИПЛЕЕР", 0, () => SelectPage(Page.Multiplayer)),
+                new MenuRow(main.transform, font, "ВЫХОД", -136, quit, danger: true)
             };
+
+            status = EveUi.Text(multiplayer.transform, font, "", new Vector2(0, 130), new Vector2(250, 24), 13, EveUi.Accent);
             multiplayerRows = new[]
             {
-                new MenuRow(multiplayer.transform, font, "Запустить хостинг", 45, host),
-                new MenuRow(multiplayer.transform, font, "Войти на своём корабле", 4, join),
-                new MenuRow(multiplayer.transform, font, "Войти в экипаж", -37, crew),
-                new MenuRow(multiplayer.transform, font, "Отключиться", -78, disconnect),
-                new MenuRow(multiplayer.transform, font, "Назад", -119, () => SelectPage(false))
+                new MenuRow(multiplayer.transform, font, "ЗАПУСТИТЬ ХОСТ", 84, host),
+                new MenuRow(multiplayer.transform, font, "ВОЙТИ (СВОЙ КОРАБЛЬ)", 30, join),
+                new MenuRow(multiplayer.transform, font, "ВОЙТИ В ЭКИПАЖ", -24, crew),
+                new MenuRow(multiplayer.transform, font, "ОТКЛЮЧИТЬСЯ", -78, disconnect),
+                new MenuRow(multiplayer.transform, font, "НАЗАД", -136, () => SelectPage(Page.Main))
             };
+
+            vsyncValue = EveUi.Text(settings.transform, font, "", new Vector2(0, 118), new Vector2(246, 22), 13, EveUi.Accent);
+            fpsValue = EveUi.Text(settings.transform, font, "", new Vector2(0, 34), new Vector2(246, 22), 13, EveUi.Accent);
+            settingsRows = new[]
+            {
+                new MenuRow(settings.transform, font, "ВЕРТ. СИНХР. (VSYNC)", 84, () => { GameSettings.SetVSync(!GameSettings.VSync); RefreshSettingsLabels(); }),
+                new MenuRow(settings.transform, font, "ЛИМИТ FPS", 0, () => { GameSettings.CycleFps(); RefreshSettingsLabels(); }),
+                new MenuRow(settings.transform, font, "НАЗАД", -136, () => SelectPage(Page.Main))
+            };
+            RefreshSettingsLabels();
             root.SetActive(false);
         }
 
-        public void Show()
+        private void RefreshSettingsLabels()
         {
-            SelectPage(false);
+            vsyncValue.text = "VSync: " + (GameSettings.VSync ? "Вкл (частота монитора)" : "Выкл");
+            fpsValue.text = GameSettings.VSync ? "Лимит FPS: управляется VSync" : "Лимит FPS: " + GameSettings.FpsLabel();
+        }
+
+        public void Show(string hullName = null, float speed = 0f, float altitude = 0f)
+        {
+            shipSummary.text = string.IsNullOrEmpty(hullName)
+                ? "Режим сектора\nНажмите Esc, чтобы продолжить полёт."
+                : $"Корабль: {hullName}\nСкорость: {speed:0.0} км/с   ·   Высота: {(altitude >= 0f ? "+" : "")}{altitude:0.0} км";
+            SelectPage(Page.Main);
+            RefreshSettingsLabels();
+            openAnim = 0f;
+            panelGroup.alpha = 0f;
+            panel.localScale = Vector3.one * .95f;
             root.SetActive(true);
         }
 
@@ -66,20 +123,27 @@ namespace SpaceMMO
 
         public bool Back()
         {
-            if (!multiplayer.activeSelf) return false;
-            SelectPage(false);
+            if (page == Page.Main) return false;
+            SelectPage(Page.Main);
             return true;
         }
 
-        private void SelectPage(bool showMultiplayer)
+        private void SelectPage(Page next)
         {
-            main.SetActive(!showMultiplayer);
-            multiplayer.SetActive(showMultiplayer);
+            page = next;
+            main.SetActive(next == Page.Main);
+            multiplayer.SetActive(next == Page.Multiplayer);
+            settings.SetActive(next == Page.Settings);
         }
 
         public void Update(string networkStatus, bool sessionActive, Vector2 pointer, bool clicked)
         {
-            if (multiplayer.activeSelf)
+            openAnim = Mathf.Min(1f, openAnim + Time.unscaledDeltaTime * 7f);
+            float ease = 1f - Mathf.Pow(1f - openAnim, 3f);
+            panelGroup.alpha = ease;
+            panel.localScale = Vector3.one * Mathf.Lerp(.95f, 1f, ease);
+
+            if (page == Page.Multiplayer)
             {
                 if (status.text != networkStatus) status.text = networkStatus;
                 multiplayerRows[0].Enabled = !sessionActive;
@@ -87,12 +151,13 @@ namespace SpaceMMO
                 multiplayerRows[2].Enabled = !sessionActive;
                 multiplayerRows[3].Enabled = sessionActive;
             }
-            var rows = multiplayer.activeSelf ? multiplayerRows : mainRows;
+
+            bool pressed = Mouse.current?.leftButton.isPressed == true;
+            var rows = page == Page.Multiplayer ? multiplayerRows : page == Page.Settings ? settingsRows : mainRows;
             foreach (var row in rows)
             {
                 bool hovered = row.Enabled && RectTransformUtility.RectangleContainsScreenPoint(row.Rect, pointer);
-                row.Background.color = hovered ? HoverColor : row.Enabled ? RowColor : DisabledColor;
-                row.Label.color = row.Enabled ? Color.white : new Color32(127, 146, 162, 255);
+                EveUi.AnimateButton(row.Rect, row.Background, row.Borders, row.Label, hovered, pressed, row.Enabled, row.Danger, ref row.HoverT);
                 if (clicked && hovered)
                 {
                     row.Action();
@@ -101,42 +166,25 @@ namespace SpaceMMO
             }
         }
 
-        private static RectTransform Rect(Transform parent, string name, Vector2 position, Vector2 size)
-        {
-            var rect = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
-            rect.SetParent(parent, false);
-            rect.anchoredPosition = position;
-            rect.sizeDelta = size;
-            return rect;
-        }
-
-        private static TMP_Text Label(Transform parent, TMP_FontAsset font, string text, float y, float size)
-        {
-            var label = Rect(parent, "Label", new Vector2(0, y), new Vector2(320, 38))
-                .gameObject.AddComponent<TextMeshProUGUI>();
-            label.font = font;
-            label.text = text;
-            label.fontSize = size;
-            label.alignment = TextAlignmentOptions.Center;
-            label.raycastTarget = false;
-            return label;
-        }
-
         private sealed class MenuRow
         {
             public readonly RectTransform Rect;
             public readonly Image Background;
+            public readonly Image[] Borders;
             public readonly TMP_Text Label;
             public readonly Action Action;
+            public readonly bool Danger;
             public bool Enabled = true;
+            public float HoverT;
 
-            public MenuRow(Transform parent, TMP_FontAsset font, string title, float y, Action action)
+            public MenuRow(Transform parent, TMP_FontAsset font, string title, float y, Action action, bool danger = false)
             {
-                Rect = GameMenu.Rect(parent, title, new Vector2(0, y), new Vector2(300, 41));
+                Danger = danger;
+                Rect = EveUi.Rect(parent, title, new Vector2(0, y), new Vector2(246, 42));
                 Background = Rect.gameObject.AddComponent<Image>();
-                Background.color = RowColor;
-                Label = GameMenu.Label(Rect, font, title, 0, 17);
-                Label.rectTransform.sizeDelta = new Vector2(286, 38);
+                Background.color = danger ? EveUi.ButtonDanger : EveUi.ButtonIdle;
+                Borders = EveUi.AddBorder(Rect, danger ? EveUi.BorderDanger : EveUi.BorderIdle, 1.2f);
+                Label = EveUi.Text(Rect, font, title, Vector2.zero, new Vector2(230, 36), 14, Color.white);
                 Action = action;
             }
         }

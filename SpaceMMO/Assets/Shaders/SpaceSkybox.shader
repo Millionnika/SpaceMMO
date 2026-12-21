@@ -80,7 +80,7 @@ Shader "SpaceMMO/SpaceSkybox"
             {
                 float v = 0.0;
                 float a = 0.5;
-                for (int i = 0; i < 4; i++)
+                for (int i = 0; i < 3; i++)
                 {
                     v += a * noise3(p);
                     p = p * 2.07 + float3(13.1, 7.7, 5.3);

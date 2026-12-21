@@ -7,11 +7,13 @@ namespace SpaceMMO
         private readonly Transform root;
         private readonly Transform[] firstModels, secondModels;
         private readonly uint[] lastIds;
+        private readonly GameObject explosionPrefab;
         private bool customFirst;
 
         public PatrolPresentation(Transform parent, Transform first, Transform second, Transform indicator,
-            Vector2[] centers)
+            Vector2[] centers, GameObject explosionPrefab = null)
         {
+            this.explosionPrefab = explosionPrefab;
             root = new GameObject("Sector patrol models").transform;
             root.SetParent(parent, false);
             firstModels = new Transform[centers.Length];
@@ -61,6 +63,8 @@ namespace SpaceMMO
                 ref var mob = ref mobs[i];
                 var model = Model(i);
                 bool alive = mob.Id != 0;
+                if (lastIds[i] != 0 && !alive && explosionPrefab)
+                    ExplosionEffect.Spawn(explosionPrefab, model.position, i < 6 ? .85f : i < 12 ? 1.1f : 1.4f);
                 if (model.gameObject.activeSelf != alive) model.gameObject.SetActive(alive);
                 float t = lastIds[i] == mob.Id ? blend : 1f;
                 lastIds[i] = mob.Id;

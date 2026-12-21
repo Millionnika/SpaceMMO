@@ -1,5 +1,25 @@
 # Журнал версий SpaceMMO
 
+## v0.1.4 — 2026-12-21
+- **Оптимизация FPS на мостике / в кокпите (`PrototypeFlight.cs`, `SpaceSkybox.shader`, `NebulaCloud.shader`)**:
+  - На `interiorCamera` и `windowCamera` отключены лишние проходы теней и MSAA (`allowMSAA = false`, `renderShadows = false`), дальность отсечения `windowCamera` ограничена до `240–280 км`.
+  - В `SpaceSkybox.shader` и `NebulaCloud.shader` число октав FBM-шума снижено с 4 до 3 (~35% быстрее на пиксель). Время кадра в кокпите теперь близко к виду от пушки (~54–59 FPS при лимите 60 FPS).
+- **Исправление стрельбы в виде от оружия (`PrototypeFlight.cs`, `ProjectileView.cs`)**:
+  - При входе в прицел (`SetSight(true)`) принудительно сбрасывается `cursorReleased = false`, а ЛКМ в `UpdateGunnerControls` теперь стреляет независимо от захвата курсора (`cursorCaptured` ограничивает только поворот камеры); плоскость луча привязана к высоте корабля `ship.position.y`.
+- **Настройки VSync и лимита FPS (`GameSettings.cs`, `GameMenu.cs`, `PrototypeFlight.cs`)**:
+  - Добавлен класс [GameSettings.cs](SpaceMMO/Assets/Scripts/GameSettings.cs) с сохранением в `PlayerPrefs` (`VSync` Вкл/Выкл, лимит `30 / 60 / 120 / 144 / Без лимита`) и применением в `PrototypeFlight.Awake()`.
+- **Современный анимированный EVE-интерфейс (`EveUi.cs`, `GameMenu.cs`, `HangarMenu.cs`, `DockPanel.cs`, `CrewOverview.cs`, `ControlHintsHud.cs`)**:
+  - Создан [EveUi.cs](SpaceMMO/Assets/Scripts/EveUi.cs): полупрозрачные тёмные панели с тонкими бирюзовыми рамками, шапки разделов, плавная анимация открытия (scale + alpha) и плавные анимации наведения/нажатия на всех кнопках меню и слотах HUD.
+  - Переделаны меню паузы (`GameMenu`: две колонки с разделом `Настройки` и списком управления) и ангар (`HangarMenu`).
+  - Табличка стыковки `Нажмите [B], чтобы войти в док` в `DockPanel` перенесена вниз экрана (`y = 74`), чтобы не перекрывать обзор в центре.
+- **Более плавная и зрелищная физика корабля (`ShipSimulation.cs`)**:
+  - `Inertia` увеличена с `0.15f` до `0.34f`, разгон сглажен (`acceleration * 0.82f`), визуальный крен смягчён (`Exp(-5.5 * dt)`).
+- **Модульные префабы двигателей и эффект взрыва (`ThrusterGlow.shader`, `EngineThrusterEffect.cs`, `ExplosionEffect.cs`, `ShipExteriorLayout.cs`, `PatrolPresentation.cs`)**:
+  - Создан шейдер [ThrusterGlow.shader](SpaceMMO/Assets/Shaders/ThrusterGlow.shader) и редактируемые префабы сопел `Assets/Prefabs/FX/EngineThruster_Blue.prefab` и `EngineThruster_Orange.prefab` (все детали и цвета пламени/частиц доступны в Инспекторе `EngineThrusterEffect`), подключены к `spaceship_1.prefab` и `Искра/Exterior.prefab`.
+  - Создан префаб взрыва `Assets/Prefabs/FX/ShipExplosion.prefab` (`ExplosionEffect`), срабатывает при уничтожении дронов и респауне игрока.
+- **Проверки**: `unity recompile` (`errors: 0, warnings: 0`), `console status` (`consoleErrors: 0, consoleWarnings: 0`), Play Mode (`cockpitFps = 54.0`, `sightFps = 59.4`, `cursorReleasedInSight = false`, `shotIdAfter = 1`, `shellVisible = true`, `thrusters = 2`), визуальная проверка `v014_pause.png` и `v014_hud_thrusters2.png`.
+- **Бэкап**: `Backups/v0.1.4/`
+
 ## v0.1.3 — 2026-12-21
 - **Освещение в духе EVE Online и звезда сектора (`StarCorona.shader`, `PrototypeFlight.cs`, `Aster.asset`)**:
   - Создан шейдер [StarCorona.shader](SpaceMMO/Assets/Shaders/StarCorona.shader), префаб `Star_Sun.prefab` и карточка [Star Sun/Object.asset](SpaceMMO/Assets/Configs/SpaceObjects/Star%20Sun/Object.asset) (`type = Star`, `radius = 18`, `elevation = -10`), звезда размещена в [Aster.asset](SpaceMMO/Assets/Configs/Sectors/Aster.asset) (`(-162, 92)`).

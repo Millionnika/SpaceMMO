@@ -30,7 +30,7 @@ namespace SpaceMMO
 
         public void Draw(in FlightSnapshot state, Vector3 position)
         {
-            UpdateShell(state);
+            UpdateShell(state, position.y);
             for (int i = 0; i < railShells.Length; i++)
             {
                 var rail = state.Rails[i];
@@ -55,7 +55,7 @@ namespace SpaceMMO
             }
         }
 
-        private void UpdateShell(in FlightSnapshot state)
+        private void UpdateShell(in FlightSnapshot state, float shipY)
         {
             if (displayedShot != state.ShotId)
             {
@@ -72,7 +72,7 @@ namespace SpaceMMO
             float progress = shellAge / state.ShotFlightTime;
             Vector2 point = Vector2.Lerp(state.ShotOrigin, state.ShotEnd, progress);
             Vector2 direction = state.ShotEnd - state.ShotOrigin;
-            shell.SetPositionAndRotation(new Vector3(point.x, Mathf.Lerp(1.3f, 0.25f, progress), point.y),
+            shell.SetPositionAndRotation(new Vector3(point.x, Mathf.Lerp(shipY + .6f, 0.25f, progress), point.y),
                 Quaternion.Euler(0, Mathf.Atan2(direction.x, direction.y) * Mathf.Rad2Deg, 0));
         }
 

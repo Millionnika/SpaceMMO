@@ -45,6 +45,9 @@ namespace SpaceMMO
 
             (bar, barText) = CreatePlate("Control Bar", new Vector2(.5f, 0f), new Vector2(0f, 20f), new Vector2(920f, 30f), font, 13);
             (telemetry, telemetryText) = CreatePlate("Telemetry", new Vector2(.5f, 1f), new Vector2(0f, -20f), new Vector2(360f, 28f), font, 13);
+            EveUi.AddBorder(actionPrompt, EveUi.BorderHover, 1.3f);
+            EveUi.AddBorder(bar, EveUi.BorderIdle, 1f);
+            EveUi.AddBorder(telemetry, EveUi.BorderIdle, 1f);
             Attach();
         }
 
@@ -106,6 +109,11 @@ namespace SpaceMMO
             {
                 lastAction = interactionPrompt;
                 actionText.text = interactionPrompt;
+            }
+            if (showAction)
+            {
+                float pulse = .985f + .015f * Mathf.Sin(Time.unscaledTime * 4f);
+                actionPrompt.localScale = Vector3.one * pulse;
             }
 
             string barMsg;

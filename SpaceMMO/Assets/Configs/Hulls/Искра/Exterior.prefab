@@ -80,6 +80,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::SpaceMMO.ShipExteriorLayout
   bridgeAnchor: {fileID: 2315557423913781585}
   gunView: {fileID: 1704301010628185049}
+  thrusters:
+  - {fileID: 6844205685415931763}
+  - {fileID: 739268106767731610}
 --- !u!1 &1215915741859229287
 GameObject:
   m_ObjectHideFlags: 0
@@ -388,7 +391,8 @@ Transform:
   m_LocalPosition: {x: -1.83, y: 0.03, z: -6.04}
   m_LocalScale: {x: 0.56, y: 0.42, z: 0.11}
   m_ConstrainProportionsScale: 0
-  m_Children: []
+  m_Children:
+  - {fileID: 2404208635451482829}
   m_Father: {fileID: 1409869818567509633}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!33 &7004176853229861094
@@ -869,7 +873,8 @@ Transform:
   m_LocalPosition: {x: 1.83, y: 0.03, z: -6.04}
   m_LocalScale: {x: 0.56, y: 0.42, z: 0.11}
   m_ConstrainProportionsScale: 0
-  m_Children: []
+  m_Children:
+  - {fileID: 8495090333435381284}
   m_Father: {fileID: 1409869818567509633}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!33 &8813913313115063014
@@ -929,3 +934,173 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!1001 &1175870770774396155
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 9109950968482549529}
+    m_Modifications:
+    - target: {fileID: 3534480425638882870, guid: 8f35315532056df4b9159e1288bc6684, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 5.102041
+      objectReference: {fileID: 0}
+    - target: {fileID: 3534480425638882870, guid: 8f35315532056df4b9159e1288bc6684, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 5.1759834
+      objectReference: {fileID: 0}
+    - target: {fileID: 3534480425638882870, guid: 8f35315532056df4b9159e1288bc6684, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 25.974026
+      objectReference: {fileID: 0}
+    - target: {fileID: 3534480425638882870, guid: 8f35315532056df4b9159e1288bc6684, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3534480425638882870, guid: 8f35315532056df4b9159e1288bc6684, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3534480425638882870, guid: 8f35315532056df4b9159e1288bc6684, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3534480425638882870, guid: 8f35315532056df4b9159e1288bc6684, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 3534480425638882870, guid: 8f35315532056df4b9159e1288bc6684, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3534480425638882870, guid: 8f35315532056df4b9159e1288bc6684, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3534480425638882870, guid: 8f35315532056df4b9159e1288bc6684, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3534480425638882870, guid: 8f35315532056df4b9159e1288bc6684, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3534480425638882870, guid: 8f35315532056df4b9159e1288bc6684, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3534480425638882870, guid: 8f35315532056df4b9159e1288bc6684, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6853731572216602288, guid: 8f35315532056df4b9159e1288bc6684, type: 3}
+      propertyPath: m_Name
+      value: EngineThruster_Blue
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 8f35315532056df4b9159e1288bc6684, type: 3}
+--- !u!4 &2404208635451482829 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 3534480425638882870, guid: 8f35315532056df4b9159e1288bc6684, type: 3}
+  m_PrefabInstance: {fileID: 1175870770774396155}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &6844205685415931763 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 5668352922399351688, guid: 8f35315532056df4b9159e1288bc6684, type: 3}
+  m_PrefabInstance: {fileID: 1175870770774396155}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f0ebc6186cf07b6409153128e28ba7d6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SpaceMMO.EngineThrusterEffect
+--- !u!1001 &4965324821979441170
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 2828819003831210930}
+    m_Modifications:
+    - target: {fileID: 3534480425638882870, guid: 8f35315532056df4b9159e1288bc6684, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 5.102041
+      objectReference: {fileID: 0}
+    - target: {fileID: 3534480425638882870, guid: 8f35315532056df4b9159e1288bc6684, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 5.1759834
+      objectReference: {fileID: 0}
+    - target: {fileID: 3534480425638882870, guid: 8f35315532056df4b9159e1288bc6684, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 25.974026
+      objectReference: {fileID: 0}
+    - target: {fileID: 3534480425638882870, guid: 8f35315532056df4b9159e1288bc6684, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3534480425638882870, guid: 8f35315532056df4b9159e1288bc6684, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3534480425638882870, guid: 8f35315532056df4b9159e1288bc6684, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3534480425638882870, guid: 8f35315532056df4b9159e1288bc6684, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 3534480425638882870, guid: 8f35315532056df4b9159e1288bc6684, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3534480425638882870, guid: 8f35315532056df4b9159e1288bc6684, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3534480425638882870, guid: 8f35315532056df4b9159e1288bc6684, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3534480425638882870, guid: 8f35315532056df4b9159e1288bc6684, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3534480425638882870, guid: 8f35315532056df4b9159e1288bc6684, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3534480425638882870, guid: 8f35315532056df4b9159e1288bc6684, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6853731572216602288, guid: 8f35315532056df4b9159e1288bc6684, type: 3}
+      propertyPath: m_Name
+      value: EngineThruster_Blue
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 8f35315532056df4b9159e1288bc6684, type: 3}
+--- !u!114 &739268106767731610 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 5668352922399351688, guid: 8f35315532056df4b9159e1288bc6684, type: 3}
+  m_PrefabInstance: {fileID: 4965324821979441170}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f0ebc6186cf07b6409153128e28ba7d6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SpaceMMO.EngineThrusterEffect
+--- !u!4 &8495090333435381284 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 3534480425638882870, guid: 8f35315532056df4b9159e1288bc6684, type: 3}
+  m_PrefabInstance: {fileID: 4965324821979441170}
+  m_PrefabAsset: {fileID: 0}

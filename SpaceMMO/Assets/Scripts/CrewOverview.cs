@@ -129,6 +129,9 @@ namespace SpaceMMO
 
         private string[] numbers;
 
+        private float[] slotHover;
+        private float fireHover;
+
         internal void ConfigureWeapons(int count)
         {
             int original = slots.Length;
@@ -137,6 +140,7 @@ namespace SpaceMMO
             System.Array.Resize(ref cooldowns, count);
             System.Array.Resize(ref labels, count);
             numbers = new string[count];
+            slotHover = new float[count];
             for (int i = 0; i < count; i++)
             {
                 if (i >= original)
@@ -145,10 +149,12 @@ namespace SpaceMMO
                     labels[i] = slots[i].GetComponentInChildren<TMP_Text>(true);
                     cooldowns[i] = slots[i].transform.Find("Reload").GetComponent<Image>();
                 }
+                EveUi.AddBorder(slots[i].rectTransform, EveUi.BorderIdle, 1f);
                 numbers[i] = (i + 1) + " ";
                 int columns = Mathf.Min(6, count - i / 6 * 6);
                 slots[i].rectTransform.anchoredPosition = new Vector2((i % 6 - (columns - 1) * .5f) * 118, 147 + i / 6 * 40);
             }
+            EveUi.AddBorder(fire.rectTransform, EveUi.BorderIdle, 1f);
         }
 
         internal void ClearTargets() => System.Array.Clear(pinned, 0, pinned.Length);
@@ -257,6 +263,9 @@ namespace SpaceMMO
                 card++;
             }
 
+            Vector2 cursor = UnityEngine.InputSystem.Mouse.current != null
+                ? UnityEngine.InputSystem.Mouse.current.position.ReadValue()
+                : Vector2.negativeInfinity;
             bool available = !state.Protected && (gunner || state.Gunner == FlightAuthority.NoPilot);
             for (int i = 0; i < slots.Length; i++)
             {
@@ -272,7 +281,12 @@ namespace SpaceMMO
                 int row = state.Contacts.Row(rail.Target);
                 Vector2 point = row == 0 ? state.Position : state.Contacts.Mobs[row - 1].Position;
                 bool far = (point - state.Position).sqrMagnitude > config.range * config.range;
-                slots[i].color = !available ? Color.gray : rail.Armed ? selected : idle;
+                bool hover = available && Contains(slots[i], cursor);
+                float k = 1f - Mathf.Exp(-14f * Time.unscaledDeltaTime);
+                slotHover[i] = Mathf.Lerp(slotHover[i], hover ? 1f : 0f, k);
+                Color baseSlot = !available ? Color.gray : rail.Armed ? selected : idle;
+                slots[i].color = Color.Lerp(baseSlot, EveUi.ButtonHover, slotHover[i] * .65f);
+                slots[i].rectTransform.localScale = Vector3.one * (1f + slotHover[i] * .04f);
                 cooldowns[i].fillAmount = rail.Sequence == 0 ? 0f :
                     1f - Mathf.Clamp01(rail.Age / Mathf.Max(config.reload, config.travel));
                 string format = !rail.Armed ? "RG {0}   OFF" : rail.Target == 0 ? "RG {0}   WAIT"
@@ -280,7 +294,10 @@ namespace SpaceMMO
                 labels[i].SetText(format, i + 1, row);
                 labels[i].color = rail.Retarget ? Color.yellow : Color.white;
             }
-            fire.color = available && state.AutoFire ? selected : idle;
+            bool overFire = available && Contains(fire, cursor);
+            fireHover = Mathf.Lerp(fireHover, overFire ? 1f : 0f, 1f - Mathf.Exp(-14f * Time.unscaledDeltaTime));
+            fire.color = Color.Lerp(available && state.AutoFire ? selected : idle, EveUi.ButtonHover, fireHover * .65f);
+            fire.rectTransform.localScale = Vector3.one * (1f + fireHover * .03f);
             fireLabel.SetText(state.Protected ? "БЕЗОПАСНАЯ ЗОНА   |   Оружие отключено" : !available ? "Оружием управляет стрелок" :
                 state.AutoFire ? "Space  Стоп-огонь   |   G  Прицел" : "Space  Залп   |   G  Прицел");
         }

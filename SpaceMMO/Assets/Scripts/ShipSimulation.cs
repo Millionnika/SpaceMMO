@@ -50,7 +50,7 @@ namespace SpaceMMO
         public bool RouteActive { get; private set; }
 
         // Инерция: 0 = мгновенная остановка, 1 = базовое торможение корпуса (выше инерция).
-        [Range(0f, 1f)] public float Inertia { get; set; } = .15f;
+        [Range(0f, 1f)] public float Inertia { get; set; } = .34f;
         // Сила гравитации от тел, суммируется по всем телам в зоне.
         private Vector2 gravityAccum;
 
@@ -197,13 +197,13 @@ namespace SpaceMMO
 
             float yawRate = Mathf.DeltaAngle(previousHeading, Heading) / deltaTime;
             float bankTarget = -maxBank * Mathf.Clamp(yawRate / turnRate, -1f, 1f);
-            Bank = Mathf.Lerp(Bank, bankTarget, 1f - Mathf.Exp(-8f * deltaTime));
+            Bank = Mathf.Lerp(Bank, bankTarget, 1f - Mathf.Exp(-5.5f * deltaTime));
 
-            // Инерция: низкое значение даёт быструю остановку без «скольжения как по маслу».
+            // Плавная физика разгона и торможения без резких рывков и скольжения.
             bool brakingNow = velocityTarget.sqrMagnitude < localVelocity.sqrMagnitude ||
                               Vector2.Dot(localVelocity, velocityTarget) < 0f;
             float stopRate = Inertia <= .001f ? 10000f : braking / Inertia;
-            float rate = brakingNow ? stopRate : acceleration;
+            float rate = brakingNow ? stopRate : acceleration * .82f;
             localVelocity = Vector2.MoveTowards(localVelocity, velocityTarget, rate * deltaTime);
 
             float radians = Heading * Mathf.Deg2Rad;

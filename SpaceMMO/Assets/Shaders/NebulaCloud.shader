@@ -86,7 +86,7 @@ Shader "SpaceMMO/NebulaCloud"
             {
                 float v = 0.0;
                 float a = 0.5;
-                for (int i = 0; i < 4; i++)
+                for (int i = 0; i < 3; i++)
                 {
                     v += a * noise3(p);
                     p = p * 2.05 + float3(4.7, 9.1, 2.3);

@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering.Universal;
 
 namespace SpaceMMO
 {
@@ -85,6 +86,7 @@ namespace SpaceMMO
         [SerializeField] private Transform berth;
         [SerializeField] private SectorDefinition sector;
         [SerializeField] private Light sectorSun;
+        [SerializeField] private GameObject explosionPrefab;
         private Light rimLight;
 
         private SpaceBody[] sectorBodies = System.Array.Empty<SpaceBody>();
@@ -282,6 +284,8 @@ namespace SpaceMMO
             return resolved;
         }
 
+        private EngineThrusterEffect[] shipThrusters = System.Array.Empty<EngineThrusterEffect>();
+
         private void ApplyHullPrefabs()
         {
             if (hull.hullModel != null)
@@ -293,6 +297,9 @@ namespace SpaceMMO
                     windowCamera.transform.SetParent(ship, true);
                 previous.gameObject.SetActive(false);
             }
+            shipThrusters = exteriorLayout != null && exteriorLayout.thrusters != null && exteriorLayout.thrusters.Length > 0
+                ? exteriorLayout.thrusters
+                : ship.GetComponentsInChildren<EngineThrusterEffect>(true);
 
             if (hull.interiorPrefab == null) return;
             if (!hull.interiorPrefab.TryGetComponent<ShipInteriorLayout>(out var layout) || layout.captainConsole == null)
@@ -335,6 +342,7 @@ namespace SpaceMMO
 
         private void Awake()
         {
+            GameSettings.LoadAndApply();
             var args = System.Environment.GetCommandLineArgs();
             dedicated = System.Array.IndexOf(args, "-spaceServer") >= 0;
             ownedHulls = ownedHulls == null ? null : System.Array.FindAll(ownedHulls, h => h != null);
@@ -489,12 +497,11 @@ namespace SpaceMMO
             overview.ConfigureWeapons(railguns.Length);
             overview.Configure(patrolTypes, startingDefense, startingDefense != null ? startingMob.displayName : null, inventoryFont, startingMob?.icon);
             patrolPresentation = new PatrolPresentation(transform, drone, reserveDrone, targetIndicator.transform,
-                patrolCenters);
+                patrolCenters, explosionPrefab);
             flightFarClip = Mathf.Max(flightCamera.farClipPlane, 320f);
             flightCamera.farClipPlane = flightFarClip;
             sectorFarClip = Mathf.Max(flightFarClip, sector.size.magnitude);
-            if (windowCamera != null)
-                windowCamera.farClipPlane = Mathf.Max(windowCamera.farClipPlane, sectorFarClip);
+            OptimizeCockpitCameras();
             traffic = new SectorTraffic(ship, drone, shell, incomingMaterial);
             if (startOrbit != null)
             {
@@ -528,6 +535,26 @@ namespace SpaceMMO
             marker.transform.localScale = Vector3.one * 0.30f;
             marker.SetActive(false);
             return marker;
+        }
+
+        private void OptimizeCockpitCameras()
+        {
+            if (interiorCamera != null)
+            {
+                interiorCamera.allowMSAA = false;
+                if (interiorCamera.TryGetComponent<UniversalAdditionalCameraData>(out var uac))
+                {
+                    uac.renderShadows = false;
+                    uac.antialiasing = AntialiasingMode.None;
+                }
+            }
+            if (windowCamera != null)
+            {
+                windowCamera.farClipPlane = Mathf.Min(Mathf.Max(windowCamera.farClipPlane, 240f), 280f);
+                windowCamera.allowMSAA = false;
+                if (windowCamera.TryGetComponent<UniversalAdditionalCameraData>(out var uac))
+                    uac.renderShadows = false;
+            }
         }
 
         private DroneOrbit CreatePatrol(Transform model) =>
@@ -732,7 +759,7 @@ namespace SpaceMMO
                 keyboard?.rightAltKey.isPressed == true || keyboard?.shiftKey.isPressed == true);
             network.LocalCommand = navigating ? ReadPilotCommand(axes, keyboard, mouse, usePointer, snapshot.Docked, snapshot.Pitch) : default;
             if (sight)
-                UpdateGunnerControls(keyboard, cursorCaptured ? mouse : null);
+                UpdateGunnerControls(keyboard, mouse);
             else if (piloting || gunning)
             {
                 UpdatePilotControls(keyboard, !navigating || usePointer ? mouse : null);
@@ -800,7 +827,7 @@ namespace SpaceMMO
         private void UpdateGunnerControls(Keyboard keyboard, Mouse mouse)
         {
             var state = network.Snapshot;
-            if (mouse != null)
+            if (cursorCaptured && mouse != null)
             {
                 Vector2 look = mouse.delta.ReadValue() * lookSensitivity;
                 gunYaw = Mathf.Repeat(gunYaw + look.x, 360f);
@@ -812,7 +839,7 @@ namespace SpaceMMO
             if (mouse != null && mouse.leftButton.wasPressedThisFrame)
             {
                 var ray = flightCamera.ViewportPointToRay(new Vector3(0.5f, 0.5f));
-                if (new Plane(Vector3.up, Vector3.zero).Raycast(ray, out float distance))
+                if (new Plane(Vector3.up, new Vector3(0f, ship.position.y, 0f)).Raycast(ray, out float distance))
                 {
                     Vector3 aim = ray.GetPoint(distance);
                     network.FireManual(new Vector2(aim.x, aim.z));
@@ -982,6 +1009,8 @@ namespace SpaceMMO
             float blend = 1f - Mathf.Exp(-18f * Time.deltaTime);
             if (respawns != state.Respawns)
             {
+                if (explosionPrefab)
+                    ExplosionEffect.Spawn(explosionPrefab, ship.position, 1.35f);
                 respawns = state.Respawns;
                 blend = 1f;
                 overview.ClearTargets();
@@ -992,6 +1021,12 @@ namespace SpaceMMO
                 rotation = Quaternion.Slerp(ship.rotation, rotation, blend);
             }
             ship.SetPositionAndRotation(position, rotation);
+            if (shipThrusters != null && shipThrusters.Length > 0)
+            {
+                float thrust = state.Docked ? 0f : Mathf.Clamp01(state.Speed / Mathf.Max(hull.maxSpeed, .1f));
+                for (int i = 0; i < shipThrusters.Length; i++)
+                    if (shipThrusters[i]) shipThrusters[i].SetThrust(thrust);
+            }
             if (sight)
                 UpdateGunCamera();
             else
@@ -1004,7 +1039,8 @@ namespace SpaceMMO
             dock.Hint(piloting && !sight && !state.Docked && !menu.Open && !inventory.Open && sectorMap?.Open != true &&
                 sector.StationAt(state.Position) != null);
             bool hudVisible = !state.Docked && !menu.Open && !inventory.Open && sectorMap?.Open != true;
-            hintsHud?.Update(hudVisible, ConsolePrompt(), piloting, gunning, sight, tacticalView, state.Speed, state.Altitude);
+            string prompt = sight && state.Protected ? "В безопасной зоне оружие отключено" : ConsolePrompt();
+            hintsHud?.Update(hudVisible, prompt, piloting, gunning, sight, tacticalView, state.Speed, state.Altitude);
             if (network.IsRemoteClient && network.Synced)
                 for (int i = 0; i < railguns.Length; i++) railguns[i] = goods[state.Weapons[i]]?.weapon;
             overview.Render(state, target, piloting || gunning, sight, gunning, displayedContacts, railguns);
@@ -1142,6 +1178,7 @@ namespace SpaceMMO
             followingPointer = false;
             if (sight)
             {
+                cursorReleased = false;
                 gunPitch = 9f;
                 gunYaw = ship.eulerAngles.y;
             }
@@ -1193,7 +1230,8 @@ namespace SpaceMMO
             pilotLookRate = Vector2.zero;
             network.LocalCommand = default;
             SetCursorCaptured(false);
-            menu.Show();
+            var s = network.Snapshot;
+            menu.Show(hull?.displayName, s.Speed, s.Altitude);
         }
 
         private void CloseGameMenu()

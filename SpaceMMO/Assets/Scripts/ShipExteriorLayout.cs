@@ -9,5 +9,7 @@ namespace SpaceMMO
         public Transform bridgeAnchor;
         [Tooltip("Положение камеры ручной пушки. Если пусто, используется стандартная позиция «Искры».")]
         public Transform gunView;
+        [Tooltip("Модули двигателей корабля с эффектом тяги.")]
+        public EngineThrusterEffect[] thrusters;
     }
 }
