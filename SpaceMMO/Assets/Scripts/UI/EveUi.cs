@@ -27,6 +27,14 @@ namespace SpaceMMO
         public static readonly Color Gold = new Color32(255, 206, 113, 255);
         public static readonly Color Muted = new Color32(154, 184, 206, 255);
 
+        private static Sprite solidSprite;
+
+        /// <summary>Белый 1x1-спрайт: нужен для Image.Type.Filled (без спрайта Unity игнорирует fillAmount).</summary>
+        public static Sprite SolidSprite => solidSprite != null ? solidSprite : solidSprite = Sprite.Create(
+            Texture2D.whiteTexture,
+            new Rect(0f, 0f, Texture2D.whiteTexture.width, Texture2D.whiteTexture.height),
+            new Vector2(.5f, .5f), 100f, 0, SpriteMeshType.FullRect);
+
         public static RectTransform Rect(Transform parent, string name, Vector2 pos, Vector2 size)
         {
             var r = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();

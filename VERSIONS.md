@@ -1,5 +1,10 @@
 # Журнал версий SpaceMMO
 
+## v0.3.8 — 2026-12-21
+- **Исправление визуального заполнения полос щита и брони (HUD)**:
+  - `EveUi.cs`: добавлен кэшированный белый 1x1-спрайт `SolidSprite` для корректной работы `Image.Type.Filled`.
+  - `PrototypeMinimap.cs`: в `SetupBar()` для полос `shipShield`, `shipArmor`, а также `trail` назначен `EveUi.SolidSprite` вместо `null` — ранее при `sprite == null` Unity игнорировала `fillAmount` и рисовала полосы на 100% ширины при любом уровне урона.
+
 ## v0.3.7 — 2026-12-21
 - **Исправление срыва автопилота (`0.0 км/с`)**:
   - `PrototypeFlight.cs`: в `ReadPilotCommand()` убрана генерация синтетического ввода `pitchCmd` от остаточного наклона носа (`currentPitch > 0.5°`) в режиме указателя/тактической камеры — раньше этот ненулевой `Pitch` делал `command.IsActive == true` и ежекадрово сбрасывал `RouteActive` и `OrbitActive`.

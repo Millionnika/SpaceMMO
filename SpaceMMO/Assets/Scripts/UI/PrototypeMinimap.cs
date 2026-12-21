@@ -114,7 +114,7 @@ namespace SpaceMMO
                 EveUi.AddBorder(trt, new Color(.16f, .40f, .55f, .95f), 1f);
 
                 trail = EveUi.Box(trt, trackName + " Trail", Vector2.zero, new Vector2(188f, 15f), new Color(1f, 1f, 1f, .42f));
-                trail.sprite = null;
+                trail.sprite = EveUi.SolidSprite;
                 trail.type = Image.Type.Filled;
                 trail.fillMethod = Image.FillMethod.Horizontal;
                 trail.fillOrigin = (int)Image.OriginHorizontal.Left;
@@ -124,7 +124,7 @@ namespace SpaceMMO
                 frt.anchorMin = frt.anchorMax = new Vector2(.5f, .5f);
                 frt.anchoredPosition = Vector2.zero;
                 frt.sizeDelta = new Vector2(188f, 15f);
-                fill.sprite = null;
+                fill.sprite = EveUi.SolidSprite;
                 fill.color = fillColor;
                 fill.type = Image.Type.Filled;
                 fill.fillMethod = Image.FillMethod.Horizontal;
