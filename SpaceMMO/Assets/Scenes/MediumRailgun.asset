@@ -12,8 +12,18 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 161c5e39a831b3f4cacffa6bb119eddb, type: 3}
   m_Name: MediumRailgun
   m_EditorClassIdentifier: Assembly-CSharp::SpaceMMO.RailgunConfig
+  kind: 0
   damage: 8
   range: 16
   reload: 1.8
   travel: 0.55
   accuracy: 0.85
+  salvoCount: 1
+  arcHeight: 0
+  lateralSpread: 0
+  fireMode: 0
+  bonusDescription: 
+  shotSound: {fileID: 8300000, guid: ad688eb0ee4db984d95fdd9bd098e4bd, type: 3}
+  projectilePrefab: {fileID: 0}
+  muzzlePrefab: {fileID: 0}
+  impactPrefab: {fileID: 0}

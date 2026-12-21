@@ -17,7 +17,7 @@ Shader "SpaceMMO/NebulaCloud"
             "RenderType" = "Transparent"
             "IgnoreProjector" = "True"
         }
-        LOD 200
+        LOD 150
         Cull Back
         ZWrite Off
         Blend SrcAlpha OneMinusSrcAlpha
@@ -39,9 +39,9 @@ Shader "SpaceMMO/NebulaCloud"
             struct Varyings
             {
                 float4 positionHCS : SV_POSITION;
-                float3 positionOS : TEXCOORD0;
-                float3 positionWS : TEXCOORD1;
-                float3 normalWS : TEXCOORD2;
+                half3 positionOS : TEXCOORD0;
+                half3 positionWS : TEXCOORD1;
+                half3 normalWS : TEXCOORD2;
             };
 
             CBUFFER_START(UnityPerMaterial)
@@ -52,47 +52,12 @@ Shader "SpaceMMO/NebulaCloud"
                 half _DriftSpeed;
             CBUFFER_END
 
-            float hash31(float3 p)
+            // Быстрый однослойный аналитический шум вместо дорогого 3-октавного 3D-FBM (критично для FPS с мостика).
+            half fastCloud(half3 p)
             {
-                p = frac(p * float3(443.897, 441.423, 437.195));
-                p += dot(p, p.yzx + 19.19);
-                return frac((p.x + p.y) * p.z);
-            }
-
-            float noise3(float3 p)
-            {
-                float3 i = floor(p);
-                float3 f = frac(p);
-                f = f * f * (3.0 - 2.0 * f);
-
-                float n000 = hash31(i + float3(0, 0, 0));
-                float n100 = hash31(i + float3(1, 0, 0));
-                float n010 = hash31(i + float3(0, 1, 0));
-                float n110 = hash31(i + float3(1, 1, 0));
-                float n001 = hash31(i + float3(0, 0, 1));
-                float n101 = hash31(i + float3(1, 0, 1));
-                float n011 = hash31(i + float3(0, 1, 1));
-                float n111 = hash31(i + float3(1, 1, 1));
-
-                float nx00 = lerp(n000, n100, f.x);
-                float nx10 = lerp(n010, n110, f.x);
-                float nx01 = lerp(n001, n101, f.x);
-                float nx11 = lerp(n011, n111, f.x);
-
-                return lerp(lerp(nx00, nx10, f.y), lerp(nx01, nx11, f.y), f.z);
-            }
-
-            float fbm(float3 p)
-            {
-                float v = 0.0;
-                float a = 0.5;
-                for (int i = 0; i < 3; i++)
-                {
-                    v += a * noise3(p);
-                    p = p * 2.05 + float3(4.7, 9.1, 2.3);
-                    a *= 0.5;
-                }
-                return v;
+                half a = sin(p.x * 1.7h + cos(p.y * 1.3h + p.z * 1.1h)) * 0.5h + 0.5h;
+                half b = cos(p.z * 2.1h - sin(p.x * 1.4h - p.y * 1.6h)) * 0.5h + 0.5h;
+                return a * 0.62h + b * 0.38h;
             }
 
             Varyings vert(Attributes input)
@@ -100,29 +65,26 @@ Shader "SpaceMMO/NebulaCloud"
                 Varyings output;
                 VertexPositionInputs posInputs = GetVertexPositionInputs(input.positionOS.xyz);
                 output.positionHCS = posInputs.positionCS;
-                output.positionOS = input.positionOS.xyz;
-                output.positionWS = posInputs.positionWS;
-                output.normalWS = TransformObjectToWorldNormal(input.normalOS);
+                output.positionOS = (half3)input.positionOS.xyz;
+                output.positionWS = (half3)posInputs.positionWS;
+                output.normalWS = (half3)TransformObjectToWorldNormal(input.normalOS);
                 return output;
             }
 
             half4 frag(Varyings input) : SV_Target
             {
                 half3 n = normalize(input.normalWS);
-                half3 v = GetWorldSpaceNormalizeViewDir(input.positionWS);
+                half3 v = (half3)GetWorldSpaceNormalizeViewDir(input.positionWS);
                 half ndotv = saturate(dot(n, v));
 
-                float3 drift = float3(_Time.y * _DriftSpeed, _Time.y * _DriftSpeed * 0.6, 0.0);
-                float cloud = fbm(input.positionOS * _NoiseScale * 3.0 + drift);
-                float wisp = fbm(input.positionOS * _NoiseScale * 6.0 - drift * 1.4);
-
                 half radial = pow(ndotv, _Softness);
-                half density = saturate(smoothstep(0.24, 0.78, cloud * 0.72 + wisp * 0.38)) * radial;
+                half3 p = input.positionOS * _NoiseScale + half3(_Time.y * _DriftSpeed, _Time.y * _DriftSpeed * 0.4h, 0.0h);
+                half cloud = fastCloud(p);
 
-                half3 rgb = lerp(_EdgeColor.rgb, _Color.rgb, smoothstep(0.35, 0.80, cloud));
-                rgb *= 1.0h + 0.35h * smoothstep(0.55, 0.90, wisp);
-
-                return half4(rgb, density * _Color.a);
+                half density = saturate(cloud * 1.25h - 0.15h) * radial;
+                half3 col = lerp(_EdgeColor.rgb, _Color.rgb, saturate(cloud * 1.1h));
+                half alpha = density * _Color.a;
+                return half4(col, alpha);
             }
             ENDHLSL
         }

@@ -1,0 +1,145 @@
+using UnityEngine;
+
+namespace SpaceMMO
+{
+    internal sealed class PatrolPresentation
+    {
+        private readonly Transform root;
+        private readonly Transform[] firstModels, secondModels;
+        private readonly ShipShieldEffect[] shields;
+        private readonly int[] maxShields;
+        private readonly uint[] lastIds;
+        private readonly float[] prevYaw, prevY, smoothYawRate, smoothClimbRate;
+        private readonly GameObject explosionPrefab;
+        private bool customFirst;
+
+        public PatrolPresentation(Transform parent, Transform first, Transform second, Transform indicator,
+            Vector2[] centers, GameObject explosionPrefab = null, DefenseConfig[] patrolTypes = null, DefenseConfig firstDefense = null)
+        {
+            this.explosionPrefab = explosionPrefab;
+            root = new GameObject("Sector patrol models").transform;
+            root.SetParent(parent, false);
+            firstModels = new Transform[centers.Length];
+            secondModels = new Transform[centers.Length];
+            int total = centers.Length * 2;
+            shields = new ShipShieldEffect[total];
+            maxShields = new int[total];
+            lastIds = new uint[total];
+            prevYaw = new float[total];
+            prevY = new float[total];
+            smoothYawRate = new float[total];
+            smoothClimbRate = new float[total];
+            firstModels[0] = first;
+            secondModels[0] = second;
+            int indicatorIndex = indicator.GetSiblingIndex();
+            for (int i = 0; i < centers.Length; i++)
+            {
+                if (i == 0) continue;
+
+                var firstModel = Object.Instantiate(first, root, true);
+                if (indicator.parent == first)
+                    firstModel.GetChild(indicatorIndex).gameObject.SetActive(false);
+                var secondModel = Object.Instantiate(second, root, true);
+                float scale = i < 3 ? 1f : i < 6 ? 1.35f : 1.75f;
+                firstModel.localScale = first.localScale * scale;
+                secondModel.localScale = second.localScale * scale;
+                firstModels[i] = firstModel;
+                secondModels[i] = secondModel;
+            }
+
+            for (int i = 0; i < total; i++)
+            {
+                int sh = i == 0 && firstDefense != null ? firstDefense.shield
+                    : patrolTypes != null && (i / 2) < patrolTypes.Length && patrolTypes[i / 2] != null ? patrolTypes[i / 2].shield : 40;
+                maxShields[i] = Mathf.Max(1, sh);
+                shields[i] = ShipShieldEffect.Attach(Model(i), hostile: true, sh);
+            }
+        }
+
+        public int Count => firstModels.Length;
+
+        public void ReplaceFirst(GameObject prefab, int shield = 40)
+        {
+            var template = firstModels[0];
+            template.gameObject.SetActive(false);
+            var point = template.position;
+            firstModels[0] = Object.Instantiate(prefab, point,
+                prefab.transform.rotation, root).transform;
+            customFirst = true;
+            maxShields[0] = Mathf.Max(1, shield);
+            shields[0] = ShipShieldEffect.Attach(firstModels[0], hostile: true, shield);
+        }
+
+        public Transform First(int patrol) => firstModels[patrol];
+        public Transform Second(int patrol) => secondModels[patrol];
+
+        public Transform Model(int index) => index % 2 == 0 ? First(index / 2) : Second(index / 2);
+
+        public void Draw(in FlightSnapshot state, float blend)
+        {
+            var mobs = state.Contacts.Mobs;
+            float dt = Mathf.Max(Time.deltaTime, .001f);
+            float rateBlend = 1f - Mathf.Exp(-5.5f * dt);
+            float rotBlend = 1f - Mathf.Exp(-8.5f * dt);
+            Vector3 playerPos = new Vector3(state.Position.x, state.Altitude, state.Position.y);
+
+            for (int i = 0; i < mobs.Length; i++)
+            {
+                ref var mob = ref mobs[i];
+                var model = Model(i);
+                bool alive = mob.Id != 0;
+                if (lastIds[i] != 0 && !alive && explosionPrefab)
+                    ExplosionEffect.Spawn(explosionPrefab, model.position, i < 6 ? .85f : i < 12 ? 1.1f : 1.4f);
+                if (model.gameObject.activeSelf != alive) model.gameObject.SetActive(alive);
+                bool sameId = lastIds[i] == mob.Id;
+                float t = sameId ? blend : 1f;
+                lastIds[i] = mob.Id;
+                if (!alive)
+                {
+                    if (shields[i] != null) shields[i].Sync(0, maxShields[i]);
+                    continue;
+                }
+
+                float yaw = mob.Heading + (i == 0 && customFirst ? 180f : 0f);
+                if (!sameId)
+                {
+                    prevYaw[i] = yaw;
+                    prevY[i] = mob.Altitude;
+                    smoothYawRate[i] = 0f;
+                    smoothClimbRate[i] = 0f;
+                }
+
+                // Сглаживаем угловую скорость, чтобы дискретные тики симуляции не вызывали судорожный крен.
+                float deltaYaw = Mathf.DeltaAngle(prevYaw[i], yaw);
+                float deltaY = mob.Altitude - prevY[i];
+                prevYaw[i] = yaw;
+                prevY[i] = mob.Altitude;
+                if (Mathf.Abs(deltaYaw) > .001f)
+                    smoothYawRate[i] = Mathf.Lerp(smoothYawRate[i], deltaYaw / dt, rateBlend);
+                else
+                    smoothYawRate[i] = Mathf.Lerp(smoothYawRate[i], 0f, rateBlend * .35f);
+
+                if (Mathf.Abs(deltaY) > .0002f)
+                    smoothClimbRate[i] = Mathf.Lerp(smoothClimbRate[i], deltaY / dt, rateBlend);
+                else
+                    smoothClimbRate[i] = Mathf.Lerp(smoothClimbRate[i], 0f, rateBlend * .35f);
+
+                float bank = Mathf.Clamp(-smoothYawRate[i] * .20f, -20f, 20f);
+                float pitch = Mathf.Clamp(-smoothClimbRate[i] * 7.5f, -15f, 15f);
+                var point = new Vector3(mob.Position.x, mob.Altitude, mob.Position.y);
+                model.SetPositionAndRotation(Vector3.Lerp(model.position, point, t),
+                    Quaternion.Slerp(model.rotation, Quaternion.Euler(pitch, yaw, bank), sameId ? rotBlend : 1f));
+
+                if (shields[i] != null)
+                {
+                    if (mob.Shield > maxShields[i]) maxShields[i] = mob.Shield;
+                    Vector3 hitDir = (playerPos - point);
+                    Vector3 hitPoint = hitDir.sqrMagnitude > .01f ? point + hitDir.normalized * 1.4f : point + Vector3.forward;
+                    shields[i].Sync(mob.Shield, maxShields[i], hitPoint);
+                }
+            }
+        }
+
+        public void Dispose() => Object.Destroy(root.gameObject);
+    }
+}

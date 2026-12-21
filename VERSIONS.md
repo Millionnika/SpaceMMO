@@ -1,5 +1,22 @@
 # Журнал версий SpaceMMO
 
+## v0.2.0 — 2026-12-21
+- **Структура проекта и импорт из `Rogulike AI 1`**:
+  - Все 46 скриптов перенесены через `AssetDatabase.MoveAsset` по логическим подпапкам: `Assets/Scripts/{Core,Flight,Combat,VFX,Data,UI,UI/Constructor}`.
+  - Импортированы звуки боя (`Assets/Audio/SFX/`: `sfx_heavy_rail.wav`, `sfx_heavy_torpedo.wav`, `sfx_swarm_missile.wav`, `sfx_pulse_storm.wav`, `ShutRealGun.wav`, `Missile Sound.mp3`, `tik.wav`) и `Assets/Textures/FX/MissileSmoke.png`; добавлен пул `CombatAudio`.
+- **Видимые 3D-щиты в стиле EVE для всех кораблей**:
+  - `Assets/Shaders/EnergyShield.shader`, `Assets/Scripts/VFX/ShipShieldEffect.cs`: гексагональная Френель-оболочка для игрока (голубая), союзников и патрульных врагов (оранжево-янтарная) с направленными ударными волнами при попаданиях и импульсом пробоя (`shieldCount: 20` в Play Mode).
+- **Второй игровой корабль «Шквал» (ракетный корвет) и ракетная механика**:
+  - `Assets/Configs/Hulls/Шквал/{Hull.asset, Exterior.prefab}`, `Assets/Configs/Items/{Item_MissilePod.asset, MissilePodConfig.asset}`, `Assets/Scripts/Combat/{RailgunConfig.cs, ProjectileView.cs}`: тяжелее в инерции и развороте, усиленная броня/щит (`240 / 140`), залпы по 3 ракеты с дуговой 3D-траекторией и шлейфами (`activeMissiles: 12` в залпе).
+- **Турели на корпусах, вид от пушки (`G`), плавный крен НПС и оптимизация мостика**:
+  - Смонтированы видимые 3D-турели и точки `Gun View` на `Искра/Exterior.prefab` и `Шквал/Exterior.prefab` — камера прицела больше не заслоняется кормой корабля (`gunCamPos: (0.00, 1.44, 2.32)`).
+  - `PatrolPresentation.cs`: экспоненциальное сглаживание угловой скорости и подъёма (убран судорожный крен между тиками симуляции).
+  - `NebulaCloud.shader` (быстрый однослойный аналитический шум) и `PrototypeFlight.OptimizeCockpitCameras` (отключены лишние `Depth/Color Texture`, `MSAA`, `HDR`, тени, пост-обработка).
+- **Главное меню, сценовой HUD и конструктор UI**:
+  - `MainMenuUi.cs`, `GameMenu.cs`, `HangarMenu.cs`: полноценное Главное меню с превью корабля, ангар с выбором `Искра` / `Шквал` и кнопка `В ГЛАВНОЕ МЕНЮ` в паузе.
+  - `HudThemeConfig.cs`, `HudPanel.cs`, `HudButton.cs`, `Assets/Editor/HudConstructorWindow.cs` (`SpaceMMO/Конструктор HUD и Меню`), `Assets/Configs/UI/EveHudTheme.asset`: сценовой HUD в `OpenSpace.unity` без наложений (`previewAboveOverview: true`, `sightOverlap*: false`), 3D-превью цели перенесено наверх над списком `ОБЗОР`.
+  - Проверка Unity CLI (`recompile`, Play Mode, `console status`): `errors: 0, consoleErrors: 0, compilationFailed: false`.
+
 ## v0.1.5 — 2026-12-21
 - **Компактный EVE-интерфейс без наложений и адаптируемость под разрешения**:
   - `PrototypeFlight.cs`, `PrototypeMinimap.cs`, `CrewOverview.cs`, `ControlHintsHud.cs`, `ContactPreview.cs`, `TargetPortrait.cs`, `DockPanel.cs`: переработана компоновка HUD по референсу EVE — компактная миникарта в левом верхнем углу с кнопкой `[МЕНЮ]`, единая правая панель `ОБЗОР` с обрезаемым списком контактов и встроенным превью цели, выровненные карточки захваченных целей, единая панель `СОСТОЯНИЕ КОРАБЛЯ`, слоты `RG 1..4` + `Space Залп | G Прицел` и тонкая нижняя панель подсказок.

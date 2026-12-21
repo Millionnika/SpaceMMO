@@ -1,0 +1,266 @@
+using System;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace SpaceMMO
+{
+    /// <summary>
+    /// Главное меню SpaceMMO: запуск полёта, выбор корабля в ангаре, мультиплеер, настройки и выход.
+    /// Работает как со сценовыми объектами (через конструктор), так и с автосозданием при необходимости.
+    /// </summary>
+    public sealed class MainMenuUi : IDisposable
+    {
+        private enum Page { Root, Multiplayer, Settings }
+
+        private readonly GameObject root;
+        private readonly GameObject rootPage, mpPage, settingsPage;
+        private readonly HudButton playBtn, hangarBtn, mpBtn, settingsBtn, quitBtn;
+        private readonly HudButton hostBtn, joinBtn, crewBtn, mpBackBtn;
+        private readonly HudButton vsyncBtn, fpsBtn, setBackBtn;
+        private readonly TMP_Text hullTitle, hullClass, hullStats, mpStatus, vsyncLabel, fpsLabel;
+        private readonly RawImage previewImage;
+        private readonly Camera previewCamera;
+        private readonly RenderTexture previewTexture;
+        private readonly Transform fallbackModel;
+        private Transform previewModel;
+        private Page page;
+
+        public bool Open => root != null && root.activeSelf;
+
+        public MainMenuUi(Transform parent, TMP_FontAsset font, Transform fallbackShip,
+            Action onPlay, Action onHangar, Action onHost, Action onJoin, Action onCrew, Action onQuit)
+        {
+            fallbackModel = fallbackShip;
+
+            var existing = parent.Find("Main Menu Canvas");
+            if (existing != null && existing.Find("Main Frame/Menu Column/Root Page/Btn Play") != null)
+            {
+                root = existing.gameObject;
+                var frame = existing.Find("Main Frame");
+                var left = frame.Find("Menu Column");
+                var rp = left.Find("Root Page");
+                var mp = left.Find("Multiplayer Page");
+                var sp = left.Find("Settings Page");
+                rootPage = rp.gameObject;
+                mpPage = mp.gameObject;
+                settingsPage = sp.gameObject;
+
+                playBtn = rp.Find("Btn Play").GetComponent<HudButton>();
+                hangarBtn = rp.Find("Btn Hangar").GetComponent<HudButton>();
+                mpBtn = rp.Find("Btn Multiplayer").GetComponent<HudButton>();
+                settingsBtn = rp.Find("Btn Settings").GetComponent<HudButton>();
+                quitBtn = rp.Find("Btn Quit").GetComponent<HudButton>();
+
+                mpStatus = mp.Find("Status").GetComponent<TMP_Text>();
+                hostBtn = mp.Find("Btn Host").GetComponent<HudButton>();
+                joinBtn = mp.Find("Btn Join").GetComponent<HudButton>();
+                crewBtn = mp.Find("Btn Crew").GetComponent<HudButton>();
+                mpBackBtn = mp.Find("Btn Back").GetComponent<HudButton>();
+
+                vsyncLabel = sp.Find("VSync Label").GetComponent<TMP_Text>();
+                fpsLabel = sp.Find("FPS Label").GetComponent<TMP_Text>();
+                vsyncBtn = sp.Find("Btn VSync").GetComponent<HudButton>();
+                fpsBtn = sp.Find("Btn FPS").GetComponent<HudButton>();
+                setBackBtn = sp.Find("Btn Back").GetComponent<HudButton>();
+
+                var right = frame.Find("Ship Column");
+                hullTitle = right.Find("Hull Title").GetComponent<TMP_Text>();
+                hullClass = right.Find("Hull Class").GetComponent<TMP_Text>();
+                hullStats = right.Find("Hull Stats").GetComponent<TMP_Text>();
+                previewImage = right.Find("Ship Preview").GetComponent<RawImage>();
+            }
+            else
+            {
+                if (existing != null) UnityEngine.Object.Destroy(existing.gameObject);
+                var go = new GameObject("Main Menu Canvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster), typeof(Image));
+                root = go;
+                go.transform.SetParent(parent, false);
+                var canvas = go.GetComponent<Canvas>();
+                canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                canvas.sortingOrder = 850;
+                var scaler = go.GetComponent<CanvasScaler>();
+                scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+                scaler.referenceResolution = new Vector2(1280, 720);
+                scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
+                go.GetComponent<Image>().color = new Color32(4, 10, 18, 252);
+
+                var frame = CreatePanel(go.transform, "Main Frame", Vector2.zero, new Vector2(920, 520), "КОСМИЧЕСКИЙ РУБЕЖ   /   SpaceMMO", 54f, font);
+
+                var left = CreatePanel(frame, "Menu Column", new Vector2(-280, -24), new Vector2(310, 404), "КОМАНДНЫЙ МОСТИК", 26f, font);
+                rootPage = EveUi.Rect(left, "Root Page", Vector2.zero, left.sizeDelta).gameObject;
+                mpPage = EveUi.Rect(left, "Multiplayer Page", Vector2.zero, left.sizeDelta).gameObject;
+                settingsPage = EveUi.Rect(left, "Settings Page", Vector2.zero, left.sizeDelta).gameObject;
+
+                playBtn = CreateBtn(rootPage.transform, "Btn Play", new Vector2(0, 124), new Vector2(266, 46), "В ПОЛЁТ", HudButtonVariant.Accent, font);
+                hangarBtn = CreateBtn(rootPage.transform, "Btn Hangar", new Vector2(0, 68), new Vector2(266, 42), "ВЫБРАТЬ КОРАБЛЬ", HudButtonVariant.Standard, font);
+                mpBtn = CreateBtn(rootPage.transform, "Btn Multiplayer", new Vector2(0, 14), new Vector2(266, 42), "МУЛЬТИПЛЕЕР", HudButtonVariant.Standard, font);
+                settingsBtn = CreateBtn(rootPage.transform, "Btn Settings", new Vector2(0, -40), new Vector2(266, 42), "НАСТРОЙКИ", HudButtonVariant.Standard, font);
+                quitBtn = CreateBtn(rootPage.transform, "Btn Quit", new Vector2(0, -148), new Vector2(266, 42), "ВЫХОД", HudButtonVariant.Danger, font);
+
+                mpStatus = EveUi.Text(mpPage.transform, font, "Соло-режим", new Vector2(0, 134), new Vector2(270, 24), 13, EveUi.Accent);
+                mpStatus.name = "Status";
+                hostBtn = CreateBtn(mpPage.transform, "Btn Host", new Vector2(0, 82), new Vector2(266, 42), "ЗАПУСТИТЬ ХОСТ", HudButtonVariant.Accent, font);
+                joinBtn = CreateBtn(mpPage.transform, "Btn Join", new Vector2(0, 28), new Vector2(266, 42), "ВОЙТИ (СВОЙ КОРАБЛЬ)", HudButtonVariant.Standard, font);
+                crewBtn = CreateBtn(mpPage.transform, "Btn Crew", new Vector2(0, -26), new Vector2(266, 42), "ВОЙТИ В ЭКИПАЖ", HudButtonVariant.Standard, font);
+                mpBackBtn = CreateBtn(mpPage.transform, "Btn Back", new Vector2(0, -148), new Vector2(266, 42), "НАЗАД", HudButtonVariant.Standard, font);
+
+                vsyncLabel = EveUi.Text(settingsPage.transform, font, "", new Vector2(0, 122), new Vector2(270, 24), 13, EveUi.Accent);
+                vsyncLabel.name = "VSync Label";
+                vsyncBtn = CreateBtn(settingsPage.transform, "Btn VSync", new Vector2(0, 82), new Vector2(266, 42), "ВЕРТ. СИНХР. (VSYNC)", HudButtonVariant.Standard, font);
+                fpsLabel = EveUi.Text(settingsPage.transform, font, "", new Vector2(0, 24), new Vector2(270, 24), 13, EveUi.Accent);
+                fpsLabel.name = "FPS Label";
+                fpsBtn = CreateBtn(settingsPage.transform, "Btn FPS", new Vector2(0, -16), new Vector2(266, 42), "ЛИМИТ FPS", HudButtonVariant.Standard, font);
+                setBackBtn = CreateBtn(settingsPage.transform, "Btn Back", new Vector2(0, -148), new Vector2(266, 42), "НАЗАД", HudButtonVariant.Standard, font);
+
+                var right = CreatePanel(frame, "Ship Column", new Vector2(162, -24), new Vector2(544, 404), "АКТИВНЫЙ КОРАБЛЬ И УПРАВЛЕНИЕ", 26f, font);
+                var prevGo = new GameObject("Ship Preview", typeof(RectTransform), typeof(RawImage));
+                prevGo.transform.SetParent(right, false);
+                previewImage = prevGo.GetComponent<RawImage>();
+                previewImage.rectTransform.anchoredPosition = new Vector2(-128, 72);
+                previewImage.rectTransform.sizeDelta = new Vector2(248, 178);
+
+                hullTitle = EveUi.Text(right, font, "Искра", new Vector2(128, 134), new Vector2(250, 34), 24, EveUi.Gold, TextAlignmentOptions.Left);
+                hullTitle.name = "Hull Title";
+                hullClass = EveUi.Text(right, font, "", new Vector2(128, 104), new Vector2(250, 22), 14, EveUi.Accent, TextAlignmentOptions.Left);
+                hullClass.name = "Hull Class";
+                hullStats = EveUi.Text(right, font, "", new Vector2(128, 22), new Vector2(250, 128), 14, new Color(.86f, .93f, .98f), TextAlignmentOptions.TopLeft);
+                hullStats.name = "Hull Stats";
+
+                var hintBox = EveUi.Box(right, "Controls Box", new Vector2(0, -112), new Vector2(506, 132), EveUi.SubPanelBg).rectTransform;
+                EveUi.AddBorder(hintBox, EveUi.BorderIdle, 1f);
+                EveUi.Text(hintBox, font,
+                    "<color=#63ECD7>WASD / Мышь</color> — полёт и обзор   ·   <color=#63ECD7>Q / C</color> — высота ±2.5 км\n" +
+                    "<color=#63ECD7>V</color> — кабина / изометрия   ·   <color=#63ECD7>E</color> — занять пульт\n" +
+                    "<color=#63ECD7>G</color> — прицел турели   ·   <color=#63ECD7>Space / ЛКМ</color> — огонь   ·   <color=#63ECD7>B / I / M</color> — док / трюм / карта",
+                    Vector2.zero, new Vector2(484, 108), 13f, new Color(.86f, .92f, .97f), TextAlignmentOptions.Center);
+            }
+
+            previewTexture = new RenderTexture(512, 384, 24);
+            previewImage.texture = previewTexture;
+            previewCamera = new GameObject("MainMenu Preview Camera", typeof(Camera)).GetComponent<Camera>();
+            previewCamera.transform.position = new Vector3(0, -1650, 0);
+            previewCamera.orthographic = true;
+            previewCamera.clearFlags = CameraClearFlags.SolidColor;
+            previewCamera.backgroundColor = EveUi.SubPanelBg;
+            previewCamera.farClipPlane = 80;
+            previewCamera.allowHDR = false;
+            previewCamera.allowMSAA = false;
+            previewCamera.targetTexture = previewTexture;
+
+            playBtn.SetClickHandler(onPlay);
+            hangarBtn.SetClickHandler(onHangar);
+            mpBtn.SetClickHandler(() => ShowPage(Page.Multiplayer));
+            settingsBtn.SetClickHandler(() => { RefreshSettings(); ShowPage(Page.Settings); });
+            quitBtn.SetClickHandler(onQuit);
+
+            hostBtn.SetClickHandler(onHost);
+            joinBtn.SetClickHandler(onJoin);
+            crewBtn.SetClickHandler(onCrew);
+            mpBackBtn.SetClickHandler(() => ShowPage(Page.Root));
+
+            vsyncBtn.SetClickHandler(() => { GameSettings.SetVSync(!GameSettings.VSync); RefreshSettings(); });
+            fpsBtn.SetClickHandler(() => { GameSettings.CycleFps(); RefreshSettings(); });
+            setBackBtn.SetClickHandler(() => ShowPage(Page.Root));
+
+            ShowPage(Page.Root);
+            RefreshSettings();
+        }
+
+        private static RectTransform CreatePanel(Transform parent, string name, Vector2 pos, Vector2 size, string title, float hdrH, TMP_FontAsset font)
+        {
+            var rt = EveUi.Rect(parent, name, pos, size);
+            rt.gameObject.AddComponent<Image>();
+            var panel = rt.gameObject.AddComponent<HudPanel>();
+            panel.panelTitle = title;
+            panel.headerHeight = hdrH;
+            panel.ApplyStyle();
+            if (font != null)
+            {
+                var lbl = rt.Find("Header")?.GetComponentInChildren<TMP_Text>(true);
+                if (lbl != null) lbl.font = font;
+            }
+            return rt;
+        }
+
+        private static HudButton CreateBtn(Transform parent, string name, Vector2 pos, Vector2 size, string text, HudButtonVariant variant, TMP_FontAsset font)
+        {
+            var rt = EveUi.Rect(parent, name, pos, size);
+            rt.gameObject.AddComponent<Image>();
+            var btn = rt.gameObject.AddComponent<HudButton>();
+            btn.labelText = text;
+            btn.variant = variant;
+            btn.ApplyStyle();
+            if (font != null)
+            {
+                var lbl = btn.GetComponentInChildren<TMP_Text>(true);
+                if (lbl != null) lbl.font = font;
+            }
+            return btn;
+        }
+
+        private void ShowPage(Page p)
+        {
+            page = p;
+            rootPage.SetActive(p == Page.Root);
+            mpPage.SetActive(p == Page.Multiplayer);
+            settingsPage.SetActive(p == Page.Settings);
+        }
+
+        private void RefreshSettings()
+        {
+            if (vsyncLabel != null) vsyncLabel.text = "VSync: " + (GameSettings.VSync ? "Вкл" : "Выкл");
+            if (fpsLabel != null) fpsLabel.text = GameSettings.VSync ? "Лимит FPS: VSync" : "Лимит FPS: " + GameSettings.FpsLabel();
+        }
+
+        public void SetShip(HullDefinition hull, int baseShield)
+        {
+            if (hull == null) return;
+            hullTitle.text = hull.displayName;
+            hullClass.text = hull.shipClass;
+            string weaponKind = hull.startingWeapons != null && hull.startingWeapons.Length > 0 && hull.startingWeapons[0] != null && hull.startingWeapons[0].weapon != null && hull.startingWeapons[0].weapon.kind == WeaponKind.Missile
+                ? "Ракетные залпы" : "Рельсотроны";
+            hullStats.text =
+                $"Броня: {hull.armor}   ·   Щит: {hull.shield + baseShield}\n" +
+                $"Скорость: {hull.maxSpeed:0.0} км/с   ·   Поворот: {hull.turnRate:0}°/с\n" +
+                $"Вооружение: {weaponKind} ({hull.weaponSlots})\n" +
+                $"Трюм: {hull.cargoCapacity}";
+
+            if (previewModel != null) UnityEngine.Object.Destroy(previewModel.gameObject);
+            previewModel = ContactPreview.CopyModel(hull.hullModel != null ? hull.hullModel.transform : fallbackModel, previewCamera);
+            previewModel.localPosition = Vector3.forward * 28f;
+            previewModel.localRotation = Quaternion.Euler(24f, 45f, 0f);
+            var bounds = new Bounds(previewModel.position, Vector3.zero);
+            foreach (var mr in previewModel.GetComponentsInChildren<MeshRenderer>()) bounds.Encapsulate(mr.bounds);
+            previewModel.position += previewModel.position - bounds.center;
+            previewCamera.orthographicSize = Mathf.Max(.2f, bounds.extents.magnitude * 1.15f);
+        }
+
+        public void SetVisible(bool visible, string status = null)
+        {
+            if (root != null && root.activeSelf != visible) root.SetActive(visible);
+            if (previewCamera != null) previewCamera.enabled = visible;
+            if (visible)
+            {
+                ShowPage(Page.Root);
+                RefreshSettings();
+            }
+            if (!string.IsNullOrEmpty(status) && mpStatus != null) mpStatus.text = status;
+        }
+
+        public void Tick(string status)
+        {
+            if (!Open) return;
+            if (mpStatus != null && mpStatus.text != status) mpStatus.text = status;
+            if (previewModel != null) previewModel.Rotate(0f, 18f * Time.unscaledDeltaTime, 0f, Space.World);
+        }
+
+        public void Dispose()
+        {
+            if (previewModel != null) UnityEngine.Object.Destroy(previewModel.gameObject);
+            if (previewCamera != null) UnityEngine.Object.Destroy(previewCamera.gameObject);
+            if (previewTexture != null) UnityEngine.Object.Destroy(previewTexture);
+            if (root != null) UnityEngine.Object.Destroy(root);
+        }
+    }
+}
