@@ -1088,9 +1088,7 @@ namespace SpaceMMO
 
             if (usePointer || captureChanged || mouse == null || docked)
             {
-                float pitchCmd = verticalKey != 0f
-                    ? verticalKey * .45f
-                    : (Mathf.Abs(currentPitch) > .5f ? Mathf.Clamp(-currentPitch / 20f, -1f, 1f) : 0f);
+                float pitchCmd = verticalKey != 0f ? verticalKey * .45f : 0f;
                 pilotLookRate = new Vector2(0f, pitchCmd);
             }
             else
@@ -1431,6 +1429,17 @@ namespace SpaceMMO
             displayedContacts.Update(state);
             patrolPresentation.Draw(state, network.IsRemoteClient ? blend : 1f, tickAlpha);
             int target = sight || gunning ? state.WeaponTarget : piloting ? state.PilotTarget : 0;
+            if (target == 0 && (piloting || gunning) && state.Rails != null)
+            {
+                for (int i = 0; i < railguns.Length && i < state.Rails.Length; i++)
+                {
+                    if (state.Rails[i].Armed && state.Rails[i].Target != 0)
+                    {
+                        int row = state.Contacts.Row(state.Rails[i].Target);
+                        if (row != 0) { target = row; break; }
+                    }
+                }
+            }
             dock.Hint(piloting && !sight && !state.Docked && !menu.Open && !inventory.Open && sectorMap?.Open != true &&
                 sector.StationAt(state.Position) != null);
             bool hudVisible = !state.Docked && !menu.Open && !inventory.Open && sectorMap?.Open != true;

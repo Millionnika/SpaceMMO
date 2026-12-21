@@ -9,6 +9,7 @@ namespace SpaceMMO
         public readonly float Strafe;
         public readonly float Pitch;
         public bool IsActive => Throttle != 0f || Turn != 0f || Strafe != 0f || Pitch != 0f;
+        public bool BreaksAutopilot => Mathf.Abs(Throttle) > 0.01f || Mathf.Abs(Turn) > 0.01f || Mathf.Abs(Strafe) > 0.01f;
 
         public PilotCommand(float throttle, float turn, float strafe, float pitch)
         {
@@ -161,7 +162,7 @@ namespace SpaceMMO
 
         public void Step(PilotCommand command, bool hasPilot, float deltaTime, Vector2? orbitVelocity = null, Vector2? routeSteerDir = null)
         {
-            if (hasPilot && command.IsActive)
+            if (hasPilot && command.BreaksAutopilot)
                 CancelRoute();
 
             Vector2 velocityTarget = Vector2.zero;

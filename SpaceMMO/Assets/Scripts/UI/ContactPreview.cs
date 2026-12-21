@@ -171,6 +171,11 @@ namespace SpaceMMO
                 dragging = false;
                 forceRender = true;
             }
+            else if (!panel.gameObject.activeSelf)
+            {
+                panel.gameObject.SetActive(true);
+                forceRender = true;
+            }
 
             HandlePointer();
             if (!dragging) yaw = Mathf.Repeat(yaw + Time.unscaledDeltaTime * 12f, 360f);

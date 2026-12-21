@@ -1,5 +1,13 @@
 # Журнал версий SpaceMMO
 
+## v0.3.7 — 2026-12-21
+- **Исправление срыва автопилота (`0.0 км/с`)**:
+  - `PrototypeFlight.cs`: в `ReadPilotCommand()` убрана генерация синтетического ввода `pitchCmd` от остаточного наклона носа (`currentPitch > 0.5°`) в режиме указателя/тактической камеры — раньше этот ненулевой `Pitch` делал `command.IsActive == true` и ежекадрово сбрасывал `RouteActive` и `OrbitActive`.
+  - `ShipSimulation.cs` и `FlightAuthority.cs`: добавлено свойство `PilotCommand.BreaksAutopilot` (`Throttle / Turn / Strafe`), чтобы выравнивание высоты или тангажа не отменяло маршрут и боевую орбиту автопилота.
+- **Автоматическое превью цели при выборе автопилотом**:
+  - `FlightAuthority.cs`: `SetAutoFire()`, `AssignNearestWaiting()` и `StepShip()` (режим `AUTO`) теперь синхронно выставляют `PilotTarget` и `Combat.Target` на выбранную цель, а не только `Rails[i].Target`.
+  - `PrototypeFlight.cs` и `ContactPreview.cs`: добавлен фолбэк на активную цель орудий (`state.Rails[i].Target`), а также гарантированное включение панели `ContactPreview`, благодаря чему 3D-превью цели над «ОБЗОР» отображается всегда, как только цель взята игроком или автопилотом.
+
 ## v0.3.6 — 2026-12-21
 - **Устранение кружения НПС на старте и при респавне**:
   - `DroneOrbit.cs`: в конструкторе и `SetTime()` добавлена мгновенная синхронизация `Heading`, `smoothedDesired`, `smoothedFacing` и обнуление `angularVelocity` по касательной патрульной орбиты; в режиме патрулирования (`!engaged`) НПС теперь идут строго по касательной эллипса `ellipseVel + toHome * 0.75f` без завышенной минимальной скорости `1.6`, которая заставляла их кружиться вокруг точки.

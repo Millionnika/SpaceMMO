@@ -115,9 +115,10 @@ namespace SpaceMMO
 
         private void AssignNearestWaiting(uint target)
         {
-            if (GunAutoRetarget && Combat.Target == 0)
+            if (target == 0) return;
+            if (Combat.Target == 0 && (GunAutoRetarget || Combat.AutoFire))
                 Combat.Target = target;
-            if (PilotAutoRetarget && PilotTarget == 0)
+            if (PilotTarget == 0 && (PilotAutoRetarget || Combat.AutoFire))
                 PilotTarget = target;
 
             for (int i = 0; i < Combat.SlotCount; i++)
@@ -252,8 +253,18 @@ namespace SpaceMMO
         {
             if (Protected || !ControlsGun(player))
                 return;
+            uint target = Gunner == player ? Combat.Target : PilotTarget;
+            if (active && target == 0)
+            {
+                target = Nearest();
+                if (target != 0)
+                {
+                    if (PilotTarget == 0 && Pilot == player) PilotTarget = target;
+                    if (Combat.Target == 0) Combat.Target = target;
+                }
+            }
             for (int i = 0; i < Combat.SlotCount; i++)
-                Combat.Assign(i, Gunner == player ? Combat.Target : PilotTarget, active);
+                Combat.Assign(i, target, active);
         }
 
         public void ToggleRail(ulong player, int index)
@@ -403,7 +414,7 @@ namespace SpaceMMO
         {
             commandAge += deltaTime;
             PilotCommand command = commandAge < 0.3f ? manual : default;
-            if (Pilot != NoPilot && command.IsActive)
+            if (Pilot != NoPilot && command.BreaksAutopilot)
             {
                 OrbitActive = false;
                 brakingAfterTargetLoss = false;
@@ -431,14 +442,24 @@ namespace SpaceMMO
             Vector2? orbitVelocity = null;
             if (OrbitActive && sector.TryGetLiving(PilotTarget, out var tracked))
                 orbitVelocity = tracked.Orbit.Steer(Ship.Position, OrbitDistance);
-            else if (Pilot != NoPilot && !Protected && Combat != null && Combat.AutoFire && !Ship.RouteActive && !command.IsActive)
+            else if (Pilot != NoPilot && !Protected && Combat != null && Combat.AutoFire && !Ship.RouteActive && !command.BreaksAutopilot)
             {
                 // Режим AUTO автоматически сближается с врагом до дистанции поражения и держит боевую орбиту.
                 uint chaseId = Combat.Target != 0 ? Combat.Target : PilotTarget;
                 if (chaseId == 0)
                 {
                     chaseId = Nearest();
-                    if (chaseId != 0) Combat.AssignWaiting(chaseId);
+                    if (chaseId != 0)
+                    {
+                        if (PilotTarget == 0) PilotTarget = chaseId;
+                        if (Combat.Target == 0) Combat.Target = chaseId;
+                        Combat.AssignWaiting(chaseId);
+                    }
+                }
+                else
+                {
+                    if (PilotTarget == 0) PilotTarget = chaseId;
+                    if (Combat.Target == 0) Combat.Target = chaseId;
                 }
                 if (chaseId != 0 && sector.TryGetLiving(chaseId, out var chaseMob))
                 {
