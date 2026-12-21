@@ -21,11 +21,13 @@ MonoBehaviour:
   type: 5
   faction: 2
   customType: 
+  scaleClass: Star
+  recommendedRadius: 900
   prefab: {fileID: 356386559158895783, guid: 365166526356b28468554ba3ea84b297, type: 3}
   icon: {fileID: 0}
   selectionRadius: 14
   showOnMap: 1
-  radius: 18
+  radius: 900
   physics: 0
   isTrigger: 0
   collisionRestitution: 0.3

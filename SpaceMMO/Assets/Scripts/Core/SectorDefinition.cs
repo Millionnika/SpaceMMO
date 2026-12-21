@@ -58,7 +58,7 @@ namespace SpaceMMO
                 var p = points[j];
                 if (p == null || string.IsNullOrWhiteSpace(p.title)) return "Укажите название каждого объекта.";
                 if (p.kind == SectorKind.Object && !p.model && (!p.definition || (!p.IsDock && !p.definition.prefab))) return "Выберите карточку космического объекта.";
-                float def = p.definition ? p.definition.radius : 0;
+                float def = p.definition && !p.definition.backdrop ? p.definition.radius : 0;
                 float r = Mathf.Max(p.IsSafe ? p.radius : 0, def);
                 if (!float.IsFinite(p.position.sqrMagnitude + r + p.heading + p.dock) ||
                     Mathf.Abs(p.position.x)+r > size.x*.5f || Mathf.Abs(p.position.y)+r > size.y*.5f)

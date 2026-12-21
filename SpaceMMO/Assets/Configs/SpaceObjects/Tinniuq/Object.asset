@@ -18,26 +18,30 @@ MonoBehaviour:
   type: 4
   faction: 2
   customType: 
+  scaleClass: Planet
+  recommendedRadius: 100
   prefab: {fileID: 1846397802687310, guid: 8c22678d7aa562145804b6f0af7e603a, type: 3}
   icon: {fileID: 0}
   selectionRadius: 3
   showOnMap: 1
-  radius: 12.5
-  physics: 1
+  radius: 100
+  physics: 0
   isTrigger: 0
   collisionRestitution: 0.3
-  showCollisionSphere: 1
+  showCollisionSphere: 0
   spinSpeed: 1
   spinAxis: {x: 0, y: 1, z: 0}
   spinPhase: 0
-  gravity: 1
+  gravity: 0
   gravityStrength: 4
   gravityRadius: 30
   gravityFalloff: 2
   gravityMaxAccel: 8
   gravitySoftening: 2
   gravityColor: {r: 0.28, g: 0.62, b: 1, a: 0.11}
-  backdrop: 0
+  backdrop: 1
   elevation: 0
   layer: 0
   collisionColor: {r: 1, g: 0.8, b: 0.2, a: 0.32}
+
+

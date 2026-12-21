@@ -19,6 +19,8 @@ MonoBehaviour:
     \u0431\u043E\u044F."
   icon: {fileID: 0}
   prefab: {fileID: 802896236503639549, guid: 612f8a3576d5ac944af4326daecea8da, type: 3}
+  scaleClass: Drone
+  visualRadius: 0.6
   faction: 
   level: 1
   rank: 0

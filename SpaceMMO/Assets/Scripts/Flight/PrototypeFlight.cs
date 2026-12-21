@@ -372,6 +372,7 @@ namespace SpaceMMO
             {
                 Transform previous = ship;
                 ship = Instantiate(hull.hullModel, previous.position, previous.rotation, previous.parent).transform;
+                if (hull.visualRadius > 0) SpaceScaleCatalog.FitToRadius(ship, hull.visualRadius);
                 exteriorLayout = ship.GetComponent<ShipExteriorLayout>();
                 if (windowCamera != null && windowCamera.transform.IsChildOf(previous))
                     windowCamera.transform.SetParent(ship, true);

@@ -24,6 +24,11 @@ namespace SpaceMMO
         public ItemDefinition[] startingWeapons = System.Array.Empty<ItemDefinition>();
         [Tooltip("Цена покупки в кредитах. Используется как данные для будущей продажи кораблей.")]
         [Min(0)] public int price;
+        [Header("Масштаб")]
+        [Tooltip("Игровой класс размера. Радиус корпуса задаётся в километрах и используется для сравнения моделей.")]
+        public SpaceScaleClass scaleClass = SpaceScaleClass.Fighter;
+        [Tooltip("Радиус модели корпуса в км. 0 — оставить размер префаба без изменений.")]
+        [Min(0)] public float visualRadius = 1.5f;
         [Header("Flight")]
         [Tooltip("Максимальная скорость корпуса без модулей, в км/с.")]
         [Min(0.1f)] public float maxSpeed = 8f;

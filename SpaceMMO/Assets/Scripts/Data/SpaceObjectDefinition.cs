@@ -14,6 +14,11 @@ namespace SpaceMMO
         public Allegiance faction;
         public string customType;
         public GameObject prefab;
+        [Header("Масштаб")]
+        [Tooltip("Класс размера помогает выдерживать пропорции кораблей, станций и планет.")]
+        public SpaceScaleClass scaleClass = SpaceScaleClass.Asteroid;
+        [Tooltip("Радиус тела в км. Заполняется вручную или кнопкой Apply Recommended Scale.")]
+        [Min(0)] public float recommendedRadius;
         public Sprite icon;
         [Min(.1f)] public float selectionRadius = 3;
         public bool showOnMap = true;
@@ -63,6 +68,8 @@ namespace SpaceMMO
         public int layer;
         [Tooltip("Цвет и прозрачность шара столкновений. Альфа — прозрачность: 0 — невидимый, меньше — еле заметный.")]
         public Color collisionColor = new Color(1f, .8f, .2f, .08f);
+        [ContextMenu("Apply Recommended Scale")]
+        private void ApplyRecommendedScale() { if (recommendedRadius <= 0) recommendedRadius = SpaceScaleCatalog.Radius(scaleClass); radius = recommendedRadius; }
         public bool CanDock => type is SpaceObjectType.Station or SpaceObjectType.Shipyard;
         public bool Protected => CanDock && faction != Allegiance.Pirate;
     }

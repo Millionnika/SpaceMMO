@@ -19,11 +19,13 @@ MonoBehaviour:
   type: 3
   faction: 2
   customType: 
+  scaleClass: Asteroid
+  recommendedRadius: 4
   prefab: {fileID: 7525757334188846811, guid: 7a6e429e29553ba46b0db6b1d8acd5f4, type: 3}
   icon: {fileID: 0}
   selectionRadius: 2.5
   showOnMap: 1
-  radius: 1.8
+  radius: 4
   physics: 1
   isTrigger: 0
   collisionRestitution: 0.25

@@ -29,6 +29,8 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 74d5418ed9ce45e4883ecdf8603ee1be, type: 2}
   - {fileID: 11400000, guid: 74d5418ed9ce45e4883ecdf8603ee1be, type: 2}
   - {fileID: 11400000, guid: 74d5418ed9ce45e4883ecdf8603ee1be, type: 2}
+  scaleClass: Frigate
+  visualRadius: 2.5
   price: 1200
   maxSpeed: 6.6
   acceleration: 3.6
