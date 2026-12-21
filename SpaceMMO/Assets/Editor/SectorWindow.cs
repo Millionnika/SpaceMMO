@@ -333,6 +333,11 @@ namespace SpaceMMO
                 pos.vector2Value = Coordinates(pos.vector2Value);
                 if (p.kind == SectorKind.Entry)
                     Field(point.FindPropertyRelative("heading"),"Курс, °","0 — вверх, 90 — вправо. Первый вход используется в одиночной игре.");
+                if (p.kind == SectorKind.Object && p.definition && p.definition.type == SpaceObjectType.Gate)
+                {
+                    Field(point.FindPropertyRelative("destinationSector"), "Сектор назначения", "Сектор, который загрузится после активации врат");
+                    Field(point.FindPropertyRelative("destinationEntry"), "Запасной выход", "Номер точки входа, если нет единственных встречных врат");
+                }
                 else if (p.IsSafe)
                     Field(point.FindPropertyRelative("radius"),"Защита, км","Радиус запрета огня");
                 if (p.kind == SectorKind.Station)

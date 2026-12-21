@@ -1,0 +1,43 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ea2ba3f67dd27794b8661332a747e2b6, type: 3}
+  m_Name: Object
+  m_EditorClassIdentifier: Assembly-CSharp::SpaceMMO.SpaceObjectDefinition
+  id: transit-gate
+  displayName: "\u0412\u0440\u0430\u0442\u0430 \u043F\u0435\u0440\u0435\u0445\u043E\u0434\u0430"
+  description: 
+  type: 8
+  faction: 0
+  customType: 
+  prefab: {fileID: 376984766336331040, guid: 2bc6ecd46cf89764fb69a4c8232e48d3, type: 3}
+  icon: {fileID: 0}
+  selectionRadius: 7
+  showOnMap: 1
+  radius: 0
+  physics: 0
+  isTrigger: 0
+  collisionRestitution: 0.3
+  showCollisionSphere: 0
+  spinSpeed: 0
+  spinAxis: {x: 0, y: 1, z: 0}
+  spinPhase: 0
+  gravity: 0
+  gravityStrength: 4
+  gravityRadius: 30
+  gravityFalloff: 2
+  gravityMaxAccel: 8
+  gravitySoftening: 2
+  gravityColor: {r: 0.3, g: 0.6, b: 1, a: 0.12}
+  backdrop: 0
+  elevation: 0
+  layer: 0
+  collisionColor: {r: 1, g: 0.8, b: 0.2, a: 0.08}

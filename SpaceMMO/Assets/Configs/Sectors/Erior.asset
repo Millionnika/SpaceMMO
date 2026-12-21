@@ -148,6 +148,8 @@ MonoBehaviour:
     elevation: 0
     category: "\u0414\u0435\u043A\u043E\u0440\u0430\u0446\u0438\u044F"
     interactable: 0
+    destinationSector: {fileID: 0}
+    destinationEntry: 0
   - kind: 2
     title: "\u0421\u0442\u0430\u0440\u0442"
     position: {x: -185, y: 104}
@@ -161,3 +163,20 @@ MonoBehaviour:
     elevation: 0
     category: "\u0414\u0435\u043A\u043E\u0440\u0430\u0446\u0438\u044F"
     interactable: 0
+    destinationSector: {fileID: 0}
+    destinationEntry: 0
+  - kind: 3
+    title: "\u0412\u0440\u0430\u0442\u0430 \u0432 \u0410\u0441\u0442\u0435\u0440"
+    position: {x: -159, y: 103}
+    radius: 19
+    dock: 15
+    heading: 0
+    model: {fileID: 0}
+    definition: {fileID: 11400000, guid: 7bfb17d87a714534cb9e8df57daf238a, type: 2}
+    overrideName: 1
+    overrideElevation: 0
+    elevation: 0
+    category: "\u0414\u0435\u043A\u043E\u0440\u0430\u0446\u0438\u044F"
+    interactable: 0
+    destinationSector: {fileID: 11400000, guid: 0236551e1fb1c4e4480eb1d8b9c869ae, type: 2}
+    destinationEntry: 0

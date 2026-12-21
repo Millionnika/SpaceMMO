@@ -28,8 +28,8 @@ namespace SpaceMMO
         private readonly float braking;
         private readonly float turnRate;
         private readonly float arrivalRadius;
-        private readonly Vector2 spawn;
-        private readonly float spawnHeading;
+        private Vector2 spawn;
+        private float spawnHeading;
 
         public Vector2 Position { get; private set; }
         public float Altitude { get; private set; }
@@ -81,6 +81,12 @@ namespace SpaceMMO
         public void Respawn()
         {
             StopAt(spawn, spawnHeading);
+        }
+
+        internal void SetRespawnPoint(Vector2 position, float heading)
+        {
+            spawn = position;
+            spawnHeading = heading;
         }
 
         internal void StopAt(Vector2 position, float heading)

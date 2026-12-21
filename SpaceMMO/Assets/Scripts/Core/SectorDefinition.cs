@@ -24,6 +24,8 @@ namespace SpaceMMO
         public float elevation;
         public string category = "Декорация";
         public bool interactable;
+        public SectorDefinition destinationSector;
+        [Min(0)] public int destinationEntry;
         public bool Contains(Vector2 p, float distance) => (position - p).sqrMagnitude <= distance * distance;
     }
 
@@ -76,6 +78,54 @@ namespace SpaceMMO
             }
 
             return entries == 0 ? "Добавьте точку входа." : null;
+        }
+
+        public bool IsValidEntry(int index) =>
+            index >= 0 && index < points.FindAll(point => point.kind == SectorKind.Entry).Count;
+
+        public bool TryGetArrival(SectorPoint gate, out Vector2 position, out float heading)
+        {
+            position = default;
+            heading = 0;
+            var target = gate.destinationSector;
+            if (!target || target.Problem() != null || target.spawns.Problem(target.size) != null)
+                return false;
+
+            SectorPoint reciprocal = null;
+            foreach (var point in target.points)
+            {
+                if (point.destinationSector != this || !point.definition || point.definition.type != SpaceObjectType.Gate)
+                    continue;
+                if (reciprocal != null)
+                {
+                    reciprocal = null;
+                    break;
+                }
+                reciprocal = point;
+            }
+
+            if (reciprocal != null)
+            {
+                var towardCenter = -reciprocal.position.normalized;
+                if (towardCenter == Vector2.zero) towardCenter = Vector2.up;
+                float clearance = Mathf.Max(3f, reciprocal.definition.radius + 2f);
+                position = reciprocal.position + towardCenter * clearance;
+                heading = Mathf.Atan2(towardCenter.x, towardCenter.y) * Mathf.Rad2Deg;
+                return true;
+            }
+
+            if (!target.IsValidEntry(gate.destinationEntry)) return false;
+            heading = target.Entry(gate.destinationEntry, out position).heading;
+            return true;
+        }
+
+        public SectorPoint GateAt(Vector2 position)
+        {
+            foreach (var point in points)
+                if (point.definition && point.definition.type == SpaceObjectType.Gate &&
+                    point.destinationSector && point.Contains(position, Mathf.Max(1f, point.definition.selectionRadius)))
+                    return point;
+            return null;
         }
 
         public SectorPoint StationAt(Vector2 position)

@@ -100,6 +100,14 @@ namespace SpaceMMO
         [SerializeField] private TMPro.TMP_FontAsset inventoryFont;
         [SerializeField] private Transform berth;
         [SerializeField] private SectorDefinition sector;
+        private static (SectorDefinition sector, Vector2 position, float heading, HullDefinition hull, SectorDefinition origin) pendingJump;
+        private SectorDefinition sectorCatalogRoot;
+        private Vector2? arrivalPosition;
+        private float arrivalHeading;
+        private bool jumping;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetPendingJump() => pendingJump = default;
         [SerializeField] private Light sectorSun;
         [SerializeField] private GameObject explosionPrefab;
         private Light rimLight;
@@ -109,9 +117,10 @@ namespace SpaceMMO
         private void ApplySector()
         {
             var entry = sector.Entry(0, out var start);
+            start = arrivalPosition ?? start;
             var position = new Vector3(start.x,0,start.y);
             flightCamera.transform.position += position - ship.position;
-            ship.SetPositionAndRotation(position,Quaternion.Euler(0,entry.heading,0));
+            ship.SetPositionAndRotation(position,Quaternion.Euler(0,arrivalPosition.HasValue ? arrivalHeading : entry.heading,0));
             if (sectorSun)
             {
                 sectorSun.color = sector.sunlight;
@@ -402,6 +411,24 @@ namespace SpaceMMO
             player.enabled = enabledBefore;
         }
 
+        private void ConfigureBridgeVisibility()
+        {
+            int layer = LayerMask.NameToLayer("BridgeInterior");
+            if (layer < 0 || !bridgeInterior) return;
+
+            SetInteriorLayer(bridgeInterior);
+            int mask = 1 << layer;
+            if (flightCamera) flightCamera.cullingMask &= ~mask;
+            if (windowCamera) windowCamera.cullingMask &= ~mask;
+            if (interiorCamera) interiorCamera.cullingMask |= mask;
+
+            void SetInteriorLayer(Transform node)
+            {
+                node.gameObject.layer = layer;
+                foreach (Transform child in node) SetInteriorLayer(child);
+            }
+        }
+
         private Vector2 StationPoint(Transform station) => station != null
             ? BridgePoint(station.position)
             : new Vector2(float.PositiveInfinity, float.PositiveInfinity);
@@ -439,6 +466,15 @@ namespace SpaceMMO
                 }
                 ownedHulls = new[] { hull };
             }
+            var jump = pendingJump;
+            pendingJump = default;
+            if (jump.sector)
+            {
+                sector = jump.sector;
+                arrivalPosition = jump.position;
+                arrivalHeading = jump.heading;
+            }
+            sectorCatalogRoot = jump.origin ? jump.origin : sector;
             if (!sector || sector.Problem() != null)
             {
                 Debug.LogError(sector ? sector.Problem() : "Select a sector in SpaceMMO", this);
@@ -454,7 +490,7 @@ namespace SpaceMMO
             }
             spawnLayout = new SpawnLayout(sector.spawns, patrolCenters);
             patrolCenters = spawnLayout.Centers;
-            goods = new Goods(cargoConfig, ownedHulls, startingMob, sector.spawns);
+            goods = new Goods(cargoConfig, ownedHulls, startingMob, sectorCatalogRoot);
             if (!dedicated) profile = PilotProfile.Load(PilotProfile.LocalKey(), goods);
             availableHulls = ownedHulls;
             int choice = System.Array.IndexOf(args, "-spaceHull");
@@ -462,7 +498,8 @@ namespace SpaceMMO
                 hull = System.Array.Find(availableHulls, h => h.id == args[choice + 1]) ?? availableHulls[0];
             else
                 hull = availableHulls[0];
-            if (dedicated || Application.isBatchMode || choice >= 0 ||
+            if (jump.hull && System.Array.IndexOf(availableHulls, jump.hull) >= 0) hull = jump.hull;
+            if (jump.sector || dedicated || Application.isBatchMode || choice >= 0 ||
                 System.Array.IndexOf(args, "-spaceHost") >= 0 || System.Array.IndexOf(args, "-spaceClient") >= 0)
                 BeginFlight();
             else
@@ -616,6 +653,7 @@ namespace SpaceMMO
             baseStations = new[] { StationPoint(console), StationPoint(gunConsole), StationPoint(captainConsole) };
             if (!dedicated) fleetView = new FleetView(ownedHulls, ship);
             ApplyHullPrefabs();
+            ConfigureBridgeVisibility();
             if (hull.startingWeapons != null && hull.startingWeapons.Length > 0)
                 startingWeapons = hull.startingWeapons;
             railguns = ResolveStartingWeapons(hull, startingWeapons);
@@ -1047,6 +1085,7 @@ namespace SpaceMMO
             if (piloting != network.HasLocalSeat || gunning != network.HasLocalGun)
                 SetStation(network.HasLocalSeat, network.HasLocalGun);
             var snapshot = network.Snapshot;
+            if (piloting && !sight && keyboard?.fKey.wasPressedThisFrame == true && TryJump()) return;
             bool canFire = gunning || (piloting && snapshot.Gunner == FlightAuthority.NoPilot);
             if (sight && !canFire)
                 SetSight(false);
@@ -1460,6 +1499,8 @@ namespace SpaceMMO
                 sector.StationAt(state.Position) != null);
             bool hudVisible = !state.Docked && !menu.Open && !inventory.Open && sectorMap?.Open != true;
             string prompt = sight && state.Protected ? "В безопасной зоне оружие отключено" : ConsolePrompt();
+            if (piloting && !sight && !state.Docked && !network.SessionActive && sector.GateAt(state.Position) is SectorPoint gate)
+                prompt = $"Нажмите <color=#63ECD7>[F]</color> для перехода в «{gate.destinationSector.title}»";
             hintsHud?.Update(hudVisible, prompt, piloting, gunning, sight, tacticalView, minimap != null && minimap.IsMapVisible);
             if ((!network.IsRemoteClient || network.Synced) && state.Weapons != null && state.Revision != syncedWeaponRevision)
                 SyncEquippedWeaponsVisuals(state.Weapons, state.Revision);
@@ -1580,6 +1621,19 @@ namespace SpaceMMO
         }
 
         private void OnDisable() => SetCursorCaptured(false);
+
+        private bool TryJump()
+        {
+            if (jumping || network.SessionActive || !network.HasLocalSeat || network.Snapshot.Docked) return false;
+            var gate = sector.GateAt(network.Snapshot.Position);
+            if (gate == null || !sector.TryGetArrival(gate, out var position, out var heading)) return false;
+
+            profile?.Flush(world, true);
+            pendingJump = (gate.destinationSector, position, heading, hull, sectorCatalogRoot);
+            jumping = true;
+            SceneManager.LoadScene(gameObject.scene.name);
+            return true;
+        }
 
         private string ConsolePrompt()
         {

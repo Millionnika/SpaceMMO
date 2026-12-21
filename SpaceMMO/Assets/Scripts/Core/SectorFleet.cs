@@ -23,6 +23,26 @@ namespace SpaceMMO
         private readonly FlightAuthority world;
         private readonly int maxShips;
         private int spawnIndex;
+        private readonly Dictionary<SectorPatrols, List<FlightAuthority>> bySector = new();
+
+        // Группируем корабли, а не подключения. У экипажа одна симуляция на всех.
+        internal void Step(float dt)
+        {
+            foreach (var group in bySector.Values) group.Clear();
+            foreach (var ship in Ships)
+            {
+                if (!bySector.TryGetValue(ship.Sector, out var group))
+                {
+                    group = new List<FlightAuthority>();
+                    bySector.Add(ship.Sector, group);
+                }
+                group.Add(ship);
+            }
+
+            // Пустые сектора заморожены до возвращения первого корабля.
+            foreach (var group in bySector.Values)
+                if (group.Count > 0) group[0].StepFleet(dt, group);
+        }
 
         internal SectorFleet(FlightAuthority world, Func<byte,int,FlightAuthority> create, int maxShips)
         {
@@ -94,6 +114,7 @@ namespace SpaceMMO
         {
             foreach (var member in Clients.Values) member.Ship.Release(member.Player);
             foreach (var ship in Ships) Release(ship);
+            bySector.Clear();
             Ships.Clear();
             Clients.Clear();
             Host = null;

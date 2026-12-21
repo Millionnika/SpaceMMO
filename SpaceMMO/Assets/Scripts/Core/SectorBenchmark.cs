@@ -48,7 +48,7 @@ namespace SpaceMMO
                         before = GC.GetAllocatedBytesForCurrentThread();
                     }
                     long start = Stopwatch.GetTimestamp();
-                    world.StepFleet(Time.fixedDeltaTime, fleet.Ships);
+                    fleet.Step(Time.fixedDeltaTime);
                     if (frame % 5 == 0 || frame % 5 == 2)
                     {
                         foreach (var member in fleet.Clients.Values)

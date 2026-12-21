@@ -318,7 +318,7 @@ namespace SpaceMMO
                     }
                     PeerCount = Nearby(authority, fleet.Ships, Peers);
                 }
-                authority.StepFleet(deltaTime, fleet.Ships);
+                fleet.Step(deltaTime);
             }
             else if (!IsRemoteClient && !dedicated) authority.Step(deltaTime);
 
@@ -521,7 +521,7 @@ namespace SpaceMMO
             foreach (var actor in ships)
             {
                 var sim = actor.Ship;
-                if (actor == own || (sim.Position - own.Ship.Position).sqrMagnitude > radius * radius) continue;
+                if (actor == own || actor.Sector != own.Sector || (sim.Position - own.Ship.Position).sqrMagnitude > radius * radius) continue;
                 output[count++] = new PeerShip { Id = actor.ShipId, Hull = actor.HullIndex, Position = sim.Position,
                     Heading = sim.Heading, Pitch = sim.Pitch, Bank = sim.Bank };
             }

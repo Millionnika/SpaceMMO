@@ -15292,7 +15292,7 @@ TextMesh:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1103929514}
-  m_Text: CAPTAIN
+  m_Text: ''
   m_OffsetZ: 0
   m_CharacterSize: 0.09
   m_LineSpacing: 1
@@ -24101,7 +24101,7 @@ TextMesh:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1679701496}
-  m_Text: CAPTAIN
+  m_Text: ''
   m_OffsetZ: 0
   m_CharacterSize: 0.09
   m_LineSpacing: 1

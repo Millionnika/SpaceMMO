@@ -13,7 +13,7 @@ namespace SpaceMMO
         private readonly Dictionary<string,ushort> ids = new();
         public readonly CargoConfig Config;
         public readonly HullDefinition[] Hulls;
-        public Goods(CargoConfig config, HullDefinition[] hulls, MobDefinition mob, SpawnPlan plan = null)
+        public Goods(CargoConfig config, HullDefinition[] hulls, MobDefinition mob, SectorDefinition sector = null)
         {
             Config = config;
             Hulls = hulls;
@@ -21,10 +21,20 @@ namespace SpaceMMO
             foreach (var h in hulls)
                 if (h.startingWeapons != null) foreach (var item in h.startingWeapons) Register(item);
             if (mob != null) foreach (var entry in mob.loot) Register(entry?.item);
-            if (plan != null)
-                foreach (var group in plan.groups)
+            var visited = new HashSet<SectorDefinition>();
+            RegisterSector(sector);
+
+            void RegisterSector(SectorDefinition card)
+            {
+                if (!card || !visited.Add(card)) return;
+                foreach (var group in card.spawns.groups)
                     foreach (var member in group.members)
-                        foreach (var entry in member.mob.loot) Register(entry?.item);
+                        if (member.mob)
+                            foreach (var entry in member.mob.loot) Register(entry?.item);
+                foreach (var point in card.points)
+                    if (point.definition && point.definition.type == SpaceObjectType.Gate)
+                        RegisterSector(point.destinationSector);
+            }
         }
         private void Register(ItemDefinition item)
         {

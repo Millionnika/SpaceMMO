@@ -49,6 +49,29 @@ namespace SpaceMMO
             Combat.Bind(sector, ShipId, startingMob);
         }
 
+        internal bool TryTransfer(ulong player, FlightAuthority destination)
+        {
+            if (player == NoPilot || Pilot != player || Docked || Combat.ShipDefense.Armor <= 0 ||
+                destination == null || destination.sector == null || destination.sector == sector)
+                return false;
+
+            var gate = layout.GateAt(Ship.Position);
+            if (gate == null || gate.destinationSector != destination.layout ||
+                !layout.TryGetArrival(gate, out var position, out var heading))
+                return false;
+
+            JoinSector(destination);
+            Ship.SectorLimit = layout.size * .5f;
+            Ship.SetRespawnPoint(position, heading);
+            Ship.StopAt(position, heading);
+            PilotTarget = 0;
+            OrbitActive = false;
+            brakingAfterTargetLoss = false;
+            manual = default;
+            Combat.SetProtected(Protected);
+            return true;
+        }
+
         /// <summary>Регистрирует космические тела сектора для столкновений и гравитации.</summary>
         public void SetBodies(SpaceBody[] spaceBodies)
         {
