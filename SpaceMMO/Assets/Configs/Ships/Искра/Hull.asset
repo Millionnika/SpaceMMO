@@ -17,7 +17,7 @@ MonoBehaviour:
   shipClass: "\u041B\u0451\u0433\u043A\u0438\u0439 \u0438\u0441\u0442\u0440\u0435\u0431\u0438\u0442\u0435\u043B\u044C"
   description: "\u041B\u0451\u0433\u043A\u0438\u0439 \u0441\u0442\u0430\u0440\u0442\u043E\u0432\u044B\u0439
     \u0438\u0441\u0442\u0440\u0435\u0431\u0438\u0442\u0435\u043B\u044C."
-  hullModel: {fileID: 5205365460174704079, guid: 2e2051179bf45c34ca0d6c6043338e16, type: 3}
+  hullModel: {fileID: 1026702375100701804, guid: aacac55a2a2c1a84eadea14b53a343a8, type: 3}
   interiorPrefab: {fileID: 936194415628511573, guid: aab34fe06542776418980c16b00e8517, type: 3}
   portrait: {fileID: 0}
   startingWeapons:

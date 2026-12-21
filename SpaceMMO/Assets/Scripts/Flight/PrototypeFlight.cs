@@ -64,6 +64,7 @@ namespace SpaceMMO
         private LineRenderer rangeRing;
         private float targetOrthoSize;
         private Vector3 shipVisualCenterLocal;
+        private Camera menuClearCamera;
 
         private Vector3 cameraOffset;
         private float pitch;
@@ -408,6 +409,32 @@ namespace SpaceMMO
             es.transform.SetParent(transform.parent, false);
         }
 
+        private void SetMenuClearCamera(bool active)
+        {
+            if (active && menuClearCamera == null)
+            {
+                var go = new GameObject("Menu Clear Camera", typeof(Camera));
+                go.transform.SetParent(transform, false);
+                menuClearCamera = go.GetComponent<Camera>();
+                menuClearCamera.cullingMask = 0;
+                menuClearCamera.clearFlags = CameraClearFlags.SolidColor;
+                menuClearCamera.backgroundColor = new Color32(4, 10, 18, 255);
+                menuClearCamera.depth = -100f;
+                menuClearCamera.allowHDR = false;
+                menuClearCamera.allowMSAA = false;
+                menuClearCamera.useOcclusionCulling = false;
+                if (menuClearCamera.TryGetComponent<UniversalAdditionalCameraData>(out var uac))
+                {
+                    uac.renderShadows = false;
+                    uac.renderPostProcessing = false;
+                    uac.antialiasing = AntialiasingMode.None;
+                    uac.requiresColorOption = CameraOverrideOption.Off;
+                    uac.requiresDepthOption = CameraOverrideOption.Off;
+                }
+            }
+            if (menuClearCamera != null) menuClearCamera.gameObject.SetActive(active);
+        }
+
         private void OpenMainMenu()
         {
             transform.Find("Control Hints HUD")?.gameObject.SetActive(false);
@@ -416,6 +443,7 @@ namespace SpaceMMO
             if (flightCamera != null) flightCamera.gameObject.SetActive(false);
             if (interiorCamera != null) interiorCamera.gameObject.SetActive(false);
             if (windowCamera != null) windowCamera.enabled = false;
+            SetMenuClearCamera(true);
             int sh = shipDefense != null ? shipDefense.shield : 0;
             mainMenu = new MainMenuUi(transform, inventoryFont, ship,
                 onPlay: () =>
@@ -487,6 +515,7 @@ namespace SpaceMMO
 
         private void BeginFlight()
         {
+            SetMenuClearCamera(false);
             hudRoot ??= GameObject.Find("Prototype HUD");
             if (hudRoot != null) hudRoot.SetActive(true);
             transform.Find("Control Hints HUD")?.gameObject.SetActive(true);

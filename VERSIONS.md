@@ -1,5 +1,12 @@
 # Журнал версий SpaceMMO
 
+## v0.3.2 — 2026-12-21
+- **Выстрелы «Искры» (трассировка снарядов рельсотронов)**:
+  - `SpaceMMO/Assets/Scripts/Combat/ProjectileView.cs`: перемещён безусловный `continue;` внутрь ветки `if (isMissile && visible)` в `ProjectileView.Draw`, из-за которого при стрельбе из рельсотронов «Искры» (`!isMissile`) пропускалось обновление позиции/поворота пула `railShells` и снаряды оставались замороженными в нулевой точке позади корабля; в проверке по PlayMode подтверждён расчёт `turret=(-0.69, 1.30, 2.57)` -> `boltPos=(-0.64, 0.68, 6.07)` с продвижением к цели `boltPos=(-0.04, 0.41, 10.36)`.
+  - `SpaceMMO/Assets/Configs/Ships/Искра/Hull.asset`: поле `hullModel` переназначено на `Assets/Configs/Ships/Искра/Exterior.prefab` (вместо `spaceship_1.prefab` без точек крепления), вернув на место `Turret Mount (0.00, 1.32, 0.85)` и `Gun View (0.00, 0.22, 1.65)`.
+- **Главное меню (`Display 1 No cameras rendering`)**:
+  - `SpaceMMO/Assets/Scripts/Flight/PrototypeFlight.cs`: добавлена лёгкая камера очистки `Menu Clear Camera` через `SetMenuClearCamera(bool active)` (`cullingMask = 0`, `clearFlags = SolidColor`, `depth = -100`, без HDR/MSAA/теней/URP Depth/Opaque текстур), включаемая в `OpenMainMenu()` и отключаемая в `BeginFlight()`. Убирает надпись `Display 1 No cameras rendering` без просадки FPS в главном меню (`mainMenuMs: 8.515`, `mainMenuFps: 117.4`, `consoleErrors: 0`).
+
 ## v0.3.1 — 2026-12-21
 - **Исправление FPS в Главном меню, Ангаре и бою (30 FPS → 135–147 FPS)**:
   - `PrototypeFlight.OpenMainMenu()`: отключены фоновые камеры (`flightCamera`, `interiorCamera`, `windowCamera`) пока открыто Главное меню или Ангар.

@@ -301,8 +301,8 @@ namespace SpaceMMO
                             Vector3 lat = right * (side * spread) + Vector3.up * (Mathf.Abs(side) * 0.4f);
                             PlaceArcMissile(missileSalvos[i][s], start3D, end3D, progress, arcH, lat, emitSmokeTick && s == 0);
                         }
+                        continue;
                     }
-                    continue;
                 }
 
                 if (!visible) continue;
