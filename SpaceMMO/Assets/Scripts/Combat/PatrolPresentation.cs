@@ -14,7 +14,8 @@ namespace SpaceMMO
         private bool customFirst;
 
         public PatrolPresentation(Transform parent, Transform first, Transform second, Transform indicator,
-            Vector2[] centers, GameObject explosionPrefab = null, DefenseConfig[] patrolTypes = null, DefenseConfig firstDefense = null)
+            Vector2[] centers, GameObject explosionPrefab = null, DefenseConfig[] patrolTypes = null, DefenseConfig firstDefense = null,
+            GameObject[] variantPrefabs = null)
         {
             this.explosionPrefab = explosionPrefab;
             root = new GameObject("Sector patrol models").transform;
@@ -36,13 +37,29 @@ namespace SpaceMMO
             {
                 if (i == 0) continue;
 
-                var firstModel = Object.Instantiate(first, root, true);
-                if (indicator.parent == first)
-                    firstModel.GetChild(indicatorIndex).gameObject.SetActive(false);
-                var secondModel = Object.Instantiate(second, root, true);
+                GameObject customA = variantPrefabs != null && (i * 2) < variantPrefabs.Length ? variantPrefabs[i * 2] : null;
+                GameObject customB = variantPrefabs != null && (i * 2 + 1) < variantPrefabs.Length ? variantPrefabs[i * 2 + 1] : null;
+
+                Transform firstModel;
+                if (customA != null)
+                    firstModel = Object.Instantiate(customA, first.position, customA.transform.rotation, root).transform;
+                else
+                {
+                    firstModel = Object.Instantiate(first, root, true);
+                    if (indicator.parent == first)
+                        firstModel.GetChild(indicatorIndex).gameObject.SetActive(false);
+                }
+
+                Transform secondModel = customB != null
+                    ? Object.Instantiate(customB, second.position, customB.transform.rotation, root).transform
+                    : Object.Instantiate(second, root, true);
+
                 float scale = i < 3 ? 1f : i < 6 ? 1.35f : 1.75f;
-                firstModel.localScale = first.localScale * scale;
-                secondModel.localScale = second.localScale * scale;
+                if (customA == null) firstModel.localScale = first.localScale * scale;
+                else firstModel.localScale = customA.transform.localScale * (i < 3 ? 1.8f : i < 6 ? 2.4f : 3.2f);
+                if (customB == null) secondModel.localScale = second.localScale * scale;
+                else secondModel.localScale = customB.transform.localScale * (i < 3 ? 1.8f : i < 6 ? 2.4f : 3.2f);
+
                 firstModels[i] = firstModel;
                 secondModels[i] = secondModel;
             }

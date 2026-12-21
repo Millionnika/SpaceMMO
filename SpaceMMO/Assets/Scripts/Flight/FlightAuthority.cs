@@ -426,6 +426,21 @@ namespace SpaceMMO
             Vector2? orbitVelocity = null;
             if (OrbitActive && sector.TryGetLiving(PilotTarget, out var tracked))
                 orbitVelocity = tracked.Orbit.Steer(Ship.Position, OrbitDistance);
+            else if (Pilot != NoPilot && !Protected && Combat != null && Combat.AutoFire && !Ship.RouteActive && !command.IsActive)
+            {
+                // Режим AUTO автоматически сближается с врагом до дистанции поражения и держит боевую орбиту.
+                uint chaseId = Combat.Target != 0 ? Combat.Target : PilotTarget;
+                if (chaseId == 0)
+                {
+                    chaseId = Nearest();
+                    if (chaseId != 0) Combat.AssignWaiting(chaseId);
+                }
+                if (chaseId != 0 && sector.TryGetLiving(chaseId, out var chaseMob))
+                {
+                    float engageRadius = Mathf.Clamp(Combat.Range * .74f, 3.5f, Mathf.Max(4f, Combat.Range - 1.5f));
+                    orbitVelocity = chaseMob.Orbit.Steer(Ship.Position, engageRadius);
+                }
+            }
             Vector2 gravity = GravityPull();
             Ship.AddGravity(gravity);
             if (OrbitActive || Ship.RouteActive || Ship.Speed <= 0f)

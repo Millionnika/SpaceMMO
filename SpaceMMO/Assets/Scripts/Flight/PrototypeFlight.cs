@@ -58,6 +58,11 @@ namespace SpaceMMO
         [SerializeField] private AudioClip railShotClip;
         [SerializeField] private AudioClip missileShotClip;
         [SerializeField] private AudioClip explosionClip;
+        [Header("NPC Variants")]
+        [SerializeField] private GameObject[] patrolShipVariants;
+
+        private LineRenderer rangeRing;
+        private float targetOrthoSize;
 
         private Vector3 cameraOffset;
         private float pitch;
@@ -567,9 +572,11 @@ namespace SpaceMMO
             overview.ConfigureWeapons(railguns.Length);
             overview.Configure(patrolTypes, startingDefense, startingDefense != null ? startingMob.displayName : null, inventoryFont, startingMob?.icon);
             patrolPresentation = new PatrolPresentation(transform, drone, reserveDrone, targetIndicator.transform,
-                patrolCenters, explosionPrefab, patrolTypes, startingDefense);
+                patrolCenters, explosionPrefab, patrolTypes, startingDefense, patrolShipVariants);
             flightFarClip = Mathf.Max(flightCamera.farClipPlane, 320f);
             flightCamera.farClipPlane = flightFarClip;
+            targetOrthoSize = Mathf.Max(8f, flightCamera.orthographicSize);
+            rangeRing = CreateRangeRing(gunRange);
             sectorFarClip = Mathf.Max(flightFarClip, sector.size.magnitude);
             OptimizeCockpitCameras();
             traffic = new SectorTraffic(ship, drone, shell, incomingMaterial);
@@ -609,6 +616,34 @@ namespace SpaceMMO
                 pendingNetworkStart = null;
                 pending.Invoke();
             }
+        }
+
+        private LineRenderer CreateRangeRing(float radius)
+        {
+            const int segments = 64;
+            var go = new GameObject("Weapon Range Ring", typeof(LineRenderer));
+            go.transform.SetParent(transform, false);
+            var lr = go.GetComponent<LineRenderer>();
+            lr.useWorldSpace = false;
+            lr.loop = true;
+            lr.positionCount = segments;
+            lr.startWidth = lr.endWidth = 0.08f;
+            lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            lr.receiveShadows = false;
+            var shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
+            var mat = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
+            Color col = new Color(0.24f, 0.88f, 0.96f, 0.36f);
+            mat.SetColor("_BaseColor", col);
+            mat.SetColor("_Color", col);
+            lr.sharedMaterial = mat;
+            lr.startColor = lr.endColor = col;
+            for (int i = 0; i < segments; i++)
+            {
+                float a = i * (Mathf.PI * 2f / segments);
+                lr.SetPosition(i, new Vector3(Mathf.Cos(a) * radius, 0f, Mathf.Sin(a) * radius));
+            }
+            go.SetActive(false);
+            return lr;
         }
 
         private GameObject CreateLeadMarker(string markerName)
@@ -1010,10 +1045,15 @@ namespace SpaceMMO
             if (mouse != null)
             {
                 float wheel = mouse.scroll.ReadValue().y;
-                if (wheel != 0f && !overview.Preview.Contains(mouse.position.ReadValue()))
+                Vector2 ptr = mouse.position.ReadValue();
+                if (wheel != 0f && !overview.Preview.Contains(ptr))
                 {
-                    overview.Scroll(mouse.position.ReadValue(), wheel);
-                    minimap.Zoom(mouse.position.ReadValue(), wheel);
+                    if (overview.ContainsPanel(ptr))
+                        overview.Scroll(ptr, wheel);
+                    else if (minimap.ContainsMap(ptr))
+                        minimap.Zoom(ptr, wheel);
+                    else if (piloting && tacticalView && !sight)
+                        targetOrthoSize = Mathf.Clamp(targetOrthoSize - wheel * 0.015f, 7f, 44f);
                 }
             }
             if (mouse != null && mouse.rightButton.wasPressedThisFrame)
@@ -1188,7 +1228,17 @@ namespace SpaceMMO
             if (sight)
                 UpdateGunCamera();
             else
+            {
                 flightCamera.transform.position = new Vector3(ship.position.x, 0f, ship.position.z) + cameraOffset;
+                if (tacticalView && targetOrthoSize > 1f)
+                    flightCamera.orthographicSize = Mathf.Lerp(flightCamera.orthographicSize, targetOrthoSize, 1f - Mathf.Exp(-12f * Time.deltaTime));
+            }
+            if (rangeRing != null)
+            {
+                bool showRing = tacticalView && !sight && !state.Docked && (piloting || gunning);
+                if (rangeRing.gameObject.activeSelf != showRing) rangeRing.gameObject.SetActive(showRing);
+                if (showRing) rangeRing.transform.position = new Vector3(ship.position.x, ship.position.y + 0.04f, ship.position.z);
+            }
             fleetView.Draw(network, blend);
             traffic.Draw(state.SectorTime);
             displayedContacts.Update(state);

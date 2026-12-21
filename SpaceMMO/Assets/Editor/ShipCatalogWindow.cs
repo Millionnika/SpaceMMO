@@ -9,7 +9,7 @@ namespace SpaceMMO
 {
     public sealed class ShipCatalogWindow : EditorWindow
     {
-        private const string HullsFolder = "Assets/Configs/Hulls";
+        private const string HullsFolder = "Assets/Configs/Ships";
 
         private readonly List<HullDefinition> hulls = new List<HullDefinition>();
         private readonly CatalogSidebar<HullDefinition> sidebar = new();

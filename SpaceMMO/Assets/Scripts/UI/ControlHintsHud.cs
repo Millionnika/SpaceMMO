@@ -179,7 +179,7 @@ namespace SpaceMMO
             else if (gunning)
                 barMsg = "<color=#63ECD7>[G]</color> Прицел  ·  <color=#63ECD7>[Space]</color> Авто  ·  <color=#63ECD7>[Tab]</color> Цель  ·  <color=#63ECD7>[E]</color> Встать";
             else if (piloting && tacticalView)
-                barMsg = "<color=#63ECD7>[ЛКМ]</color> Курс/Цель  ·  <color=#63ECD7>[WASD]</color> Тяга  ·  <color=#63ECD7>[Q/C]</color> Высота  ·  <color=#63ECD7>[V]</color> Кабина  ·  <color=#63ECD7>[O/1-3]</color> Орбита  ·  <color=#63ECD7>[M]</color> Карта  ·  <color=#63ECD7>[E]</color> Встать";
+                barMsg = "<color=#63ECD7>[ЛКМ]</color> Курс/Цель  ·  <color=#63ECD7>[Колесо]</color> Зум  ·  <color=#63ECD7>[WASD]</color> Тяга  ·  <color=#63ECD7>[Q/C]</color> Высота  ·  <color=#63ECD7>[V]</color> Кабина  ·  <color=#63ECD7>[O/1-3]</color> Орбита  ·  <color=#63ECD7>[E]</color> Встать";
             else if (piloting)
                 barMsg = "<color=#63ECD7>[WASD]</color> Тяга  ·  <color=#63ECD7>[Мышь]</color> Курс  ·  <color=#63ECD7>[Alt]</color> Курсор  ·  <color=#63ECD7>[Q/C]</color> Высота  ·  <color=#63ECD7>[V]</color> Изометрия  ·  <color=#63ECD7>[G]</color> Прицел  ·  <color=#63ECD7>[E]</color> Встать";
             else

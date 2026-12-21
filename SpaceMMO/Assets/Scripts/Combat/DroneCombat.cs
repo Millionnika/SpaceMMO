@@ -148,6 +148,7 @@ namespace SpaceMMO
         {
             if (!sector.TryGetLiving(id, out var victim)) return;
             victim.Defense.Hit(amount);
+            victim.Orbit.ReactToHit();
             if (sector.ScheduleRespawn(victim))
             {
                 Destroyed?.Invoke(victim);

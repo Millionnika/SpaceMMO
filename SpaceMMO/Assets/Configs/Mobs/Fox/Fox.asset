@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 834b142169eed7149940979854ae2661, type: 3}
+  m_Name: Fox
+  m_EditorClassIdentifier: Assembly-CSharp::SpaceMMO.MobDefinition
+  id: 1ae87760dbba4a92b74d8e0d1c8dae56
+  displayName: Fox
+  description: 
+  icon: {fileID: 0}
+  prefab: {fileID: 7881257329231829023, guid: 9ef1733d54d7aa3438074ab848fdbcec, type: 3}
+  faction: 
+  level: 1
+  rank: 0
+  armor: 60
+  shield: 40
+  rechargeDelay: 5
+  rechargePerSecond: 8
+  speed: 7.4
+  acceleration: 4
+  turnRate: 165
+  evasion: 15
+  disposition: 0
+  tactic: 0
+  detectionRange: 30
+  pursuitRange: 80
+  preferredRange: 12
+  fleeBelow: 0
+  damageMultiplier: 1
+  weapons:
+  - item: {fileID: 11400000, guid: a09689b64d3d9e540aaf1ff507b699ee, type: 2}
+    count: 1
+  - item: {fileID: 11400000, guid: a09689b64d3d9e540aaf1ff507b699ee, type: 2}
+    count: 1
+  experience: 0
+  credits: 100
+  loot: []

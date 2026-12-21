@@ -64,7 +64,15 @@ namespace SpaceMMO
         private int lastSpeedDec = -1, lastAltDec = -999;
         private string lastPortText = string.Empty, lastTargetText = string.Empty;
         private RectTransform defenseBox;
-        private TMP_Text telemetryText;
+        private TMP_Text telemetryText, shieldBarText, armorBarText, capText, footerStatsText;
+        private Image shieldTrail, armorTrail, capRing;
+        private float shieldCur = 1f, shieldTrailPct = 1f, shieldHold;
+        private float armorCur = 1f, armorTrailPct = 1f, armorHold;
+        private bool barsInit;
+        private int lastScrap = -1, lastXp = -1;
+
+        internal bool ContainsMap(Vector2 cursor) =>
+            map != null && map.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(map, cursor);
 
         internal void ConfigureCompactEveHud(TMP_FontAsset font)
         {
@@ -72,8 +80,8 @@ namespace SpaceMMO
             defenseBox = (RectTransform)shipShield.transform.parent;
             defenseBox.anchorMin = defenseBox.anchorMax = new Vector2(.5f, 0f);
             defenseBox.pivot = new Vector2(.5f, .5f);
-            defenseBox.anchoredPosition = new Vector2(-148f, 68f);
-            defenseBox.sizeDelta = new Vector2(228f, 84f);
+            defenseBox.anchoredPosition = new Vector2(-146f, 70f);
+            defenseBox.sizeDelta = new Vector2(268f, 92f);
             var bg = defenseBox.GetComponent<Image>();
             if (bg) bg.color = EveUi.PanelBg;
             EveUi.AddBorder(defenseBox, EveUi.BorderIdle, 1.5f);
@@ -81,38 +89,70 @@ namespace SpaceMMO
             var existingHdr = defenseBox.Find("Header");
             if (existingHdr == null)
             {
-                var hdr = EveUi.Box(defenseBox, "Header", new Vector2(0f, 33f), new Vector2(228f, 18f), EveUi.HeaderBg);
-                EveUi.Text(hdr.transform, font, "СОСТОЯНИЕ КОРАБЛЯ", new Vector2(8f, 0f), new Vector2(212f, 16f), 11f, Color.white, TextAlignmentOptions.Left);
+                var hdr = EveUi.Box(defenseBox, "Header", new Vector2(0f, 37f), new Vector2(268f, 18f), EveUi.HeaderBg);
+                EveUi.Text(hdr.transform, font, "СОСТОЯНИЕ КОРАБЛЯ", new Vector2(-48f, 0f), new Vector2(156f, 16f), 10.5f, Color.white, TextAlignmentOptions.Left);
             }
-
-            defenseText.rectTransform.anchoredPosition = new Vector2(0f, 17f);
-            defenseText.rectTransform.sizeDelta = new Vector2(212f, 16f);
-            defenseText.fontSize = 11f;
-
-            void PlaceBar(Image bar, float y, bool isTrack)
-            {
-                var rt = bar.rectTransform;
-                rt.anchoredPosition = new Vector2(0f, y);
-                rt.sizeDelta = new Vector2(208f, 9f);
-                if (isTrack)
-                {
-                    bar.color = new Color(.06f, .11f, .16f, .96f);
-                    EveUi.AddBorder(rt, new Color(.16f, .36f, .48f, .8f), 1f);
-                }
-            }
-            var shieldTrack = defenseBox.Find("Shield Track")?.GetComponent<Image>();
-            var armorTrack = defenseBox.Find("Armor Track")?.GetComponent<Image>();
-            if (shieldTrack) PlaceBar(shieldTrack, 3f, true);
-            PlaceBar(shipShield, 3f, false);
-            shipShield.color = new Color32(56, 212, 255, 255);
-            if (armorTrack) PlaceBar(armorTrack, -10f, true);
-            PlaceBar(shipArmor, -10f, false);
-            shipArmor.color = new Color32(255, 162, 68, 255);
 
             telemetryText = defenseBox.Find("Telemetry")?.GetComponent<TMP_Text>()
-                ?? EveUi.Text(defenseBox, font, "СКР 0.0 км/с   ·   ВЫС +0.0 км", new Vector2(0f, -28f), new Vector2(212f, 16f), 11f, EveUi.Accent);
+                ?? EveUi.Text(defenseBox, font, "0.0 км/с · +0.0", new Vector2(74f, 37f), new Vector2(108f, 16f), 9.5f, EveUi.Accent, TextAlignmentOptions.Right);
             telemetryText.name = "Telemetry";
-            telemetryText.rectTransform.anchoredPosition = new Vector2(0f, -28f);
+
+            // Скрываем старый плоский текст — теперь значения встроены в сами полосы (как в Rogulike AI 1 / EVE).
+            if (defenseText != null) defenseText.rectTransform.anchoredPosition = new Vector2(0f, 12f);
+            if (defenseText != null) defenseText.gameObject.SetActive(false);
+
+            void SetupBar(string trackName, Image fill, float y, Color fillColor, out Image trail, out TMP_Text valueLbl, string title)
+            {
+                var trackImg = defenseBox.Find(trackName)?.GetComponent<Image>();
+                if (trackImg == null)
+                    trackImg = EveUi.Box(defenseBox, trackName, new Vector2(-28f, y), new Vector2(190f, 17f), new Color(.05f, .09f, .14f, .98f));
+                var trt = trackImg.rectTransform;
+                trt.anchoredPosition = new Vector2(-28f, y);
+                trt.sizeDelta = new Vector2(190f, 17f);
+                trackImg.color = new Color(.05f, .09f, .14f, .98f);
+                EveUi.AddBorder(trt, new Color(.18f, .42f, .56f, .9f), 1f);
+
+                trail = EveUi.Box(trt, trackName + " Trail", Vector2.zero, new Vector2(188f, 15f), new Color(1f, 1f, 1f, .55f));
+                trail.type = Image.Type.Filled;
+                trail.fillMethod = Image.FillMethod.Horizontal;
+                trail.fillOrigin = (int)Image.OriginHorizontal.Left;
+
+                var frt = fill.rectTransform;
+                frt.SetParent(trt, false);
+                frt.anchorMin = frt.anchorMax = new Vector2(.5f, .5f);
+                frt.anchoredPosition = Vector2.zero;
+                frt.sizeDelta = new Vector2(188f, 15f);
+                fill.color = fillColor;
+                fill.type = Image.Type.Filled;
+                fill.fillMethod = Image.FillMethod.Horizontal;
+                fill.fillOrigin = (int)Image.OriginHorizontal.Left;
+                frt.SetAsLastSibling();
+
+                EveUi.Text(trt, font, title, new Vector2(-58f, 0f), new Vector2(64f, 15f), 9.5f, new Color(.90f, .96f, 1f), TextAlignmentOptions.Left).rectTransform.SetAsLastSibling();
+                valueLbl = EveUi.Text(trt, font, "0 / 0", new Vector2(30f, 0f), new Vector2(118f, 15f), 10f, Color.white, TextAlignmentOptions.Right);
+                valueLbl.rectTransform.SetAsLastSibling();
+            }
+
+            SetupBar("Shield Track", shipShield, 11f, new Color(.18f, .68f, .98f, .96f), out shieldTrail, out shieldBarText, "ЩИТ");
+            SetupBar("Armor Track", shipArmor, -11f, new Color(.94f, .58f, .18f, .96f), out armorTrail, out armorBarText, "БРОНЯ");
+
+            footerStatsText = EveUi.Text(defenseBox, font, "ЛОМ 0   ·   ОПЫТ 0", new Vector2(-28f, -31f), new Vector2(190f, 15f), 9.5f, EveUi.Muted, TextAlignmentOptions.Left);
+
+            // Правый круговой индикатор скорости / тяги в стиле EVE
+            var capBg = EveUi.Box(defenseBox, "Cap Dial", new Vector2(96f, -8f), new Vector2(52f, 52f), new Color(.04f, .08f, .12f, .96f));
+            var ringSprite = Resources.Load<Sprite>("TargetRing");
+            if (ringSprite != null)
+            {
+                capBg.sprite = ringSprite;
+                capBg.color = new Color(.12f, .24f, .34f, .95f);
+                capRing = EveUi.Box(capBg.transform, "Cap Ring", Vector2.zero, new Vector2(50f, 50f), new Color(.95f, .78f, .32f, 1f));
+                capRing.sprite = ringSprite;
+                capRing.type = Image.Type.Filled;
+                capRing.fillMethod = Image.FillMethod.Radial360;
+                capRing.fillOrigin = (int)Image.Origin360.Bottom;
+                capRing.fillAmount = 1f;
+            }
+            capText = EveUi.Text(capBg.transform, font, "0.0\nкм/с", Vector2.zero, new Vector2(44f, 36f), 9.5f, Color.white);
 
             // Компактная миникарта в левом верхнем углу, как в EVE.
             map.sizeDelta = new Vector2(158f, 158f);
@@ -120,47 +160,72 @@ namespace SpaceMMO
             if (mapBg) mapBg.color = EveUi.PanelBg;
             var statusPanel = (RectTransform)targetStatus.transform.parent;
             statusPanel.anchorMin = statusPanel.anchorMax = new Vector2(.5f, 0f);
-            statusPanel.anchoredPosition = new Vector2(127f, 114f);
-            statusPanel.sizeDelta = new Vector2(276f, 22f);
+            statusPanel.anchoredPosition = new Vector2(146f, 96f);
+            statusPanel.sizeDelta = new Vector2(290f, 20f);
             var statusBg = statusPanel.GetComponent<Image>();
             if (statusBg) statusBg.color = EveUi.PanelBg;
             EveUi.AddBorder(statusPanel, EveUi.BorderIdle, 1.2f);
-            targetStatus.fontSize = 11.5f;
+            targetStatus.fontSize = 11f;
+        }
+
+        private static void UpdateTrailBar(ref float cur, ref float trail, ref float hold, Image fill, Image trailImg, float target, float dt)
+        {
+            target = Mathf.Clamp01(target);
+            if (target < cur - .002f) hold = .18f;
+            cur = Mathf.Lerp(cur, target, 1f - Mathf.Exp(-16f * dt));
+            if (target >= trail) { trail = Mathf.MoveTowards(trail, target, dt * 2.5f); hold = 0f; }
+            else if (hold > 0f) hold = Mathf.Max(0f, hold - dt);
+            else trail = Mathf.MoveTowards(trail, cur, dt * .85f);
+            if (fill != null) fill.fillAmount = cur;
+            if (trailImg != null) trailImg.fillAmount = Mathf.Max(cur, trail);
         }
 
         internal void ShowDefense(FlightSnapshot state, DefenseConfig config)
         {
+            float dt = Time.unscaledDeltaTime;
+            float shPct = state.MaxShipShield > 0 ? (float)state.ShipShield / state.MaxShipShield : 0f;
+            float arPct = config.armor > 0 ? (float)state.ShipArmor / config.armor : 0f;
+            if (!barsInit)
+            {
+                barsInit = true;
+                shieldCur = shieldTrailPct = shPct;
+                armorCur = armorTrailPct = arPct;
+            }
+            UpdateTrailBar(ref shieldCur, ref shieldTrailPct, ref shieldHold, shipShield, shieldTrail, shPct, dt);
+            UpdateTrailBar(ref armorCur, ref armorTrailPct, ref armorHold, shipArmor, armorTrail, arPct, dt);
+
             if (state.Respawns != lastRespawns)
             {
                 lastRespawns = state.Respawns;
                 respawnNoticeUntil = Time.unscaledTime + 2f;
-                defenseText.SetText("КОРАБЛЬ ВОССТАНОВЛЕН");
                 lastShield = -1;
             }
-            if (telemetryText != null)
+            int sp = Mathf.RoundToInt(state.Speed * 10f);
+            int alt = Mathf.RoundToInt(state.Altitude * 10f);
+            if (sp != lastSpeedDec || alt != lastAltDec)
             {
-                int sp = Mathf.RoundToInt(state.Speed * 10f);
-                int alt = Mathf.RoundToInt(state.Altitude * 10f);
-                if (sp != lastSpeedDec || alt != lastAltDec)
-                {
-                    lastSpeedDec = sp;
-                    lastAltDec = alt;
-                    telemetryText.text = $"СКР {state.Speed:0.0} км/с   ·   ВЫС {(state.Altitude >= 0f ? "+" : "")}{state.Altitude:0.0} км";
-                }
+                lastSpeedDec = sp;
+                lastAltDec = alt;
+                if (telemetryText != null)
+                    telemetryText.text = $"{(state.Altitude >= 0f ? "+" : "")}{state.Altitude:0.0} км";
+                if (capText != null)
+                    capText.text = $"{state.Speed:0.0}\nкм/с";
+                if (capRing != null)
+                    capRing.fillAmount = Mathf.Clamp01(state.Speed / 9f);
+            }
+            if (footerStatsText != null && (lastScrap != state.CargoUsed || lastXp != state.Experience))
+            {
+                lastScrap = state.CargoUsed;
+                lastXp = state.Experience;
+                footerStatsText.text = $"ГРУЗ {lastScrap}   ·   КР {state.Credits}   ·   ОПЫТ {lastXp}";
             }
             if (lastShield == state.ShipShield && lastArmor == state.ShipArmor && lastMaxShield == state.MaxShipShield)
                 return;
             lastShield = state.ShipShield;
             lastArmor = state.ShipArmor;
             lastMaxShield = state.MaxShipShield;
-            shipShield.fillAmount = lastMaxShield > 0 ? (float)lastShield / lastMaxShield : 0f;
-            shipArmor.fillAmount = (float)lastArmor / config.armor;
-            if (Time.unscaledTime < respawnNoticeUntil)
-            {
-                lastShield = -1;
-                return;
-            }
-            defenseText.SetText("ЩИТ  {0}      БРОНЯ  {1}", lastShield, lastArmor);
+            if (shieldBarText != null) shieldBarText.SetText("{0} / {1}", lastShield, lastMaxShield);
+            if (armorBarText != null) armorBarText.SetText("{0} / {1}", lastArmor, config.armor);
         }
         [SerializeField] private TMP_Text targetStatus;
         [SerializeField] private RectTransform droneMarker;
@@ -344,20 +409,20 @@ namespace SpaceMMO
             map.anchorMin = map.anchorMax = Vector2.up;
             map.anchoredPosition = new Vector2(91f, -91f);
             if (defenseBox != null)
-                defenseBox.anchoredPosition = new Vector2(-148f, 68f);
+                defenseBox.anchoredPosition = new Vector2(-146f, 70f);
             var panel = (RectTransform)targetStatus.transform.parent;
             panel.SetParent(map.parent, false);
             panel.anchorMin = panel.anchorMax = new Vector2(.5f, 0f);
             panel.pivot = new Vector2(.5f, .5f);
             if (sight)
             {
-                panel.anchoredPosition = new Vector2(138f, 68f);
-                panel.sizeDelta = new Vector2(268f, 28f);
+                panel.anchoredPosition = new Vector2(146f, 70f);
+                panel.sizeDelta = new Vector2(272f, 28f);
             }
             else
             {
-                panel.anchoredPosition = new Vector2(146f, 94f);
-                panel.sizeDelta = new Vector2(310f, 22f);
+                panel.anchoredPosition = new Vector2(150f, 96f);
+                panel.sizeDelta = new Vector2(288f, 20f);
             }
         }
 

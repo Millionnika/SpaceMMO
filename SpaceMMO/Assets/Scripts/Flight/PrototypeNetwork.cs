@@ -220,18 +220,23 @@ namespace SpaceMMO
         }
 #endif
 
+        private void Awake()
+        {
+            manager ??= GetComponent<NetworkManager>();
+        }
+
         internal void FlushProfiles()
         {
             if (fleet == null) return;
             foreach (var actor in fleet.Ships) actor.Profile?.Flush(actor);
-            authority.Profile?.Flush(authority);
+            authority?.Profile?.Flush(authority);
         }
 
         internal void StopSession()
         {
-            if (!manager.IsListening)
+            if (manager == null || !manager.IsListening)
                 return;
-            fleet.Clear();
+            fleet?.Clear();
             PeerCount = 0;
             hasSnapshot = false;
             Status = "Solo";

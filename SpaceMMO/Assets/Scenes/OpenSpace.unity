@@ -3760,6 +3760,25 @@ MonoBehaviour:
   railShotClip: {fileID: 8300000, guid: ad688eb0ee4db984d95fdd9bd098e4bd, type: 3}
   missileShotClip: {fileID: 8300000, guid: 341563bd755c16047aac4e9b552c44f1, type: 3}
   explosionClip: {fileID: 8300000, guid: be0bf8da53bbc0041ace13096b7e3855, type: 3}
+  patrolShipVariants:
+  - {fileID: 0}
+  - {fileID: 7881257329231829023, guid: 9ef1733d54d7aa3438074ab848fdbcec, type: 3}
+  - {fileID: 7881257329231829023, guid: 9ef1733d54d7aa3438074ab848fdbcec, type: 3}
+  - {fileID: 802896236503639549, guid: 612f8a3576d5ac944af4326daecea8da, type: 3}
+  - {fileID: 802896236503639549, guid: 612f8a3576d5ac944af4326daecea8da, type: 3}
+  - {fileID: 7410010191608258126, guid: c2479ee91919aae4c9180f7772965a95, type: 3}
+  - {fileID: 2441135294061811824, guid: 7a31e90a948d0214886e215435296d1b, type: 3}
+  - {fileID: 7881257329231829023, guid: 9ef1733d54d7aa3438074ab848fdbcec, type: 3}
+  - {fileID: 2441135294061811824, guid: 7a31e90a948d0214886e215435296d1b, type: 3}
+  - {fileID: 7410010191608258126, guid: c2479ee91919aae4c9180f7772965a95, type: 3}
+  - {fileID: 7410010191608258126, guid: c2479ee91919aae4c9180f7772965a95, type: 3}
+  - {fileID: 802896236503639549, guid: 612f8a3576d5ac944af4326daecea8da, type: 3}
+  - {fileID: 6814576063611083937, guid: d08d6889b9992cc4ab144571cd43f3c2, type: 3}
+  - {fileID: 2441135294061811824, guid: 7a31e90a948d0214886e215435296d1b, type: 3}
+  - {fileID: 6814576063611083937, guid: d08d6889b9992cc4ab144571cd43f3c2, type: 3}
+  - {fileID: 6814576063611083937, guid: d08d6889b9992cc4ab144571cd43f3c2, type: 3}
+  - {fileID: 6814576063611083937, guid: d08d6889b9992cc4ab144571cd43f3c2, type: 3}
+  - {fileID: 2441135294061811824, guid: 7a31e90a948d0214886e215435296d1b, type: 3}
   overview: {fileID: 834940091}
   startingWeapons:
   - {fileID: 11400000, guid: c1457d32b152a6d49945d44ca8caf0df, type: 2}

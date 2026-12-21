@@ -36,10 +36,13 @@ namespace SpaceMMO
             for (int i = 0; i < centers.Length; i++)
             {
                 Vector2 offset = centers[i] - centers[0];
+                var styleA = i < 3 ? DroneOrbit.BehaviorStyle.Interceptor : i < 6 ? DroneOrbit.BehaviorStyle.Escort : DroneOrbit.BehaviorStyle.Heavy;
+                var styleB = i < 3 ? DroneOrbit.BehaviorStyle.Scout : i < 6 ? DroneOrbit.BehaviorStyle.Escort : DroneOrbit.BehaviorStyle.Heavy;
                 mobs[i * MobsPerPatrol] = i == 0 && startOrbit != null
                     ? new Mob(ids.Allocate(), startOrbit, startDefense)
-                    : new Mob(ids.Allocate(), first.At(first.Center + offset), types[i]);
-                mobs[i * MobsPerPatrol + 1] = new Mob(ids.Allocate(), second.At(second.Center + offset), types[i]);
+                    : new Mob(ids.Allocate(), first.At(first.Center + offset, styleA), types[i]);
+                if (i == 0 && startOrbit != null) startOrbit.Style = DroneOrbit.BehaviorStyle.Interceptor;
+                mobs[i * MobsPerPatrol + 1] = new Mob(ids.Allocate(), second.At(second.Center + offset, styleB), types[i]);
             }
             living = new Dictionary<uint, Mob>(mobs.Length);
             foreach (var mob in mobs)

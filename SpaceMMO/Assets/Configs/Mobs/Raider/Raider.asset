@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 834b142169eed7149940979854ae2661, type: 3}
+  m_Name: Raider
+  m_EditorClassIdentifier: Assembly-CSharp::SpaceMMO.MobDefinition
+  id: raider
+  displayName: Raider
+  description: "\u0411\u044B\u0441\u0442\u0440\u044B\u0439 \u043F\u0438\u0440\u0430\u0442\u0441\u043A\u0438\u0439
+    \u043F\u0435\u0440\u0435\u0445\u0432\u0430\u0442\u0447\u0438\u043A \u0431\u043B\u0438\u0436\u043D\u0435\u0433\u043E
+    \u0431\u043E\u044F."
+  icon: {fileID: 0}
+  prefab: {fileID: 802896236503639549, guid: 612f8a3576d5ac944af4326daecea8da, type: 3}
+  faction: 
+  level: 1
+  rank: 0
+  armor: 70
+  shield: 50
+  rechargeDelay: 5
+  rechargePerSecond: 8
+  speed: 7.2
+  acceleration: 4
+  turnRate: 155
+  evasion: 12
+  disposition: 0
+  tactic: 0
+  detectionRange: 30
+  pursuitRange: 80
+  preferredRange: 11
+  fleeBelow: 0
+  damageMultiplier: 1
+  weapons:
+  - item: {fileID: 11400000, guid: c1457d32b152a6d49945d44ca8caf0df, type: 2}
+    count: 1
+  experience: 0
+  credits: 100
+  loot: []

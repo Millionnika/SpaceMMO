@@ -134,7 +134,7 @@ namespace SpaceMMO
                 masks[i] = -1;
                 string type = i < 6 ? "Drone" : i < 12 ? "Escort" : "Heavy";
                 string name = contactNames[i] = i == 0 && first != null ? title : type + " D-" + (i + 1);
-                cards[i].rectTransform.localScale = Vector3.one * .78f;
+                cards[i].rectTransform.localScale = Vector3.one * .64f;
                 SetName(rows[i], name, font);
             }
             portraits = new TargetPortrait[count];
@@ -146,6 +146,7 @@ namespace SpaceMMO
             objectCard = new GameObject("Object portrait",typeof(RectTransform),typeof(Image)).GetComponent<Image>();
             objectCard.transform.SetParent(cards[0].transform.parent,false);
             objectCard.rectTransform.anchorMin = objectCard.rectTransform.anchorMax = new Vector2(1f, 1f);
+            objectCard.rectTransform.localScale = Vector3.one * .64f;
             objectPortrait = new TargetPortrait(objectCard,font,null);
             objectCard.gameObject.SetActive(false);
         }
@@ -165,6 +166,10 @@ namespace SpaceMMO
                 label.text = title;
             }
         }
+
+        internal bool ContainsPanel(Vector2 cursor) =>
+            (overviewPanel != null && overviewPanel.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(overviewPanel, cursor))
+            || (Preview != null && Preview.Contains(cursor));
 
         internal void Scroll(Vector2 cursor, float wheel)
         {
@@ -205,29 +210,29 @@ namespace SpaceMMO
                 numbers[i] = (i + 1) + " ";
                 int col = i % 4;
                 int rowIdx = i / 4;
-                slots[i].rectTransform.sizeDelta = new Vector2(60f, 44f);
-                slots[i].rectTransform.anchoredPosition = new Vector2(18f + col * 64f, 54f + rowIdx * 48f);
+                slots[i].rectTransform.sizeDelta = new Vector2(54f, 44f);
+                slots[i].rectTransform.anchoredPosition = new Vector2(34f + col * 58f, 60f + rowIdx * 48f);
                 if (cooldowns[i])
                 {
-                    cooldowns[i].rectTransform.anchoredPosition = new Vector2(-19f, 0f);
-                    cooldowns[i].rectTransform.sizeDelta = new Vector2(13f, 13f);
+                    cooldowns[i].rectTransform.anchoredPosition = new Vector2(-17f, 0f);
+                    cooldowns[i].rectTransform.sizeDelta = new Vector2(12f, 12f);
                 }
                 if (labels[i])
                 {
                     labels[i].rectTransform.anchoredPosition = new Vector2(8f, 0f);
-                    labels[i].rectTransform.sizeDelta = new Vector2(40f, 34f);
+                    labels[i].rectTransform.sizeDelta = new Vector2(36f, 34f);
                     labels[i].alignment = TextAlignmentOptions.Left;
-                    labels[i].fontSize = 10f;
+                    labels[i].fontSize = 9.5f;
                     labels[i].enableAutoSizing = true;
-                    labels[i].fontSizeMax = 10f;
+                    labels[i].fontSizeMax = 9.5f;
                     labels[i].fontSizeMin = 7.5f;
                     labels[i].textWrappingMode = TextWrappingModes.NoWrap;
                 }
             }
-            // Компактная кнопка AUTO в стиле EVE вместо широкой полосы «Space Залп | G Прицел».
-            fire.rectTransform.sizeDelta = new Vector2(54f, 44f);
-            fire.rectTransform.anchoredPosition = new Vector2(274f, 54f);
-            fireLabel.fontSize = 10.5f;
+            // Компактная кнопка AUTO в стиле EVE справа от слотов модулей.
+            fire.rectTransform.sizeDelta = new Vector2(50f, 44f);
+            fire.rectTransform.anchoredPosition = new Vector2(268f, 60f);
+            fireLabel.fontSize = 10f;
             fireLabel.alignment = TextAlignmentOptions.Center;
             EveUi.AddBorder(fire.rectTransform, EveUi.BorderIdle, 1.2f);
         }
@@ -326,22 +331,30 @@ namespace SpaceMMO
                 rows[i].gameObject.SetActive(show);
                 if (show) rows[i].rectTransform.anchoredPosition = origin + Vector2.down * (24 * (j - scroll));
             }
-            // Карточки захваченных целей аккуратно слева от панели «ОБЗОР».
+            // Цели по горизонту (как в EVE): максимум 8 целей (4 верхний ряд + 4 нижний ряд).
+            const int MaxLockedCards = 8;
             int card = 0;
             objectCard.gameObject.SetActive(inspected != null);
             if (inspected != null)
             {
                 cardCount++;
                 objectCard.rectTransform.anchorMin = objectCard.rectTransform.anchorMax = new Vector2(1f, 1f);
-                objectCard.rectTransform.anchoredPosition = new Vector2(-304f, -68f);
+                objectCard.rectTransform.anchoredPosition = new Vector2(-296f, -48f);
                 objectPortrait.Draw(Vector2.Distance(state.Position,inspected.position),false,1,1);
                 card++;
             }
             for (int i = 0; i < cards.Length; i++)
             {
                 if (!cards[i].gameObject.activeSelf) continue;
+                if (card >= MaxLockedCards)
+                {
+                    cards[i].gameObject.SetActive(false);
+                    continue;
+                }
                 cards[i].rectTransform.anchorMin = cards[i].rectTransform.anchorMax = new Vector2(1f, 1f);
-                cards[i].rectTransform.anchoredPosition = new Vector2(-304f - (card / 3) * 102f, -68f - (card % 3) * 106f);
+                int col = card % 4;
+                int rowSlot = card / 4;
+                cards[i].rectTransform.anchoredPosition = new Vector2(-296f - col * 82f, -48f - rowSlot * 88f);
                 card++;
             }
 

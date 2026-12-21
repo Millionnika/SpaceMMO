@@ -5,16 +5,25 @@ using UnityEngine.UI;
 
 namespace SpaceMMO
 {
+    /// <summary>
+    /// 3D-превью выбранной цели в изолированной точке (-1800 по Y), чтобы вторая камера
+    /// не рендерила повторно весь сектор и не вызывала просадку FPS.
+    /// </summary>
     public sealed class ContactPreview : MonoBehaviour
     {
+        private static readonly Vector3 IsolationOrigin = new Vector3(0f, -1800f, 0f);
+
         public RawImage screen;
         public RectTransform eye;
         public RectTransform panel;
-        [SerializeField, Range(3f, 16f)] private float initialDistance = 6f;
+        [SerializeField, Range(3f, 16f)] private float initialDistance = 5.5f;
         private float yaw, elevation, distance, desiredDistance;
         private TMP_Text contactName;
         private Camera view;
         private RenderTexture texture;
+        private Transform isolatedModel;
+        private Transform lastSourceModel;
+        private float previewRadius = 2.2f;
         private int current;
         private bool expanded;
         internal bool Expanded => expanded && panel.gameObject.activeInHierarchy;
@@ -25,13 +34,13 @@ namespace SpaceMMO
 
         private void Initialize(TMP_FontAsset font)
         {
-            texture = new RenderTexture(640, 400, 24);
+            texture = new RenderTexture(384, 256, 16);
             screen.texture = texture;
             view = new GameObject("Contact Camera", typeof(Camera)).GetComponent<Camera>();
-            view.fieldOfView = 40f;
+            view.fieldOfView = 38f;
             view.nearClipPlane = .05f;
-            view.farClipPlane = 180f;
-            view.cullingMask = ~LayerMask.GetMask("BridgeInterior", "UI");
+            view.farClipPlane = 45f;
+            view.cullingMask = 1;
             view.allowHDR = false;
             view.allowMSAA = false;
             view.useOcclusionCulling = false;
@@ -88,9 +97,39 @@ namespace SpaceMMO
             return model;
         }
 
+        private void RebuildIsolatedModel(Transform source)
+        {
+            if (isolatedModel != null) Destroy(isolatedModel.gameObject);
+            isolatedModel = null;
+            lastSourceModel = source;
+            if (source == null) return;
+
+            isolatedModel = CopyModel(source, null);
+            isolatedModel.position = IsolationOrigin;
+            isolatedModel.rotation = Quaternion.identity;
+            var bounds = new Bounds(IsolationOrigin, Vector3.zero);
+            bool has = false;
+            foreach (var mr in isolatedModel.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+                if (!has) { bounds = mr.bounds; has = true; }
+                else bounds.Encapsulate(mr.bounds);
+            }
+            if (has)
+            {
+                isolatedModel.position += IsolationOrigin - bounds.center;
+                previewRadius = Mathf.Max(0.8f, bounds.extents.magnitude);
+            }
+            else
+            {
+                previewRadius = 2.2f;
+            }
+        }
+
         internal void Display(int target, Transform model, string title, TMP_FontAsset font, bool blocked)
         {
-            bool visible = target != 0 && !blocked && gameObject.activeInHierarchy;
+            bool visible = target != 0 && model != null && !blocked && gameObject.activeInHierarchy;
             if (view != null) view.enabled = visible;
             if (!visible)
             {
@@ -98,6 +137,9 @@ namespace SpaceMMO
                 if (target == 0 && current != 0)
                 {
                     current = 0;
+                    lastSourceModel = null;
+                    if (isolatedModel != null) Destroy(isolatedModel.gameObject);
+                    isolatedModel = null;
                     panel.gameObject.SetActive(false);
                     Resize(false);
                 }
@@ -106,21 +148,22 @@ namespace SpaceMMO
 
             if (view == null) Initialize(font);
             if (contactName.text != title) contactName.text = title;
-            if (current != target)
+            if (current != target || lastSourceModel != model)
             {
                 current = target;
+                RebuildIsolatedModel(model);
                 panel.gameObject.SetActive(true);
-                yaw = -32f;
-                elevation = 24f;
-                distance = desiredDistance = initialDistance;
+                yaw = -35f;
+                elevation = 22f;
+                distance = desiredDistance = Mathf.Clamp(previewRadius * 2.4f, 2.5f, initialDistance * 1.4f);
                 dragging = false;
             }
 
             HandlePointer();
+            if (!dragging) yaw = Mathf.Repeat(yaw + Time.unscaledDeltaTime * 12f, 360f);
             distance = Mathf.Lerp(distance, desiredDistance, 1f - Mathf.Exp(-16f * Time.unscaledDeltaTime));
-            var rotation = Quaternion.Euler(elevation, yaw, 0);
-            Vector3 center = model.position + Vector3.up * .08f;
-            view.transform.SetPositionAndRotation(center - rotation * Vector3.forward * distance, rotation);
+            var rotation = Quaternion.Euler(elevation, yaw, 0f);
+            view.transform.SetPositionAndRotation(IsolationOrigin - rotation * Vector3.forward * distance, rotation);
         }
 
         private void HandlePointer()
@@ -151,7 +194,7 @@ namespace SpaceMMO
             }
             float wheel = mouse.scroll.ReadValue().y;
             if (over && wheel != 0)
-                desiredDistance = Mathf.Clamp(desiredDistance * (wheel > 0 ? .84f : 1f / .84f), 2.8f, 24f);
+                desiredDistance = Mathf.Clamp(desiredDistance * (wheel > 0 ? .84f : 1f / .84f), 2.2f, 22f);
         }
 
         private void Resize(bool large)
@@ -170,10 +213,9 @@ namespace SpaceMMO
 
         private void OnDestroy()
         {
-            if (view != null)
-                Destroy(view.gameObject);
-            if (texture != null)
-                Destroy(texture);
+            if (isolatedModel != null) Destroy(isolatedModel.gameObject);
+            if (view != null) Destroy(view.gameObject);
+            if (texture != null) Destroy(texture);
         }
     }
 }

@@ -286,10 +286,13 @@ namespace SpaceMMO
             }
             if (GUILayout.Button("Открыть космические объекты", GUILayout.Height(24))) SpaceObjectWindow.Open();
             GUILayout.Space(8);
-            GUILayout.Label("ТОЧКИ И ЗОНЫ", EditorStyles.boldLabel);
+            GUILayout.Label("ТОЧКИ И ЗОНЫ (СПАВН И БАЗЫ)", EditorStyles.boldLabel);
             for (int i = 0; i < (int)SectorKind.Object; i++)
             {
-                if (!GUILayout.Toggle(tool == i, i == 0 ? "Базовая станция" : Names[i], "Button", GUILayout.Height(23))) continue;
+                string label = i == 0 ? "Базовая станция"
+                    : i == (int)SectorKind.Entry ? "Точка спавна (Вход)"
+                    : Names[i];
+                if (!GUILayout.Toggle(tool == i, label, "Button", GUILayout.Height(24))) continue;
                 pending = null;
                 tool = i;
             }
