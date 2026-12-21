@@ -27,11 +27,12 @@ namespace SpaceMMO
         private MobDefinition startingMob;
 
         public void ConfigureSector(Vector2[] positions, DefenseConfig[] types, SectorDefinition definition, float respawnDelay,
-            float sensorRange, MobMotion motion, DroneOrbit startOrbit = null, DefenseConfig startDefense = null, MobDefinition firstMob = null)
+            float sensorRange, MobMotion motion, DroneOrbit startOrbit = null, DefenseConfig startDefense = null, MobDefinition firstMob = null,
+            MobDefinition[] patrolMobs = null)
         {
             layout = definition;
             startingMob = firstMob;
-            sector = new SectorPatrols(ids, positions, types, drone, reserveDrone, respawnDelay, startOrbit, startDefense, firstMob, motion, Combat.EnemyGun, Combat.AlertRange);
+            sector = new SectorPatrols(ids, positions, types, drone, reserveDrone, respawnDelay, startOrbit, startDefense, firstMob, motion, Combat.EnemyGun, Combat.AlertRange, patrolMobs);
             sector.SetBodies(bodies);
             SensorRange = sensorRange;
             Combat.Bind(sector, ShipId, firstMob);

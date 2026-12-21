@@ -1,5 +1,12 @@
 # Журнал версий SpaceMMO
 
+## v0.3.6 — 2026-12-21
+- **Устранение кружения НПС на старте и при респавне**:
+  - `DroneOrbit.cs`: в конструкторе и `SetTime()` добавлена мгновенная синхронизация `Heading`, `smoothedDesired`, `smoothedFacing` и обнуление `angularVelocity` по касательной патрульной орбиты; в режиме патрулирования (`!engaged`) НПС теперь идут строго по касательной эллипса `ellipseVel + toHome * 0.75f` без завышенной минимальной скорости `1.6`, которая заставляла их кружиться вокруг точки.
+- **Агрессивность и активное преследование игрока по `MobDefinition`**:
+  - `SectorPatrols.cs`, `FlightAuthority.cs`, `PrototypeFlight.cs`, `OpenSpace.unity`: все патрули сектора (а не только первый учебный дрон) теперь используют массив `patrolMobs` (`Fox`, `Raider`, `Viper`, `Bastion`) с их реальными параметрами `MobDisposition.Aggressive`, `detectionRange = 30`, `pursuitRange = 80`, `tactic` и вооружением, а также поддержкой напарника по звену (`wingAggro`). По умолчанию увеличены `alertRange` до `28` и `patrolMotion.pursuitRange` до `75`.
+  - `DroneOrbit.cs` и `Raider.asset`: при обнаружении цели дальше `preferredRange * 1.15f` НПС переходят в форсированное сближение (`1.18x` скорости) без холостых уклонений, а для `Raider` включена тактика `MobTactic.Chase`.
+
 ## v0.3.5 — 2026-12-21
 - **Кнопка «ПРОДОЛЖИТЬ» и сохранение активного корпуса**:
   - `PilotProfile.cs`: добавлены `lastHull`, `HasSavedFile()` и принудительное сохранение при вылете / возврате в меню (`Flush(actor, true)`).

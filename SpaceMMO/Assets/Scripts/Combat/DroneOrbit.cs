@@ -45,8 +45,8 @@ namespace SpaceMMO
             this.flightSpeed = flightSpeed;
             this.radii = radii;
             angularSpeed = 2f * Mathf.PI / period;
-            Position = center + new Vector2(path.x, 0f);
             seed = (uint)(Mathf.Abs(Mathf.RoundToInt(center.x * 73f + center.y * 139f)) + 17);
+            SetTime(0f);
         }
 
         private float NextRand()
@@ -93,6 +93,11 @@ namespace SpaceMMO
             float cosine = Mathf.Cos(angle);
             Position = center + new Vector2(path.x * cosine, path.y * sine);
             velocity = new Vector2(-path.x * sine, path.y * cosine) * angularSpeed;
+            Vector2 dir = velocity.sqrMagnitude > 0.0001f ? velocity.normalized : Vector2.up;
+            Heading = Mathf.Atan2(dir.x, dir.y) * Mathf.Rad2Deg;
+            angularVelocity = 0f;
+            smoothedDesired = dir;
+            smoothedFacing = dir;
         }
 
         public void StepMob(float time, float dt, MobDefinition mob, MobMotion fallback, Vector2 ship, bool engaged, bool alive, bool fleeing, float maxRange,
@@ -158,33 +163,59 @@ namespace SpaceMMO
                     if (maxRange > 0) range = Mathf.Min(range, maxRange * .9f);
                     float correction = Mathf.Clamp((distance - range) / Mathf.Max(1f, range * .32f), -1f, 1f);
 
-                    if (maneuver == Maneuver.BreakOff || distance < range * .52f)
+                    if (distance > range * 1.15f && !fleeing)
+                    {
+                        // Активное сближение до дистанции огня — без холостых разворотов и бегства вдалеке.
+                        desired = (radial * 0.94f + tangent * (0.28f * sidePref)).normalized;
+                        moveSpeed = speed * 1.18f;
+                    }
+                    else if (maneuver == Maneuver.BreakOff || distance < range * .52f)
                     {
                         desired = (-radial * .72f + tangent * (.68f * sidePref)).normalized;
+                        moveSpeed = speed * 1.14f;
                     }
                     else if (maneuver == Maneuver.EvadeJink)
                     {
                         // Плавный противоракетный синусоидальный заход во фланг.
                         float jink = Mathf.Sin(jinkPhase) * 0.85f;
                         desired = (radial * Mathf.Max(correction, .25f) + tangent * jink).normalized;
+                        moveSpeed = speed * 1.15f;
+                    }
+                    else if (tactic == MobTactic.Chase)
+                    {
+                        float dirSign = maneuver == Maneuver.FlankLeft ? -.45f : maneuver == Maneuver.FlankRight ? .45f : 0f;
+                        desired = (radial * Mathf.Max(correction, .35f) + tangent * dirSign).normalized;
+                        moveSpeed = speed * 1.10f;
                     }
                     else if (tactic == MobTactic.Orbit || Style == BehaviorStyle.Heavy || Style == BehaviorStyle.Escort)
                     {
                         float dirSign = maneuver == Maneuver.FlankLeft ? -1f : 1f;
                         desired = (radial * correction + tangent * (dirSign * .82f * (1f - Mathf.Abs(correction) * .45f))).normalized;
+                        moveSpeed = speed;
                     }
                     else
                     {
                         float dirSign = maneuver == Maneuver.FlankLeft ? -.6f : maneuver == Maneuver.FlankRight ? .6f : 0f;
                         desired = (radial * Mathf.Max(correction, .15f) + tangent * dirSign).normalized;
+                        moveSpeed = speed;
                     }
-                    float speedBoost = maneuver == Maneuver.EvadeJink || maneuver == Maneuver.BreakOff ? 1.18f : 1f;
-                    moveSpeed = speed * speedBoost;
                 }
                 else
                 {
-                    // Спокойное патрулирование с облётом препятствий и сохранением дистанции в звене.
-                    moveSpeed = Mathf.Min(speed * 0.78f, Mathf.Max(1.6f, toHome.magnitude * 0.85f));
+                    // Плавное движение по эллипсу патруля с реальной касательной скоростью (без кружения на месте).
+                    float phase = AngleAt(time);
+                    Vector2 ellipseVel = new Vector2(-path.x * Mathf.Sin(phase), path.y * Mathf.Cos(phase)) * angularSpeed;
+                    Vector2 patrolFlow = ellipseVel + toHome * 0.75f;
+                    if (patrolFlow.sqrMagnitude > 0.0001f)
+                    {
+                        desired = patrolFlow.normalized;
+                        moveSpeed = Mathf.Clamp(patrolFlow.magnitude, 0.25f, speed * 0.75f);
+                    }
+                    else
+                    {
+                        desired = new Vector2(Mathf.Sin(Heading * Mathf.Deg2Rad), Mathf.Cos(Heading * Mathf.Deg2Rad));
+                        moveSpeed = Mathf.Max(0.25f, ellipseVel.magnitude);
+                    }
                 }
 
                 if (fleeing && engaged)

@@ -60,6 +60,7 @@ namespace SpaceMMO
         [SerializeField] private AudioClip explosionClip;
         [Header("NPC Variants")]
         [SerializeField] private GameObject[] patrolShipVariants;
+        [SerializeField] private MobDefinition[] patrolMobs;
 
         private LineRenderer rangeRing;
         private float targetOrthoSize;
@@ -654,7 +655,7 @@ namespace SpaceMMO
             }
             var startOrbit = startingDefense != null ? CreatePatrol(startingMobPoint) : null;
             authority.ConfigureSector(patrolCenters, patrolTypes, sector, droneRespawnDelay,
-                sensorRange, patrolMotion, startOrbit, startingDefense, startingDefense != null ? startingMob : null);
+                sensorRange, patrolMotion, startOrbit, startingDefense, startingDefense != null ? startingMob : null, patrolMobs);
             cargoConfig = Instantiate(cargoConfig);
             cargoConfig.ConfigureHold(hull.cargoCapacity);
             authority.Cargo = new ShipCargo(cargoConfig);

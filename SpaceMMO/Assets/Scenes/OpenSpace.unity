@@ -3743,6 +3743,11 @@ MonoBehaviour:
   - {fileID: 6814576063611083937, guid: d08d6889b9992cc4ab144571cd43f3c2, type: 3}
   - {fileID: 6814576063611083937, guid: d08d6889b9992cc4ab144571cd43f3c2, type: 3}
   - {fileID: 2441135294061811824, guid: 7a31e90a948d0214886e215435296d1b, type: 3}
+  patrolMobs:
+  - {fileID: 11400000, guid: 5cb584ad18f60fe4f94a72f4c412710f, type: 2}
+  - {fileID: 11400000, guid: 6080929fc0f22284cb1ad3038e90a793, type: 2}
+  - {fileID: 11400000, guid: dbef137fea3951b4c9b1483c99904213, type: 2}
+  - {fileID: 11400000, guid: 341e8a2a29adeeb489eb33da62589146, type: 2}
   overview: {fileID: 834940091}
   startingWeapons:
   - {fileID: 11400000, guid: c1457d32b152a6d49945d44ca8caf0df, type: 2}
@@ -3759,11 +3764,11 @@ MonoBehaviour:
     speed: 4
     acceleration: 5
     turnRate: 140
-    pursuitRange: 45
+    pursuitRange: 75
     preferredRange: 10
     tactic: 0
   droneGun: {fileID: 11400000, guid: 8a8023e8c35451747a15d1da38a351bf, type: 2}
-  alertRange: 9
+  alertRange: 28
   incomingMaterial: {fileID: 8345907924257396505, guid: 8a8023e8c35451747a15d1da38a351bf, type: 2}
   cargoConfig: {fileID: 11400000, guid: 417eaeaa66176e74db56f45956866540, type: 2}
   railIcon: {fileID: 2800000, guid: 50a46bba5701ce74ab799167fe5eb295, type: 3}

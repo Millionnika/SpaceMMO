@@ -31,7 +31,7 @@ MonoBehaviour:
   turnRate: 155
   evasion: 12
   disposition: 0
-  tactic: 0
+  tactic: 1
   detectionRange: 30
   pursuitRange: 80
   preferredRange: 11
