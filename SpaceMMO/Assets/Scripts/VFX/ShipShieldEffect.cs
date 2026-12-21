@@ -50,13 +50,15 @@ namespace SpaceMMO
             EnsureResources();
             if (sharedSphereMesh == null || sharedMaterial == null) return null;
 
-            // Считаем локальные габариты корпуса, чтобы эллипсоид щита аккуратно облегал модель.
+            // Считаем локальные габариты только по корпусу (игнорируем длинные факелы двигателей и турели).
             var bounds = new Bounds(Vector3.zero, Vector3.zero);
             bool hasBounds = false;
+            int bridgeLayer = LayerMask.NameToLayer("BridgeInterior");
             foreach (var r in shipRoot.GetComponentsInChildren<Renderer>(true))
             {
                 if (r is ParticleSystemRenderer) continue;
-                if (r.gameObject.layer == LayerMask.NameToLayer("BridgeInterior")) continue;
+                if (r.gameObject.layer == bridgeLayer) continue;
+                if (IsIgnoredForShieldBounds(r.transform, shipRoot)) continue;
                 if (!hasBounds) { bounds = r.bounds; hasBounds = true; }
                 else bounds.Encapsulate(r.bounds);
             }
@@ -68,11 +70,13 @@ namespace SpaceMMO
                 size.x / Mathf.Max(0.05f, Mathf.Abs(invScale.x)),
                 size.y / Mathf.Max(0.05f, Mathf.Abs(invScale.y)),
                 size.z / Mathf.Max(0.05f, Mathf.Abs(invScale.z)));
-            // Небольшой запас вокруг корпуса, с минимальной толщиной эллипсоида.
+            // Компактный, пропорциональный эллипсоид щита вокруг корпуса (без избыточного растяжения).
+            float maxCross = Mathf.Max(size.x, size.y, 1.2f);
+            float clampedZ = Mathf.Min(size.z, maxCross * 2.35f);
             Vector3 shieldScale = new Vector3(
-                Mathf.Max(size.x * 1.26f, 1.4f),
-                Mathf.Max(size.y * 1.48f, 1.1f),
-                Mathf.Max(size.z * 1.18f, 1.8f));
+                Mathf.Max(size.x * 1.24f, 1.4f),
+                Mathf.Max(size.y * 1.38f, 1.15f),
+                Mathf.Max(clampedZ * 1.18f, 1.8f));
 
             var go = new GameObject("Energy Shield");
             go.layer = shipRoot.gameObject.layer;
@@ -107,6 +111,20 @@ namespace SpaceMMO
             effect.wasUp = initialShield > 0;
             mr.enabled = initialShield > 0;
             return effect;
+        }
+
+        private static bool IsIgnoredForShieldBounds(Transform tr, Transform root)
+        {
+            while (tr != null && tr != root)
+            {
+                string n = tr.name;
+                if (n.Contains("Thruster") || n.Contains("CoreFlame") || n.Contains("OuterPlume")
+                    || n.Contains("GlowHalo") || n.Contains("TrailParticles") || n.Contains("Exhaust")
+                    || n.Contains("Turret") || n.Contains("Energy Shield"))
+                    return true;
+                tr = tr.parent;
+            }
+            return false;
         }
 
         private static void EnsureResources()

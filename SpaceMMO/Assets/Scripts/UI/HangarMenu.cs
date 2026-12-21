@@ -21,10 +21,13 @@ namespace SpaceMMO
         private Transform model;
         private int index;
 
-        public HangarMenu(Transform parent, TMP_FontAsset font, HullDefinition[] owned, Transform fallback, int initialIndex = 0)
+        private readonly int baseShield;
+
+        public HangarMenu(Transform parent, TMP_FontAsset font, HullDefinition[] owned, Transform fallback, int initialIndex = 0, int baseShield = 0)
         {
             this.owned = owned;
             this.fallback = fallback;
+            this.baseShield = baseShield;
             var old = parent.Find("Hangar")?.gameObject;
             if (old != null) Object.Destroy(old);
             var go = new GameObject("Hangar", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(Image));
@@ -39,20 +42,20 @@ namespace SpaceMMO
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
             go.GetComponent<Image>().color = new Color32(4, 11, 20, 255);
 
-            var frame = EveUi.Rect(root, "Hangar Frame", Vector2.zero, new Vector2(920, 500));
+            var frame = EveUi.Rect(root, "Hangar Frame", Vector2.zero, new Vector2(940, 548));
             frame.gameObject.AddComponent<Image>().color = EveUi.PanelBg;
             EveUi.AddBorder(frame, EveUi.BorderIdle, 1.5f);
 
-            EveUi.Box(frame, "Header", new Vector2(0, 218), new Vector2(920, 64), EveUi.HeaderBg);
-            EveUi.Text(frame, font, "КОСМИЧЕСКИЙ РУБЕЖ   /   АНГАР", new Vector2(0, 228), new Vector2(640, 32), 23, Color.white);
-            EveUi.Text(frame, font, "Выберите корпус для вылета в сектор", new Vector2(0, 202), new Vector2(540, 22), 13, EveUi.Muted);
+            EveUi.Box(frame, "Header", new Vector2(0, 242), new Vector2(940, 64), EveUi.HeaderBg);
+            EveUi.Text(frame, font, "КОСМИЧЕСКИЙ РУБЕЖ   /   АНГАР", new Vector2(0, 252), new Vector2(640, 32), 23, Color.white);
+            EveUi.Text(frame, font, "Выберите корпус для вылета в сектор", new Vector2(0, 226), new Vector2(540, 22), 13, EveUi.Muted);
 
-            var viewPanel = EveUi.Box(frame, "Viewport", new Vector2(-195, -24), new Vector2(490, 384), EveUi.SubPanelBg).rectTransform;
+            var viewPanel = EveUi.Box(frame, "Viewport", new Vector2(-216, 4), new Vector2(468, 376), EveUi.SubPanelBg).rectTransform;
             EveUi.AddBorder(viewPanel, EveUi.BorderIdle, 1f);
-            EveUi.Box(viewPanel, "View Header", new Vector2(0, 178), new Vector2(490, 28), EveUi.SubHeaderBg);
-            EveUi.Text(viewPanel, font, "ПРЕВЬЮ КОРПУСА", new Vector2(12, 178), new Vector2(460, 24), 13, Color.white, TextAlignmentOptions.Left);
+            EveUi.Box(viewPanel, "View Header", new Vector2(0, 174), new Vector2(468, 28), EveUi.SubHeaderBg);
+            EveUi.Text(viewPanel, font, "ПРЕВЬЮ КОРПУСА", new Vector2(12, 174), new Vector2(440, 24), 13, Color.white, TextAlignmentOptions.Left);
 
-            var display = EveUi.Rect(viewPanel, "Render", new Vector2(0, -14), new Vector2(466, 336));
+            var display = EveUi.Rect(viewPanel, "Render", new Vector2(0, -14), new Vector2(444, 328));
             texture = new RenderTexture(768, 564, 24);
             display.gameObject.AddComponent<RawImage>().texture = texture;
             camera = new GameObject("Hangar camera", typeof(Camera)).GetComponent<Camera>();
@@ -63,20 +66,21 @@ namespace SpaceMMO
             camera.farClipPlane = 100;
             camera.targetTexture = texture;
 
-            var infoPanel = EveUi.Box(frame, "Specs", new Vector2(246, -24), new Vector2(380, 384), EveUi.SubPanelBg).rectTransform;
+            var infoPanel = EveUi.Box(frame, "Specs", new Vector2(236, 4), new Vector2(412, 376), EveUi.SubPanelBg).rectTransform;
             EveUi.AddBorder(infoPanel, EveUi.BorderIdle, 1f);
-            EveUi.Box(infoPanel, "Specs Header", new Vector2(0, 178), new Vector2(380, 28), EveUi.SubHeaderBg);
-            EveUi.Text(infoPanel, font, "АКТИВНЫЙ КОРПУС", new Vector2(12, 178), new Vector2(350, 24), 13, Color.white, TextAlignmentOptions.Left);
+            EveUi.Box(infoPanel, "Specs Header", new Vector2(0, 174), new Vector2(412, 28), EveUi.SubHeaderBg);
+            EveUi.Text(infoPanel, font, "АКТИВНЫЙ КОРПУС", new Vector2(12, 174), new Vector2(380, 24), 13, Color.white, TextAlignmentOptions.Left);
 
-            title = EveUi.Text(infoPanel, font, "", new Vector2(0, 126), new Vector2(340, 42), 30, Color.white);
-            type = EveUi.Text(infoPanel, font, "", new Vector2(0, 90), new Vector2(340, 24), 15, EveUi.Accent);
-            stats = EveUi.Text(infoPanel, font, "", new Vector2(0, -12), new Vector2(310, 160), 17, new Color(.86f, .93f, .98f), TextAlignmentOptions.TopLeft);
-            number = EveUi.Text(infoPanel, font, "", new Vector2(0, -110), new Vector2(300, 24), 13, EveUi.Muted);
+            title = EveUi.Text(infoPanel, font, "", new Vector2(0, 124), new Vector2(360, 40), 28, EveUi.Gold);
+            type = EveUi.Text(infoPanel, font, "", new Vector2(0, 90), new Vector2(360, 24), 15, EveUi.Accent);
+            stats = EveUi.Text(infoPanel, font, "", new Vector2(0, -8), new Vector2(356, 148), 15.5f, new Color(.86f, .93f, .98f), TextAlignmentOptions.TopLeft);
+            stats.textWrappingMode = TextWrappingModes.NoWrap;
+            number = EveUi.Text(infoPanel, font, "", new Vector2(0, -104), new Vector2(300, 24), 13, EveUi.Muted);
 
-            (prev, prevBg, prevBorder, prevText) = CreateButton(infoPanel, font, new Vector2(-94, -154), new Vector2(166, 44), "←  НАЗАД");
-            (next, nextBg, nextBorder, nextText) = CreateButton(infoPanel, font, new Vector2(94, -154), new Vector2(166, 44), "ДАЛЕЕ  →");
-            (enter, enterBg, enterBorder, enterText) = CreateButton(frame, font, new Vector2(96, -282), new Vector2(280, 48), "НА БОРТ   [Enter]");
-            (back, backBg, backBorder, backText) = CreateButton(frame, font, new Vector2(-176, -282), new Vector2(210, 48), "В МЕНЮ   [Esc]");
+            (prev, prevBg, prevBorder, prevText) = CreateButton(infoPanel, font, new Vector2(-94, -148), new Vector2(166, 40), "←  НАЗАД");
+            (next, nextBg, nextBorder, nextText) = CreateButton(infoPanel, font, new Vector2(94, -148), new Vector2(166, 40), "ДАЛЕЕ  →");
+            (back, backBg, backBorder, backText) = CreateButton(frame, font, new Vector2(-216, -226), new Vector2(230, 44), "В МЕНЮ   [Esc]");
+            (enter, enterBg, enterBorder, enterText) = CreateButton(frame, font, new Vector2(236, -226), new Vector2(280, 44), "НА БОРТ   [Enter]");
 
             Select(initialIndex);
         }
@@ -99,8 +103,8 @@ namespace SpaceMMO
             type.text = h.shipClass;
             number.text = $"Корабль {index + 1} из {owned.Length}";
             string weap = h.startingWeapons != null && h.startingWeapons.Length > 0 && h.startingWeapons[0] != null && h.startingWeapons[0].weapon != null && h.startingWeapons[0].weapon.kind == WeaponKind.Missile
-                ? "Ракетные залпы" : "Рельсотроны";
-            stats.text = $"Броня / Щит<pos=210>{h.armor} / {h.shield}\nСкорость<pos=210>{h.maxSpeed} км/с\nВооружение<pos=210>{weap}\nОрудийные слоты<pos=210>{h.weaponSlots}\nТрюм<pos=210>{h.cargoCapacity}";
+                ? "Ракеты (залп)" : "Рельсотроны";
+            stats.text = $"Броня / Щит<pos=190>{h.armor} / {h.shield + baseShield}\nСкорость<pos=190>{h.maxSpeed:0.0} км/с\nВооружение<pos=190>{weap}\nСлоты оружия<pos=190>{h.weaponSlots}\nТрюм<pos=190>{h.cargoCapacity}";
             prev.gameObject.SetActive(owned.Length > 1);
             next.gameObject.SetActive(owned.Length > 1);
             if (model != null) Object.Destroy(model.gameObject);

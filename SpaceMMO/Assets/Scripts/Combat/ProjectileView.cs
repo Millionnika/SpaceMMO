@@ -137,9 +137,11 @@ namespace SpaceMMO
                     {
                         int row = state.Contacts.Row(rail.Target);
                         float startY = position.y + .25f;
-                        float endY = row > 0 ? state.Contacts.Mobs[row - 1].Altitude : position.y;
+                        bool liveMob = row > 0 && state.Contacts.Mobs[row - 1].Id != 0;
+                        float endY = liveMob ? state.Contacts.Mobs[row - 1].Altitude : position.y;
+                        Vector2 end2D = liveMob ? state.Contacts.Mobs[row - 1].Position : rail.End;
                         Vector3 start3D = new(rail.Origin.x, startY, rail.Origin.y);
-                        Vector3 end3D = new(rail.End.x, endY, rail.End.y);
+                        Vector3 end3D = new(end2D.x, endY, end2D.y);
                         Vector3 right = Vector3.Cross(Vector3.up, (end3D - start3D).normalized);
                         float progress = Mathf.Clamp01(age / travel);
                         float arcH = Mathf.Max(1.1f, gun.arcHeight);

@@ -45,10 +45,10 @@ namespace SpaceMMO
             var plate = new GameObject("Caption Bg", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
             plate.transform.SetParent(root.transform, false);
             plate.rectTransform.anchoredPosition = new Vector2(0, -40);
-            plate.rectTransform.sizeDelta = new Vector2(106, 36);
+            plate.rectTransform.sizeDelta = new Vector2(106, 34);
             plate.color = new Color(.025f, .06f, .10f, .86f);
             plate.raycastTarget = false;
-            title = Label(root.transform,font,-32,12);
+            title = Label(root.transform,font,-31,12);
             title.enableAutoSizing = true;
             title.fontSizeMax = 12f;
             title.fontSizeMin = 8.5f;
@@ -57,7 +57,7 @@ namespace SpaceMMO
             {
                 assigned.transform.SetParent(root.transform,false);
                 assigned.gameObject.SetActive(true);
-                Position(assigned,-58,11);
+                Position(assigned,-63,11);
             }
         }
 

@@ -131,7 +131,7 @@ namespace SpaceMMO
         public ulong Pilot { get; private set; } = NoPilot;
         public ulong Gunner { get; private set; } = NoPilot;
         public DroneCombat Combat { get; private set; }
-        public const float AimAssistRadius = 0.75f;
+        public const float AimAssistRadius = 1.65f;
 
         public void FireManual(ulong player, Vector2 aim, float aimY = 0f)
         {
@@ -143,19 +143,28 @@ namespace SpaceMMO
             Vector2 impact = origin + offset;
             float impactY = float.IsFinite(aimY) ? Mathf.Clamp(aimY, -25f, 25f) : 0f;
             uint target = 0;
-            float best = AimAssistRadius * AimAssistRadius;
+            float maxErrSq = AimAssistRadius * AimAssistRadius;
+            float best = maxErrSq;
+            Vector3 aim3D = new Vector3(aim.x, impactY, aim.y);
             for (int i = 0; i < sector.Count; i++)
             {
                 var mob = sector[i];
                 if (mob.Defense.Armor <= 0) continue;
                 var candidate = mob.Orbit;
+                if (!Combat.InRange(origin, candidate.Position)) continue;
+
+                Vector3 bodyPos = new Vector3(candidate.Position.x, candidate.Altitude, candidate.Position.y);
                 Vector2 lead = candidate.PredictPosition(Combat.FlightTime);
-                float error = (lead - aim).sqrMagnitude;
-                if (error > best || !Combat.InRange(origin, candidate.Position))
-                    continue;
-                best = error;
+                Vector3 leadPos = new Vector3(lead.x, candidate.Altitude, lead.y);
+
+                float bodyErrSq = (bodyPos - aim3D).sqrMagnitude;
+                float leadErrSq = (leadPos - aim3D).sqrMagnitude;
+                float errSq = Mathf.Min(bodyErrSq, leadErrSq);
+                if (errSq > best) continue;
+
+                best = errSq;
                 target = mob.Id;
-                impact = lead;
+                impact = bodyErrSq <= leadErrSq ? candidate.Position : lead;
                 impactY = candidate.Altitude;
             }
             Combat.Fire(origin, impact, target, impactY);

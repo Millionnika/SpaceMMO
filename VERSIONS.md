@@ -1,5 +1,20 @@
 # Журнал версий SpaceMMO
 
+## v0.2.1 — 2026-12-21
+- **Исправление растянутого щита и сопел «Шквала»**:
+  - `Assets/Configs/Hulls/Шквал/Exterior.prefab`: уменьшены сопла `Thruster_L`/`Thruster_R` (`scale: (0.45, 0.45, 0.92)`) до аккуратного размера.
+  - `Assets/Scripts/VFX/ShipShieldEffect.cs`: при расчёте габаритов щита исключены факелы двигателей и турели (`IsIgnoredForShieldBounds`), ограничено удлинение по оси Z (проверено: `shieldScale (3.02, 2.34, 5.39)`, `ratioZtoX: 1.79`).
+  - `Assets/Scripts/UI/ContactPreview.cs`: скрыты факелы двигателей в 3D-превью Ангара и Главного меню.
+- **EVE-HUD и Ангар без наложений**:
+  - `Assets/Scripts/UI/CrewOverview.cs`: убрана широкая кнопка `Space Залп`, заменена компактной кнопкой `AUTO` (`54×44`) справа от модулей `RG 1..4`.
+  - `Assets/Scripts/UI/PrototypeMinimap.cs`: добавлены чёткие полосы щита и брони (`9px`) в рамках с тёмными треками в панели `СОСТОЯНИЕ КОРАБЛЯ`.
+  - `Assets/Scripts/UI/HangarMenu.cs`: расширено окно ангара (`940×548`), кнопки `В МЕНЮ [Esc]` и `НА БОРТ [Enter]` выровнены внутри рамки, убраны переносы текста характеристик, показан итоговый щит корпуса.
+  - `Assets/Scripts/UI/TargetPortrait.cs`: номера орудий (`1 2 3 4`) сдвинуты ниже подписи расстояния (`y = -63`).
+- **3D-стрельба из прицела (`G`), честные попадания ракет и курсор на `Alt`**:
+  - `Assets/Scripts/Flight/PrototypeFlight.cs`, `FlightAuthority.cs`, `DroneCombat.cs`, `ProjectileView.cs`: истинный 3D-луч прицеливания по хитбоксам и упреждению врагов на любой высоте, самонаведение визуальных ракет на живую цель и строго нулевой урон при промахе мимо (`missDidZeroDamage: true`, `directHitDamaged: true`: `95 -> 95 -> 53`).
+  - `Assets/Scripts/Flight/PrototypeFlight.cs`, `ControlHintsHud.cs`: удержание `Alt` освобождает курсор в прицеле (`G`) и на мостике (`V`) для нажатия на `[МЕНЮ]` и кнопки HUD.
+  - Проверка Unity CLI (`recompile`, Play Mode, `console status`): `errors: 0, consoleErrors: 0, consoleWarnings: 0, compilationFailed: false`.
+
 ## v0.2.0 — 2026-12-21
 - **Структура проекта и импорт из `Rogulike AI 1`**:
   - Все 46 скриптов перенесены через `AssetDatabase.MoveAsset` по логическим подпапкам: `Assets/Scripts/{Core,Flight,Combat,VFX,Data,UI,UI/Constructor}`.

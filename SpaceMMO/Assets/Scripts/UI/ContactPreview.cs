@@ -71,6 +71,12 @@ namespace SpaceMMO
             foreach (var mesh in source.GetComponentsInChildren<MeshFilter>(true))
             {
                 if (!mesh.TryGetComponent<MeshRenderer>(out var renderer)) continue;
+                string n = mesh.name;
+                string p = mesh.transform.parent != null ? mesh.transform.parent.name : string.Empty;
+                if (n.Contains("CoreFlame") || n.Contains("OuterPlume") || n.Contains("GlowHalo")
+                    || p.Contains("CoreFlame") || p.Contains("OuterPlume") || p.Contains("EngineThruster")
+                    || n.Contains("Energy Shield"))
+                    continue;
                 var part = new GameObject(mesh.name, typeof(MeshFilter), typeof(MeshRenderer));
                 part.transform.SetParent(model, false);
                 part.transform.localPosition = source.InverseTransformPoint(mesh.transform.position);

@@ -205,17 +205,17 @@ namespace SpaceMMO
                 numbers[i] = (i + 1) + " ";
                 int col = i % 4;
                 int rowIdx = i / 4;
-                slots[i].rectTransform.sizeDelta = new Vector2(66f, 34f);
-                slots[i].rectTransform.anchoredPosition = new Vector2(22f + col * 70f, 80f + rowIdx * 38f);
+                slots[i].rectTransform.sizeDelta = new Vector2(60f, 44f);
+                slots[i].rectTransform.anchoredPosition = new Vector2(18f + col * 64f, 54f + rowIdx * 48f);
                 if (cooldowns[i])
                 {
-                    cooldowns[i].rectTransform.anchoredPosition = new Vector2(-21f, 0f);
+                    cooldowns[i].rectTransform.anchoredPosition = new Vector2(-19f, 0f);
                     cooldowns[i].rectTransform.sizeDelta = new Vector2(13f, 13f);
                 }
                 if (labels[i])
                 {
                     labels[i].rectTransform.anchoredPosition = new Vector2(8f, 0f);
-                    labels[i].rectTransform.sizeDelta = new Vector2(46f, 26f);
+                    labels[i].rectTransform.sizeDelta = new Vector2(40f, 34f);
                     labels[i].alignment = TextAlignmentOptions.Left;
                     labels[i].fontSize = 10f;
                     labels[i].enableAutoSizing = true;
@@ -224,9 +224,11 @@ namespace SpaceMMO
                     labels[i].textWrappingMode = TextWrappingModes.NoWrap;
                 }
             }
-            fire.rectTransform.sizeDelta = new Vector2(276f, 28f);
-            fire.rectTransform.anchoredPosition = new Vector2(127f, 44f);
-            fireLabel.fontSize = 12f;
+            // Компактная кнопка AUTO в стиле EVE вместо широкой полосы «Space Залп | G Прицел».
+            fire.rectTransform.sizeDelta = new Vector2(54f, 44f);
+            fire.rectTransform.anchoredPosition = new Vector2(274f, 54f);
+            fireLabel.fontSize = 10.5f;
+            fireLabel.alignment = TextAlignmentOptions.Center;
             EveUi.AddBorder(fire.rectTransform, EveUi.BorderIdle, 1.2f);
         }
 
@@ -382,8 +384,8 @@ namespace SpaceMMO
             fireHover = Mathf.Lerp(fireHover, overFire ? 1f : 0f, 1f - Mathf.Exp(-14f * Time.unscaledDeltaTime));
             fire.color = Color.Lerp(available && state.AutoFire ? selected : idle, EveUi.ButtonHover, fireHover * .65f);
             fire.rectTransform.localScale = Vector3.one * (1f + fireHover * .03f);
-            string fireText = state.Protected ? "БЕЗОПАСНО  |  Оружие выкл." : !available ? "Оружием управляет стрелок" :
-                state.AutoFire ? "Space  Стоп  |  G  Прицел" : "Space  Залп  |  G  Прицел";
+            string fireText = state.Protected ? "SAFE\nOFF" : !available ? "GUN\nLOCK" :
+                state.AutoFire ? "<color=#63ECD7>AUTO</color>\nВКЛ" : "AUTO\nВЫКЛ";
             if (lastFireText != fireText)
             {
                 lastFireText = fireText;

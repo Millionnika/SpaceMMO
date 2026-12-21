@@ -419,7 +419,8 @@ namespace SpaceMMO
                 {
                     mainMenu?.SetVisible(false);
                     int idx = Mathf.Max(0, System.Array.IndexOf(availableHulls, hull));
-                    hangar = new HangarMenu(transform, inventoryFont, availableHulls, ship, idx);
+                    int baseSh = shipDefense != null ? shipDefense.shield : 0;
+                    hangar = new HangarMenu(transform, inventoryFont, availableHulls, ship, idx, baseSh);
                 },
                 onHost: () => LaunchWithNetwork(() => StartNetwork(true)),
                 onJoin: () => LaunchWithNetwork(() => StartNetwork(false)),
@@ -827,12 +828,12 @@ namespace SpaceMMO
                 return;
             }
             Vector2 axes = Vector2.zero;
+            bool altHeld = keyboard != null && (keyboard.leftAltKey.isPressed || keyboard.rightAltKey.isPressed);
             if (keyboard != null)
             {
                 if (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame)
                 {
                     cursorReleased = !cursorReleased;
-                    SetCursorCaptured(!cursorReleased && (piloting || sight || !gunning));
                     pilotLookRate = Vector2.zero;
                 }
                 network.LocalPosition = BridgePoint(player.transform.position);
@@ -863,18 +864,22 @@ namespace SpaceMMO
             }
 
             bool navigating = piloting && !sight;
-            bool usePointer = navigating && (tacticalView || cursorReleased || keyboard?.leftAltKey.isPressed == true ||
-                keyboard?.rightAltKey.isPressed == true || keyboard?.shiftKey.isPressed == true);
+            bool wantFreeCursor = cursorReleased || altHeld;
+            bool usePointer = navigating && (tacticalView || wantFreeCursor || keyboard?.shiftKey.isPressed == true);
             network.LocalCommand = navigating ? ReadPilotCommand(axes, keyboard, mouse, usePointer, snapshot.Docked, snapshot.Pitch) : default;
             if (sight)
-                UpdateGunnerControls(keyboard, mouse);
+                UpdateGunnerControls(keyboard, mouse, wantFreeCursor);
             else if (piloting || gunning)
             {
-                UpdatePilotControls(keyboard, !navigating || usePointer ? mouse : null);
+                bool shouldCapture = !wantFreeCursor && piloting && !tacticalView;
+                if (cursorCaptured != shouldCapture) SetCursorCaptured(shouldCapture);
+                UpdatePilotControls(keyboard, !navigating || usePointer || wantFreeCursor ? mouse : null);
             }
-            else if (cursorCaptured)
+            else
             {
-                if (mouse != null)
+                bool walkCapture = !wantFreeCursor;
+                if (cursorCaptured != walkCapture) SetCursorCaptured(walkCapture);
+                if (cursorCaptured && mouse != null)
                     Look(mouse.delta.ReadValue() * lookSensitivity);
                 Vector3 move = player.transform.right * axes.x + player.transform.forward * axes.y;
                 player.SimpleMove(Vector3.ClampMagnitude(move, 1f) * walkSpeed);
@@ -932,8 +937,12 @@ namespace SpaceMMO
                 network.RequestSeat(false);
         }
 
-        private void UpdateGunnerControls(Keyboard keyboard, Mouse mouse)
+        private void UpdateGunnerControls(Keyboard keyboard, Mouse mouse, bool freeCursor)
         {
+            bool captureSight = !freeCursor;
+            if (cursorCaptured != captureSight)
+                SetCursorCaptured(captureSight);
+
             var state = network.Snapshot;
             if (cursorCaptured && mouse != null)
             {
@@ -942,21 +951,46 @@ namespace SpaceMMO
                 gunPitch = Mathf.Clamp(gunPitch - look.y, -40f, 70f);
                 UpdateGunCamera();
             }
+            else if (!cursorCaptured && mouse != null)
+            {
+                // При зажатом Alt в режиме прицела позволяем нажимать кнопки HUD и [МЕНЮ].
+                UpdatePilotControls(keyboard, mouse);
+            }
             if (keyboard != null && keyboard.tabKey.wasPressedThisFrame)
                 network.SetWeaponLock(displayedContacts.Next(state.WeaponTargetId));
-            if (mouse != null && mouse.leftButton.wasPressedThisFrame)
+            if (cursorCaptured && mouse != null && mouse.leftButton.wasPressedThisFrame)
             {
                 var ray = flightCamera.ViewportPointToRay(new Vector3(0.5f, 0.5f));
-                if (new Plane(Vector3.up, new Vector3(0f, ship.position.y, 0f)).Raycast(ray, out float distance))
+                Vector3 aimPoint = ray.GetPoint(gunRange);
+                float bestAlongRay = float.MaxValue;
+                var mobs = state.Contacts.Mobs;
+                for (int i = 0; i < mobs.Length; i++)
                 {
-                    Vector3 aim = ray.GetPoint(distance);
-                    network.FireManual(new Vector2(aim.x, aim.z), aim.y);
+                    ref var mob = ref mobs[i];
+                    if (mob.Id == 0) continue;
+                    Vector3 center = new Vector3(mob.Position.x, mob.Altitude, mob.Position.y);
+                    float along = Vector3.Dot(center - ray.origin, ray.direction);
+                    if (along <= 0f || along > gunRange * 1.15f) continue;
+                    Vector3 closest = ray.origin + ray.direction * along;
+                    float hitR = Mathf.Clamp(along * 0.055f, 1.25f, 2.3f);
+                    if ((closest - center).sqrMagnitude <= hitR * hitR && along < bestAlongRay)
+                    {
+                        bestAlongRay = along;
+                        aimPoint = center;
+                    }
+                    Vector3 leadCenter = new Vector3(mob.Lead.x, mob.Altitude, mob.Lead.y);
+                    float leadAlong = Vector3.Dot(leadCenter - ray.origin, ray.direction);
+                    if (leadAlong > 0f && leadAlong <= gunRange * 1.15f)
+                    {
+                        Vector3 leadClosest = ray.origin + ray.direction * leadAlong;
+                        if ((leadClosest - leadCenter).sqrMagnitude <= hitR * hitR && leadAlong < bestAlongRay)
+                        {
+                            bestAlongRay = leadAlong;
+                            aimPoint = leadCenter;
+                        }
+                    }
                 }
-                else
-                {
-                    Vector3 aim = ray.GetPoint(gunRange);
-                    network.FireManual(new Vector2(aim.x, aim.z), aim.y);
-                }
+                network.FireManual(new Vector2(aimPoint.x, aimPoint.z), aimPoint.y);
             }
             if (keyboard != null && keyboard.spaceKey.wasPressedThisFrame)
                 network.SetAutoFire(!state.AutoFire);

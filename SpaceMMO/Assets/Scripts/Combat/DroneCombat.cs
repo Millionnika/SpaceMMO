@@ -119,11 +119,18 @@ namespace SpaceMMO
                 rail.Sequence++;
                 rail.Age = 0;
                 rail.Origin = ship + right * ((i - (SlotCount - 1) * .5f) * .48f);
-                rail.End = drone.PredictPosition(config.travel);
-                if (Lands(config.accuracy, victim))
+                bool hit = Lands(config.accuracy, victim);
+                if (hit)
+                {
                     impacts[i] = rail.Target;
+                    rail.End = config.kind == WeaponKind.Missile ? drone.Position : drone.PredictPosition(config.travel);
+                }
                 else
-                    rail.End += new Vector2(-offset.y, offset.x).normalized * 2f;
+                {
+                    impacts[i] = 0;
+                    rail.Target = 0;
+                    rail.End = drone.PredictPosition(config.travel) + new Vector2(-offset.y, offset.x).normalized * 2.4f;
+                }
             }
             for (int i = 0; i < sector.Count; i++)
                 Rails[SlotCount + i].Age += dt;
@@ -200,7 +207,7 @@ namespace SpaceMMO
             ShotAge = 0f;
             ShotOrigin = ship;
             shotTarget = target;
-            willHit = sector.TryGetLiving(target, out var mob) && Lands(1, mob);
+            willHit = target != 0 && sector.TryGetLiving(target, out _);
             ShotEnd = impact;
             ShotEndY = impactY;
         }

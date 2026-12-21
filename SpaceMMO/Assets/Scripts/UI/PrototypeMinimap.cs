@@ -72,8 +72,8 @@ namespace SpaceMMO
             defenseBox = (RectTransform)shipShield.transform.parent;
             defenseBox.anchorMin = defenseBox.anchorMax = new Vector2(.5f, 0f);
             defenseBox.pivot = new Vector2(.5f, .5f);
-            defenseBox.anchoredPosition = new Vector2(-132f, 68f);
-            defenseBox.sizeDelta = new Vector2(216f, 76f);
+            defenseBox.anchoredPosition = new Vector2(-148f, 68f);
+            defenseBox.sizeDelta = new Vector2(228f, 84f);
             var bg = defenseBox.GetComponent<Image>();
             if (bg) bg.color = EveUi.PanelBg;
             EveUi.AddBorder(defenseBox, EveUi.BorderIdle, 1.5f);
@@ -81,30 +81,38 @@ namespace SpaceMMO
             var existingHdr = defenseBox.Find("Header");
             if (existingHdr == null)
             {
-                var hdr = EveUi.Box(defenseBox, "Header", new Vector2(0f, 29f), new Vector2(216f, 18f), EveUi.HeaderBg);
-                EveUi.Text(hdr.transform, font, "СОСТОЯНИЕ КОРАБЛЯ", new Vector2(8f, 0f), new Vector2(200f, 16f), 11f, Color.white, TextAlignmentOptions.Left);
+                var hdr = EveUi.Box(defenseBox, "Header", new Vector2(0f, 33f), new Vector2(228f, 18f), EveUi.HeaderBg);
+                EveUi.Text(hdr.transform, font, "СОСТОЯНИЕ КОРАБЛЯ", new Vector2(8f, 0f), new Vector2(212f, 16f), 11f, Color.white, TextAlignmentOptions.Left);
             }
 
-            defenseText.rectTransform.anchoredPosition = new Vector2(0f, 10f);
-            defenseText.rectTransform.sizeDelta = new Vector2(200f, 16f);
-            defenseText.fontSize = 11.5f;
+            defenseText.rectTransform.anchoredPosition = new Vector2(0f, 17f);
+            defenseText.rectTransform.sizeDelta = new Vector2(212f, 16f);
+            defenseText.fontSize = 11f;
 
-            void PlaceBar(Image bar, float y)
+            void PlaceBar(Image bar, float y, bool isTrack)
             {
                 var rt = bar.rectTransform;
                 rt.anchoredPosition = new Vector2(0f, y);
-                rt.sizeDelta = new Vector2(198f, 5f);
+                rt.sizeDelta = new Vector2(208f, 9f);
+                if (isTrack)
+                {
+                    bar.color = new Color(.06f, .11f, .16f, .96f);
+                    EveUi.AddBorder(rt, new Color(.16f, .36f, .48f, .8f), 1f);
+                }
             }
             var shieldTrack = defenseBox.Find("Shield Track")?.GetComponent<Image>();
             var armorTrack = defenseBox.Find("Armor Track")?.GetComponent<Image>();
-            if (shieldTrack) PlaceBar(shieldTrack, -1f);
-            PlaceBar(shipShield, -1f);
-            if (armorTrack) PlaceBar(armorTrack, -9f);
-            PlaceBar(shipArmor, -9f);
+            if (shieldTrack) PlaceBar(shieldTrack, 3f, true);
+            PlaceBar(shipShield, 3f, false);
+            shipShield.color = new Color32(56, 212, 255, 255);
+            if (armorTrack) PlaceBar(armorTrack, -10f, true);
+            PlaceBar(shipArmor, -10f, false);
+            shipArmor.color = new Color32(255, 162, 68, 255);
 
             telemetryText = defenseBox.Find("Telemetry")?.GetComponent<TMP_Text>()
-                ?? EveUi.Text(defenseBox, font, "СКР 0.0 км/с   ·   ВЫС +0.0 км", new Vector2(0f, -24f), new Vector2(200f, 16f), 11f, EveUi.Accent);
+                ?? EveUi.Text(defenseBox, font, "СКР 0.0 км/с   ·   ВЫС +0.0 км", new Vector2(0f, -28f), new Vector2(212f, 16f), 11f, EveUi.Accent);
             telemetryText.name = "Telemetry";
+            telemetryText.rectTransform.anchoredPosition = new Vector2(0f, -28f);
 
             // Компактная миникарта в левом верхнем углу, как в EVE.
             map.sizeDelta = new Vector2(158f, 158f);
@@ -336,20 +344,20 @@ namespace SpaceMMO
             map.anchorMin = map.anchorMax = Vector2.up;
             map.anchoredPosition = new Vector2(91f, -91f);
             if (defenseBox != null)
-                defenseBox.anchoredPosition = new Vector2(-132f, 68f);
+                defenseBox.anchoredPosition = new Vector2(-148f, 68f);
             var panel = (RectTransform)targetStatus.transform.parent;
             panel.SetParent(map.parent, false);
             panel.anchorMin = panel.anchorMax = new Vector2(.5f, 0f);
             panel.pivot = new Vector2(.5f, .5f);
             if (sight)
             {
-                panel.anchoredPosition = new Vector2(132f, 68f);
-                panel.sizeDelta = new Vector2(260f, 28f);
+                panel.anchoredPosition = new Vector2(138f, 68f);
+                panel.sizeDelta = new Vector2(268f, 28f);
             }
             else
             {
-                panel.anchoredPosition = new Vector2(127f, 114f);
-                panel.sizeDelta = new Vector2(276f, 22f);
+                panel.anchoredPosition = new Vector2(146f, 94f);
+                panel.sizeDelta = new Vector2(310f, 22f);
             }
         }
 
