@@ -65,7 +65,7 @@ namespace SpaceMMO
             return false;
         }
 
-        internal void Configure(DefenseConfig[] groups, DefenseConfig first, string title, TMP_FontAsset font, Sprite firstIcon)
+        internal void Configure(DefenseConfig[] groups, DefenseConfig first, string title, TMP_FontAsset font, Sprite firstIcon, SpawnLayout layout)
         {
             int count = groups.Length * 2;
             contactNames = new string[count];
@@ -138,11 +138,11 @@ namespace SpaceMMO
                 distRt.sizeDelta = new Vector2(60f, 20f);
                 var dotTr = rows[i].transform.Find("Type") as RectTransform;
                 if (dotTr != null) dotTr.anchoredPosition = new Vector2(-94f, 0f);
-                stats[i] = i == 0 && first != null ? first : groups[i / 2];
+                stats[i] = layout.Stats[i] ?? (i == 0 && first != null ? first : groups[i / 2]);
                 masks[i] = -1;
                 int third = Mathf.Max(1, count / 3);
                 string type = i < third ? "Drone" : i < third * 2 ? "Escort" : "Heavy";
-                string name = contactNames[i] = i == 0 && first != null ? title : type + " D-" + (i + 1);
+                string name = contactNames[i] = layout.Cards[i] ? layout.Cards[i].displayName : i == 0 && first != null ? title : type + " D-" + (i + 1);
                 cards[i].rectTransform.localScale = Vector3.one * .64f;
                 SetName(rows[i], name, font);
             }
@@ -150,7 +150,7 @@ namespace SpaceMMO
             for (int i=0; i<count; i++)
             {
                 portraits[i] = new TargetPortrait(cards[i],font,assignments[i]);
-                portraits[i].Set(contactNames[i],i==0 ? firstIcon : null);
+                portraits[i].Set(contactNames[i],layout.Cards[i] ? layout.Cards[i].icon : i==0 ? firstIcon : null);
             }
             objectCard = new GameObject("Object portrait",typeof(RectTransform),typeof(Image)).GetComponent<Image>();
             objectCard.transform.SetParent(cards[0].transform.parent,false);

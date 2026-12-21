@@ -28,11 +28,11 @@ namespace SpaceMMO
 
         public void ConfigureSector(Vector2[] positions, DefenseConfig[] types, SectorDefinition definition, float respawnDelay,
             float sensorRange, MobMotion motion, DroneOrbit startOrbit = null, DefenseConfig startDefense = null, MobDefinition firstMob = null,
-            MobDefinition[] patrolMobs = null)
+            MobDefinition[] patrolMobs = null, SpawnLayout layoutData = null)
         {
             layout = definition;
             startingMob = firstMob;
-            sector = new SectorPatrols(ids, positions, types, drone, reserveDrone, respawnDelay, startOrbit, startDefense, firstMob, motion, Combat.EnemyGun, Combat.AlertRange, patrolMobs);
+            sector = new SectorPatrols(ids, positions, types, drone, reserveDrone, respawnDelay, startOrbit, startDefense, firstMob, motion, Combat.EnemyGun, Combat.AlertRange, patrolMobs, layoutData, definition ? definition.size * .5f : default);
             sector.SetBodies(bodies);
             SensorRange = sensorRange;
             Combat.Bind(sector, ShipId, firstMob);
@@ -432,7 +432,7 @@ namespace SpaceMMO
             uint next = Nearest(autoFire);
             Combat.ReplaceTarget(deadId, next);
             DronesDestroyed++;
-            Cargo?.Collect(victim == sector[0] ? startingMob : null);
+            Cargo?.Collect(victim.Wave != null ? victim.Definition : victim == sector[0] ? startingMob : null);
             if (Combat.Target == deadId) Combat.Target = (GunAutoRetarget || autoFire) ? next : 0;
             if (PilotTarget != deadId) return;
             PilotTarget = (PilotAutoRetarget || autoFire) ? next : 0;

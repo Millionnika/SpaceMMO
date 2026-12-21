@@ -257,7 +257,8 @@ namespace SpaceMMO
         }
 
         [SerializeField] private DefenseConfig escortDefense, heavyDefense;
-        private readonly Vector2[] patrolCenters =
+        private SpawnLayout spawnLayout;
+        private Vector2[] patrolCenters =
         {
             new Vector2(-3, 14), new Vector2(63, 22), new Vector2(26, -28),
             new Vector2(-36, 46), new Vector2(10, 58),
@@ -445,7 +446,15 @@ namespace SpaceMMO
                 return;
             }
             if (!dedicated) ApplySector();
-            goods = new Goods(cargoConfig, ownedHulls, startingMob);
+            if (sector.spawns.Problem(sector.size) is string issue)
+            {
+                Debug.LogError(issue, this);
+                enabled = false;
+                return;
+            }
+            spawnLayout = new SpawnLayout(sector.spawns, patrolCenters);
+            patrolCenters = spawnLayout.Centers;
+            goods = new Goods(cargoConfig, ownedHulls, startingMob, sector.spawns);
             if (!dedicated) profile = PilotProfile.Load(PilotProfile.LocalKey(), goods);
             availableHulls = ownedHulls;
             int choice = System.Array.IndexOf(args, "-spaceHull");
@@ -649,10 +658,10 @@ namespace SpaceMMO
             patrolTypes = new DefenseConfig[patrolCenters.Length];
             for (int i = 0; i < patrolCenters.Length; i++)
             {
-                int tier = i * 3 / patrolCenters.Length;
+                int tier = i * 3 / Mathf.Max(1, spawnLayout.Legacy / 2);
                 patrolTypes[i] = tier == 0 ? droneDefense : tier == 1 ? escortDefense : heavyDefense;
             }
-            if (startingMob != null && startingMobPoint != null && startingMob.prefab != null)
+            if (spawnLayout.Legacy > 0 && startingMob != null && startingMobPoint != null && startingMob.prefab != null)
             {
                 startingDefense = Instantiate(droneDefense);
                 startingDefense.armor = startingMob.armor;
@@ -662,7 +671,7 @@ namespace SpaceMMO
             }
             var startOrbit = startingDefense != null ? CreatePatrol(startingMobPoint) : null;
             authority.ConfigureSector(patrolCenters, patrolTypes, sector, droneRespawnDelay,
-                sensorRange, patrolMotion, startOrbit, startingDefense, startingDefense != null ? startingMob : null, patrolMobs);
+                sensorRange, patrolMotion, startOrbit, startingDefense, startingDefense != null ? startingMob : null, patrolMobs, spawnLayout);
             cargoConfig = Instantiate(cargoConfig);
             cargoConfig.ConfigureHold(hull.cargoCapacity);
             authority.Cargo = new ShipCargo(cargoConfig);
@@ -692,7 +701,7 @@ namespace SpaceMMO
                 combatAudio, railShotClip, missileShotClip, missilePrefab);
             overview.ConfigureWeapons(railguns.Length, inventoryFont);
             overview.OnModulesClicked = OpenInventoryFromHud;
-            overview.Configure(patrolTypes, startingDefense, startingDefense != null ? startingMob.displayName : null, inventoryFont, startingMob?.icon);
+            overview.Configure(patrolTypes, startingDefense, startingDefense != null ? startingMob.displayName : null, inventoryFont, startingMob?.icon, spawnLayout);
             targetIndicator.transform.SetParent(transform, true);
             targetIndicator.SetActive(false);
             if (targetIndicator.TryGetComponent<LineRenderer>(out var targetRing))
@@ -701,7 +710,7 @@ namespace SpaceMMO
                 targetRing.startColor = targetRing.endColor = new Color(0.35f, 0.92f, 1.0f, 0.85f);
             }
             patrolPresentation = new PatrolPresentation(transform, drone, reserveDrone, targetIndicator.transform,
-                patrolCenters, explosionPrefab, patrolTypes, startingDefense, patrolShipVariants);
+                patrolCenters, explosionPrefab, patrolTypes, startingDefense, patrolShipVariants, spawnLayout);
             flightFarClip = Mathf.Max(flightCamera.farClipPlane, 320f);
             flightCamera.farClipPlane = flightFarClip;
             targetOrthoSize = Mathf.Max(8f, flightCamera.orthographicSize);
@@ -953,7 +962,7 @@ namespace SpaceMMO
             }
             bool mapKey = keyboard?.mKey.wasPressedThisFrame == true;
             if (mapKey && !inventory.Open && sectorMap == null)
-                sectorMap = new SectorMap(inventoryFont, sector, patrolCenters);
+                sectorMap = new SectorMap(inventoryFont, sector, patrolCenters, spawnLayout.Legacy / 2);
             if (sectorMap != null && !inventory.Open && (sectorMap.Open || mapKey))
             {
                 if (!sectorMap.Open)
@@ -1566,6 +1575,7 @@ namespace SpaceMMO
             inventory?.Dispose();
             sectorMap?.Dispose();
             traffic?.Dispose();
+            spawnLayout?.Dispose();
             patrolPresentation?.Dispose();
         }
 

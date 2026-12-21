@@ -226,7 +226,7 @@ namespace SpaceMMO
 
         private bool Lands(float accuracy, SectorPatrols.Mob victim)
         {
-            float evasion = victim == sector[0] && firstMob != null ? firstMob.evasion * .01f : 0f;
+            float evasion = victim.Wave != null ? victim.Definition.evasion * .01f : victim == sector[0] && firstMob != null ? firstMob.evasion * .01f : 0f;
             return random.NextDouble() < accuracy * (1f - evasion);
         }
 
@@ -242,7 +242,7 @@ namespace SpaceMMO
                 Destroyed?.Invoke(victim);
                 return;
             }
-            if (victim != sector[0] || firstMob == null || firstMob.disposition != MobDisposition.Peaceful)
+            if (victim.Definition == null || victim.Definition.disposition != MobDisposition.Peaceful)
                 victim.Aggro = ShipId;
         }
 

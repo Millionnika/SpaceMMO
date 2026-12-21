@@ -144,7 +144,7 @@ namespace SpaceMMO
             manager.NetworkConfig.NetworkTransport = GetComponent<UnityTransport>();
             manager.NetworkConfig.EnableSceneManagement = false;
             manager.NetworkConfig.ConnectionApproval = true;
-            manager.NetworkConfig.ProtocolVersion = 28;
+            manager.NetworkConfig.ProtocolVersion = 29;
             manager.ConnectionApprovalCallback = ApproveConnection;
             manager.OnClientConnectedCallback += Connected;
             manager.OnClientDisconnectCallback += Disconnected;
@@ -629,6 +629,18 @@ namespace SpaceMMO
             {
                 var mob = state.Contacts.Mobs[i];
                 bool firing = authority.Combat.ShotVisible(i);
+                if (mob.ArrivalLeft > 0)
+                {
+                    if ((mob.Position - state.Position).sqrMagnitude <= radius * radius)
+                    {
+                        visible++;
+                        writer.WriteValueSafe((ushort)i);
+                        writer.WriteValueSafe((byte)3);
+                        writer.WriteValueSafe(mob.Position);
+                        writer.WriteValueSafe(mob.ArrivalLeft);
+                    }
+                    continue;
+                }
                 if (mob.Id == 0 && !firing) continue;
                 var delta = mob.Position - state.Position;
                 bool detail = firing || delta.sqrMagnitude <= radius * radius || authority.Tracks(mob.Id);
@@ -763,6 +775,12 @@ namespace SpaceMMO
                 if (i >= count) return;
                 reader.ReadValueSafe(out byte detail);
                 ref var mob = ref received.Contacts.Mobs[i];
+                if (detail == 3)
+                {
+                    reader.ReadValueSafe(out mob.Position);
+                    reader.ReadValueSafe(out mob.ArrivalLeft);
+                    continue;
+                }
                 reader.ReadValueSafe(out mob.Id);
                 if (detail == 0) { mob.Position = mob.Lead = ReadPoint(reader); continue; }
                 reader.ReadValueSafe(out mob.Position);

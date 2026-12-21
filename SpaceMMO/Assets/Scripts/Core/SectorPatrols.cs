@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace SpaceMMO
 {
-    internal sealed class SectorPatrols
+    internal sealed partial class SectorPatrols
     {
         private const int MobsPerPatrol = 2;
         public int Count => mobs.Length;
@@ -26,7 +26,7 @@ namespace SpaceMMO
 
         public SectorPatrols(SectorIdentity ids, Vector2[] centers, DefenseConfig[] types, DroneOrbit first, DroneOrbit second,
             float respawnDelay, DroneOrbit startOrbit, DefenseConfig startDefense, MobDefinition firstMob,
-            MobMotion motion, RailgunConfig gun, float alertRange, MobDefinition[] definitions = null)
+            MobMotion motion, RailgunConfig gun, float alertRange, MobDefinition[] definitions = null, SpawnLayout layout = null, Vector2 extent = default)
         {
             if (centers.Length == 0 || centers.Length != types.Length)
                 throw new ArgumentException("Each patrol needs a defense config.");
@@ -36,10 +36,11 @@ namespace SpaceMMO
             this.ids = ids;
             this.respawnDelay = Mathf.Max(.1f, respawnDelay);
             mobs = new Mob[centers.Length * MobsPerPatrol];
-            for (int i = 0; i < centers.Length; i++)
+            int originalGroups = layout?.Legacy / 2 ?? centers.Length;
+            for (int i = 0; i < originalGroups; i++)
             {
                 Vector2 offset = centers[i] - centers[0];
-                int tier = i * 3 / centers.Length;
+                int tier = i * 3 / originalGroups;
                 var styleA = tier == 0 ? DroneOrbit.BehaviorStyle.Interceptor : tier == 1 ? DroneOrbit.BehaviorStyle.Escort : DroneOrbit.BehaviorStyle.Heavy;
                 var styleB = tier == 0 ? DroneOrbit.BehaviorStyle.Scout : tier == 1 ? DroneOrbit.BehaviorStyle.Escort : DroneOrbit.BehaviorStyle.Heavy;
                 mobs[i * MobsPerPatrol] = i == 0 && startOrbit != null
@@ -49,14 +50,15 @@ namespace SpaceMMO
                 mobs[i * MobsPerPatrol + 1] = new Mob(ids.Allocate(), second.At(second.Center + offset, styleB), types[i]);
             }
             living = new Dictionary<uint, Mob>(mobs.Length);
-            for (int idx = 0; idx < mobs.Length; idx++)
+            for (int idx = 0; idx < originalGroups * MobsPerPatrol; idx++)
             {
                 var mob = mobs[idx];
-                MobDefinition def = idx == 0 ? firstMob : ResolveDefinition(idx, centers.Length, definitions);
+                MobDefinition def = idx == 0 ? firstMob : ResolveDefinition(idx, originalGroups, definitions);
                 mob.Definition = def;
                 mob.Battery = new MobBattery(def, gun);
                 living.Add(mob.Id, mob);
             }
+            if (layout != null) SetGroups(layout, gun, extent, first, types[0]);
             States = new MobState[mobs.Length];
         }
 
@@ -87,6 +89,7 @@ namespace SpaceMMO
                 States[i] = new MobState
                 {
                     Id = mob.Defense.Armor > 0 ? mob.Id : 0,
+                    ArrivalLeft = Mathf.Max(0, mob.ArrivalAt - Time),
                     Position = mob.Orbit.Position,
                     Heading = mob.Orbit.Heading,
                     Altitude = mob.Orbit.Altitude,
@@ -100,11 +103,14 @@ namespace SpaceMMO
         public void Step(float dt, IReadOnlyList<FlightAuthority> fleet)
         {
             Time += dt;
+            foreach (var group in waves) group.Tick(this);
             for (int index = 0; index < mobs.Length; index++)
             {
                 var mob = mobs[index];
                 if (mob.Defense.Armor > 0)
                     mob.Defense.Step(dt);
+                else if (index >= customStart)
+                    continue;
                 else if (Time >= mob.RespawnAt)
                 {
                     mob.Respawn(ids.Allocate());
@@ -114,6 +120,7 @@ namespace SpaceMMO
 
                 var settings = mob.Definition;
                 int wingIdx = (index & 1) == 0 ? index + 1 : index - 1;
+                if (mob.Wave != null) wingIdx = mob.Wave.Leader == index ? -1 : mob.Wave.Leader;
                 uint wingAggro = wingIdx >= 0 && wingIdx < mobs.Length && mobs[wingIdx].Defense.Armor > 0
                     ? mobs[wingIdx].Aggro : 0;
                 var target = mob.Defense.Armor > 0 ? ChooseTarget(mob, settings, fleet, wingAggro) : null;
@@ -123,6 +130,7 @@ namespace SpaceMMO
                     ? mobs[wingIdx].Orbit.Position
                     : null;
                 float shieldPct = mob.Defense.MaxShield > 0 ? (float)mob.Defense.Shield / mob.Defense.MaxShield : 1f;
+                if (mob.Wave != null && target == null) wingPos = null;
                 mob.Orbit.StepMob(Time, dt, settings, motion, target?.Ship.Position ?? default,
                     target != null, mob.Defense.Armor > 0, fleeing, mob.Battery.MaxRange, bodies, wingPos, shieldPct);
                 mob.Battery.Step(Time, index, mob.Orbit.Position, fleeing ? null : target, fleet, random);
@@ -132,6 +140,12 @@ namespace SpaceMMO
         private FlightAuthority ChooseTarget(Mob mob, MobDefinition settings, IReadOnlyList<FlightAuthority> fleet, uint wingAggro = 0)
         {
             float leash = settings != null ? settings.pursuitRange : Mathf.Max(motion.pursuitRange, 75f);
+            Vector2 origin = mob.Orbit.Center;
+            if (mob.Wave != null)
+            {
+                leash = mob.Wave.Config.leash;
+                origin = mob.Orbit.PatrolGoal ?? origin;
+            }
             var disposition = settings != null ? settings.disposition : MobDisposition.Aggressive;
             float radius = settings != null ? settings.detectionRange : Mathf.Max(alertRange, 28f);
             float best = radius * radius;
@@ -140,7 +154,7 @@ namespace SpaceMMO
             {
                 var candidate = fleet[i];
                 if (candidate.Protected || candidate.Combat.ShipDefense.Armor <= 0 ||
-                    (candidate.Ship.Position - mob.Orbit.Center).sqrMagnitude > leash * leash) continue;
+                    (candidate.Ship.Position - origin).sqrMagnitude > leash * leash) continue;
                 if (disposition == MobDisposition.Peaceful) continue;
                 if (candidate.ShipId == mob.Aggro) return candidate;
                 if (disposition == MobDisposition.Aggressive && wingAggro != 0 && candidate.ShipId == wingAggro) return candidate;
@@ -159,12 +173,15 @@ namespace SpaceMMO
         {
             if (mob.Defense.Armor > 0 || !living.Remove(mob.Id)) return false;
             mob.Aggro = 0;
-            mob.RespawnAt = Time + respawnDelay;
+            mob.RespawnAt = Time + (mob.Wave?.Config.delay ?? respawnDelay);
+            mob.Wave?.Death(Time);
             return true;
         }
 
         internal sealed class Mob
         {
+            public Wave Wave;
+            public float ArrivalAt;
             public uint Aggro;
             public MobDefinition Definition;
             public MobBattery Battery;

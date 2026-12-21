@@ -13,7 +13,7 @@ namespace SpaceMMO
         private readonly Dictionary<string,ushort> ids = new();
         public readonly CargoConfig Config;
         public readonly HullDefinition[] Hulls;
-        public Goods(CargoConfig config, HullDefinition[] hulls, MobDefinition mob)
+        public Goods(CargoConfig config, HullDefinition[] hulls, MobDefinition mob, SpawnPlan plan = null)
         {
             Config = config;
             Hulls = hulls;
@@ -21,6 +21,10 @@ namespace SpaceMMO
             foreach (var h in hulls)
                 if (h.startingWeapons != null) foreach (var item in h.startingWeapons) Register(item);
             if (mob != null) foreach (var entry in mob.loot) Register(entry?.item);
+            if (plan != null)
+                foreach (var group in plan.groups)
+                    foreach (var member in group.members)
+                        foreach (var entry in member.mob.loot) Register(entry?.item);
         }
         private void Register(ItemDefinition item)
         {

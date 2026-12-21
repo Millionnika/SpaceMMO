@@ -5,6 +5,7 @@ namespace SpaceMMO
     internal sealed class PatrolPresentation
     {
         private readonly Transform root;
+        private readonly ArrivalView[] arrivals;
         private readonly Transform[] firstModels, secondModels;
         private readonly ShipShieldEffect[] shields;
         private readonly int[] maxShields;
@@ -19,7 +20,7 @@ namespace SpaceMMO
 
         public PatrolPresentation(Transform parent, Transform first, Transform second, Transform indicator,
             Vector2[] centers, GameObject explosionPrefab = null, DefenseConfig[] patrolTypes = null, DefenseConfig firstDefense = null,
-            GameObject[] variantPrefabs = null)
+            GameObject[] variantPrefabs = null, SpawnLayout layout = null)
         {
             this.explosionPrefab = explosionPrefab;
             root = new GameObject("Sector patrol models").transform;
@@ -40,59 +41,81 @@ namespace SpaceMMO
             prevTickYaw = new float[total];
             currTickYaw = new float[total];
             tickIds = new uint[total];
-            firstModels[0] = first;
-
-            GameObject secondZero = variantPrefabs != null && variantPrefabs.Length > 1 ? variantPrefabs[1] : null;
-            if (secondZero != null)
+            arrivals = new ArrivalView[total];
+            if (layout != null && layout.Legacy == 0)
             {
+                first.gameObject.SetActive(false);
                 second.gameObject.SetActive(false);
-                secondModels[0] = InstantiateNormalizedVariant(secondZero, second.position, root, 1.55f);
             }
             else
             {
-                secondModels[0] = second;
-            }
+                firstModels[0] = first;
 
-            int indicatorIndex = indicator != null && indicator.parent == first ? indicator.GetSiblingIndex() : -1;
-            for (int i = 1; i < centers.Length; i++)
+                GameObject secondZero = variantPrefabs != null && variantPrefabs.Length > 1 ? variantPrefabs[1] : null;
+                if (secondZero != null)
+                {
+                    second.gameObject.SetActive(false);
+                    secondModels[0] = InstantiateNormalizedVariant(secondZero, second.position, root, 1.55f);
+                }
+                else
+                {
+                    secondModels[0] = second;
+                }
+
+                int indicatorIndex = indicator != null && indicator.parent == first ? indicator.GetSiblingIndex() : -1;
+                for (int i = 1; i < (layout?.Legacy / 2 ?? centers.Length); i++)
+                {
+                    int vLen = variantPrefabs != null ? variantPrefabs.Length : 0;
+                    GameObject customA = vLen > 0 ? variantPrefabs[(i * 2) % vLen] : null;
+                    if (customA == null && vLen > 1) customA = variantPrefabs[1];
+                    GameObject customB = vLen > 0 ? variantPrefabs[(i * 2 + 1) % vLen] : null;
+                    if (customB == null && vLen > 1) customB = variantPrefabs[1];
+                    int tier = i * 3 / (layout?.Legacy / 2 ?? centers.Length);
+                    float targetRadius = tier == 0 ? 1.55f : tier == 1 ? 2.05f : 2.75f;
+                    float fallbackScale = tier == 0 ? 1f : tier == 1 ? 1.35f : 1.75f;
+
+                    Transform firstModel;
+                    if (customA != null)
+                        firstModel = InstantiateNormalizedVariant(customA, first.position, root, targetRadius);
+                    else
+                    {
+                        firstModel = Object.Instantiate(first, root, true);
+                        firstModel.localScale = first.localScale * fallbackScale;
+                        if (indicatorIndex >= 0 && indicatorIndex < firstModel.childCount)
+                            firstModel.GetChild(indicatorIndex).gameObject.SetActive(false);
+                    }
+
+                    Transform secondModel;
+                    if (customB != null)
+                        secondModel = InstantiateNormalizedVariant(customB, second.position, root, targetRadius);
+                    else
+                    {
+                        secondModel = Object.Instantiate(second, root, true);
+                        secondModel.localScale = second.localScale * fallbackScale;
+                    }
+
+                    firstModels[i] = firstModel;
+                    secondModels[i] = secondModel;
+                }
+
+            }
+            for (int i = layout?.Legacy ?? total; i < total; i++)
             {
-                int vLen = variantPrefabs != null ? variantPrefabs.Length : 0;
-                GameObject customA = vLen > 0 ? variantPrefabs[(i * 2) % vLen] : null;
-                if (customA == null && vLen > 1) customA = variantPrefabs[1];
-                GameObject customB = vLen > 0 ? variantPrefabs[(i * 2 + 1) % vLen] : null;
-                if (customB == null && vLen > 1) customB = variantPrefabs[1];
-                int tier = i * 3 / centers.Length;
-                float targetRadius = tier == 0 ? 1.55f : tier == 1 ? 2.05f : 2.75f;
-                float fallbackScale = tier == 0 ? 1f : tier == 1 ? 1.35f : 1.75f;
-
-                Transform firstModel;
-                if (customA != null)
-                    firstModel = InstantiateNormalizedVariant(customA, first.position, root, targetRadius);
-                else
-                {
-                    firstModel = Object.Instantiate(first, root, true);
-                    firstModel.localScale = first.localScale * fallbackScale;
-                    if (indicatorIndex >= 0 && indicatorIndex < firstModel.childCount)
-                        firstModel.GetChild(indicatorIndex).gameObject.SetActive(false);
-                }
-
-                Transform secondModel;
-                if (customB != null)
-                    secondModel = InstantiateNormalizedVariant(customB, second.position, root, targetRadius);
-                else
-                {
-                    secondModel = Object.Instantiate(second, root, true);
-                    secondModel.localScale = second.localScale * fallbackScale;
-                }
-
-                firstModels[i] = firstModel;
-                secondModels[i] = secondModel;
+                var card = layout.Cards[i];
+                var model = card ? InstantiateNormalizedVariant(card.prefab, Vector3.zero, root, 1.55f)
+                    : new GameObject("Unused contact").transform;
+                model.SetParent(root, true);
+                model.gameObject.SetActive(false);
+                if (i % 2 == 0) firstModels[i / 2] = model;
+                else secondModels[i / 2] = model;
+                if (card && layout.Groups[i].LeadTime > 0)
+                    arrivals[i] = new ArrivalView(layout.Groups[i], root);
             }
-
             for (int i = 0; i < total; i++)
             {
                 int sh = i == 0 && firstDefense != null ? firstDefense.shield
                     : patrolTypes != null && (i / 2) < patrolTypes.Length && patrolTypes[i / 2] != null ? patrolTypes[i / 2].shield : 40;
+                if (layout != null && layout.Stats[i]) sh = layout.Stats[i].shield;
                 maxShields[i] = Mathf.Max(1, sh);
                 var mdl = Model(i);
                 modelRadii[i] = ComputeVisualRadius(mdl);
@@ -201,6 +224,7 @@ namespace SpaceMMO
             {
                 ref var mob = ref mobs[i];
                 var model = Model(i);
+                arrivals[i]?.Draw(mob.Position, mob.ArrivalLeft);
                 bool alive = mob.Id != 0;
                 if (lastIds[i] != 0 && !alive && explosionPrefab)
                 {
@@ -262,6 +286,10 @@ namespace SpaceMMO
             }
         }
 
-        public void Dispose() => Object.Destroy(root.gameObject);
+        public void Dispose()
+        {
+            foreach (var effect in arrivals) effect?.Dispose();
+            Object.Destroy(root.gameObject);
+        }
     }
 }

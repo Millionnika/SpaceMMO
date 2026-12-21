@@ -17,10 +17,97 @@ MonoBehaviour:
     \u0438\u043C\u0435\u043D\u043D\u043E \u0437\u0434\u0435\u0441\u044C."
   size: {x: 420, y: 270}
   background: {r: 0, g: 0.07343597, b: 0.3584906, a: 1}
-  skybox: {fileID: 0}
+  skybox: {fileID: 2100000, guid: 0acc3b2bf5d926d4eb1b5726d46aba27, type: 2}
   sunlight: {r: 1, g: 1, b: 1, a: 1}
   intensity: 1.4
   sunAngles: {x: 46, y: -35}
+  spawns:
+    keepPatrols: 1
+    groups:
+    - title: "\u041D\u043E\u0432\u0430\u044F \u0433\u0440\u0443\u043F\u043F\u04301"
+      center: {x: -38, y: 96}
+      radius: 4
+      delay: 5
+      chance: 10
+      intervalMinutes: 30
+      together: 1
+      periodic: 0
+      members:
+      - mob: {fileID: 11400000, guid: 341e8a2a29adeeb489eb33da62589146, type: 2}
+        count: 1
+      - mob: {fileID: 11400000, guid: 5cb584ad18f60fe4f94a72f4c412710f, type: 2}
+        count: 2
+      leader: 0
+      formation: 1
+      spacing: 5
+      wander: 50
+      leash: 50
+      motion: 2
+      mode: 0
+      route:
+      - point: {x: 80, y: 112}
+        wait: 0
+      - point: {x: 84, y: 34}
+        wait: 0
+      effect: 2
+      visual: {fileID: 0}
+      duration: 3
+    - title: "\u041D\u043E\u0432\u0430\u044F \u0433\u0440\u0443\u043F\u043F\u04301
+        2"
+      center: {x: -110, y: -17}
+      radius: 4
+      delay: 5
+      chance: 10
+      intervalMinutes: 30
+      together: 1
+      periodic: 0
+      members:
+      - mob: {fileID: 11400000, guid: 341e8a2a29adeeb489eb33da62589146, type: 2}
+        count: 1
+      - mob: {fileID: 11400000, guid: 5cb584ad18f60fe4f94a72f4c412710f, type: 2}
+        count: 2
+      leader: 0
+      formation: 0
+      spacing: 5
+      wander: 12
+      leash: 50
+      motion: 2
+      mode: 1
+      route:
+      - point: {x: 119, y: -15}
+        wait: 0
+      effect: 3
+      visual: {fileID: 0}
+      duration: 3
+    - title: "\u041D\u043E\u0432\u0430\u044F \u0433\u0440\u0443\u043F\u043F\u04301
+        2 2"
+      center: {x: -84, y: 40}
+      radius: 4
+      delay: 5
+      chance: 10
+      intervalMinutes: 30
+      together: 1
+      periodic: 0
+      members:
+      - mob: {fileID: 11400000, guid: 341e8a2a29adeeb489eb33da62589146, type: 2}
+        count: 1
+      - mob: {fileID: 11400000, guid: 5cb584ad18f60fe4f94a72f4c412710f, type: 2}
+        count: 2
+      leader: 0
+      formation: 0
+      spacing: 5
+      wander: 12
+      leash: 50
+      motion: 2
+      mode: 0
+      route:
+      - point: {x: 156, y: 44}
+        wait: 0
+      - point: {x: 191, y: -81}
+        wait: 0
+      effect: 3
+      visual: {fileID: 0}
+      duration: 3
   points:
   - kind: 0
     title: "\u0423 \u041A\u043E\u0441\u0442\u0440\u0430"
@@ -31,6 +118,8 @@ MonoBehaviour:
     model: {fileID: 0}
     definition: {fileID: 0}
     overrideName: 0
+    overrideElevation: 0
+    elevation: 0
     category: "\u0414\u0435\u043A\u043E\u0440\u0430\u0446\u0438\u044F"
     interactable: 0
   - kind: 2
@@ -42,5 +131,7 @@ MonoBehaviour:
     model: {fileID: 0}
     definition: {fileID: 0}
     overrideName: 0
+    overrideElevation: 0
+    elevation: 0
     category: "\u0414\u0435\u043A\u043E\u0440\u0430\u0446\u0438\u044F"
     interactable: 0

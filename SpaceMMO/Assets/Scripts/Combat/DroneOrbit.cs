@@ -55,6 +55,16 @@ namespace SpaceMMO
             return ((seed >> 8) & 0xFFFF) / 65535f;
         }
 
+        public Vector2? PatrolGoal { get; set; }
+        public void Deploy(Vector2 point)
+        {
+            SetTime(0);
+            Position = point;
+            offRoute = true;
+            velocity = Vector2.zero;
+            Altitude = altitudeVelocity = targetAltitude = hitCooldown = maneuverTimer = 0;
+        }
+
         public void ReactToHit()
         {
             if (hitCooldown > 0f) return;
@@ -143,7 +153,7 @@ namespace SpaceMMO
                 targetAltitude = (NextRand() * 2f - 1f) * AltitudeBand;
             }
 
-            Vector2 home = PositionAt(time);
+            Vector2 home = PatrolGoal ?? PositionAt(time);
             if (!alive)
             {
                 SetTime(time);
@@ -199,6 +209,12 @@ namespace SpaceMMO
                         desired = (radial * Mathf.Max(correction, .15f) + tangent * dirSign).normalized;
                         moveSpeed = speed;
                     }
+                }
+                else if (PatrolGoal.HasValue)
+                {
+                    desired = toHome.normalized;
+                    float brakingSpeed = Mathf.Sqrt(Mathf.Max(0, 1.4f * acceleration * toHome.magnitude));
+                    moveSpeed = Mathf.Min(speed, Mathf.Min(brakingSpeed, toHome.magnitude * 2));
                 }
                 else
                 {

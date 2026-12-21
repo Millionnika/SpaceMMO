@@ -118,6 +118,7 @@ namespace SpaceMMO
             if (!source) { SaveCopy(); return; }
             Undo.RecordObject(source,"Сохранить сектор");
             var flags = source.hideFlags;
+            draft.spawns = source.spawns;
             EditorUtility.CopySerialized(draft,source);
             source.hideFlags = flags;
             EditorUtility.SetDirty(source);
@@ -136,6 +137,7 @@ namespace SpaceMMO
                 ShowNotification(new GUIContent("Выберите свободное имя файла"));
                 return;
             }
+            if (source) draft.spawns = source.spawns;
             var asset = Instantiate(draft);
             asset.hideFlags = HideFlags.None;
             asset.title = System.IO.Path.GetFileNameWithoutExtension(path);
@@ -409,20 +411,11 @@ namespace SpaceMMO
             return v;
         }
 
-        private void Map(Rect area)
+        internal static void DrawSector(SectorDefinition draft, Rect area, Rect bounds, float k, int selected,
+            System.Func<Vector2,Vector2> Screen)
         {
-            EditorGUI.DrawRect(area,new Color(.035f,.055f,.085f));
-            GUI.BeginGroup(area);
-            var e=Event.current;
-            Vector2 mouse=e.mousePosition, size=Vector2.Max(draft.size,Vector2.one*40);
-            float k = Mathf.Min((area.width-56)/size.x,(area.height-56)/size.y)*zoom;
-            Vector2 middle=area.size*.5f, origin=middle+pan;
-            Vector2 Flip(Vector2 v)=>new(v.x,-v.y);
-            Vector2 Screen(Vector2 v)=>origin+Flip(v)*k;
-            Vector2 world=Flip((mouse-origin)/k);
-            Vector2 Snap(Vector2 v)=>step > 0 ? new Vector2(Mathf.Round(v.x/step),Mathf.Round(v.y/step))*step : v;
-            Rect bounds=new(origin-size*k*.5f,size*k);
-            bool inside=new Rect(Vector2.zero,area.size).Contains(mouse);
+            var e = Event.current;
+            var size = draft.size;
             if (e.type==EventType.Repaint)
             {
                 EditorGUI.DrawRect(bounds,Color.Lerp(draft.background,new Color(.055f,.12f,.18f),.65f));
@@ -482,6 +475,23 @@ namespace SpaceMMO
                     x = Mathf.Max(0, pt.x-shift-EditorStyles.whiteLabel.CalcSize(new GUIContent(p.Title)).x);
                 GUI.Label(new Rect(x,pt.y-11,160,22),p.Title,EditorStyles.whiteLabel);
             }
+        }
+
+        private void Map(Rect area)
+        {
+            EditorGUI.DrawRect(area,new Color(.035f,.055f,.085f));
+            GUI.BeginGroup(area);
+            var e=Event.current;
+            Vector2 mouse=e.mousePosition, size=Vector2.Max(draft.size,Vector2.one*40);
+            float k = Mathf.Min((area.width-56)/size.x,(area.height-56)/size.y)*zoom;
+            Vector2 middle=area.size*.5f, origin=middle+pan;
+            Vector2 Flip(Vector2 v)=>new(v.x,-v.y);
+            Vector2 Screen(Vector2 v)=>origin+Flip(v)*k;
+            Vector2 world=Flip((mouse-origin)/k);
+            Vector2 Snap(Vector2 v)=>step > 0 ? new Vector2(Mathf.Round(v.x/step),Mathf.Round(v.y/step))*step : v;
+            Rect bounds=new(origin-size*k*.5f,size*k);
+            bool inside=new Rect(Vector2.zero,area.size).Contains(mouse);
+            DrawSector(draft, area, bounds, k, selected, Screen);
             GUI.Label(new Rect(8,4,area.width-16,22),$"{size.x:0.#} × {size.y:0.#} км     {zoom:0.0}×"+
                 (inside ? $"      X {world.x:0.#}    Z {world.y:0.#}" : ""),EditorStyles.whiteMiniLabel);
             if (inside && tool >= 0 && bounds.Contains(mouse) && e.type == EventType.Repaint)

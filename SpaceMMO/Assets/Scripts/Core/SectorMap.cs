@@ -26,7 +26,7 @@ namespace SpaceMMO
         private static readonly Color Slate = new Color32(23, 55, 74, 255);
         public bool Open => root != null && root.gameObject.activeSelf;
 
-        public SectorMap(TMP_FontAsset font, SectorDefinition definition, Vector2[] patrols)
+        public SectorMap(TMP_FontAsset font, SectorDefinition definition, Vector2[] patrols, int legacyGroups)
         {
             this.font = font;
             layout = definition;
@@ -76,7 +76,7 @@ namespace SpaceMMO
                 Label(grid, p.position * scale + Vector2.up * 24, 150, 16, p.Title,
                     p.IsDock ? Amber : Aqua);
             }
-            for (int i = 0; i < patrols.Length; i++)
+            for (int i = 0; i < legacyGroups; i++)
             {
                 string type = i < 3 ? "Дроны" : i < 6 ? "Эскорт" : "Тяжёлые";
                 Vector2 point = patrols[i] * scale;

@@ -38,6 +38,7 @@ namespace SpaceMMO
         public Color sunlight = Color.white;
         [Min(0)] public float intensity = 1.4f;
         public Vector2 sunAngles = new(46,-35);
+        [HideInInspector] public SpawnPlan spawns = new();
         public List<SectorPoint> points = new()
         {
             new SectorPoint { title = "Астер", position = new Vector2(28,25) },

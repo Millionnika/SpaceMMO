@@ -22,6 +22,35 @@ MonoBehaviour:
   sunlight: {r: 1, g: 0.91, b: 0.76, a: 1}
   intensity: 2.15
   sunAngles: {x: 14, y: 120}
+  spawns:
+    keepPatrols: 1
+    groups:
+    - title: "\u0422\u0435\u0441\u0442\u043E\u0432\u0430\u044F 1"
+      center: {x: 29, y: 55}
+      radius: 4
+      delay: 5
+      chance: 10
+      intervalMinutes: 30
+      together: 1
+      periodic: 0
+      members:
+      - mob: {fileID: 11400000, guid: 341e8a2a29adeeb489eb33da62589146, type: 2}
+        count: 3
+      - mob: {fileID: 11400000, guid: 5cb584ad18f60fe4f94a72f4c412710f, type: 2}
+        count: 1
+      - mob: {fileID: 11400000, guid: 6080929fc0f22284cb1ad3038e90a793, type: 2}
+        count: 1
+      leader: 4
+      formation: 1
+      spacing: 3
+      wander: 12
+      leash: 50
+      motion: 0
+      mode: 0
+      route: []
+      effect: 1
+      visual: {fileID: 0}
+      duration: 2
   points:
   - kind: 0
     title: "\u0410\u0441\u0442\u0435\u0440"
