@@ -70,6 +70,7 @@ namespace SpaceMMO
             return new FlightSnapshot
             {
                 Position = ship.Position,
+                Altitude = ship.Altitude,
                 Heading = ship.Heading,
                 Pitch = ship.Pitch,
                 Bank = ship.Bank,
@@ -547,6 +548,7 @@ namespace SpaceMMO
             writer.WriteValueSafe((ushort)authority.Combat.SlotCount);
             writer.WriteValueSafe((byte)state.WaypointCount);
             writer.WriteValueSafe(state.Position);
+            writer.WriteValueSafe(state.Altitude);
             writer.WriteValueSafe(state.Heading);
             writer.WriteValueSafe(state.Pitch);
             writer.WriteValueSafe(state.Bank);
@@ -625,6 +627,7 @@ namespace SpaceMMO
                 writer.WriteValueSafe(mob.Position);
                 WritePoint(writer, mob.Lead - mob.Position);
                 writer.WriteValueSafe((ushort)Mathf.RoundToInt(Mathf.Repeat(mob.Heading, 360) * (65535f / 360)));
+                writer.WriteValueSafe((sbyte)Mathf.Clamp(Mathf.RoundToInt(mob.Altitude * 40f), sbyte.MinValue, sbyte.MaxValue));
                 WriteHealth(writer, mob.Armor);
                 WriteHealth(writer, mob.Shield);
                 if (!firing) continue;
@@ -664,6 +667,7 @@ namespace SpaceMMO
             if (slots != authority.Combat.SlotCount || points > ShipSimulation.MaxWaypoints) return;
             received.WaypointCount = points;
             reader.ReadValueSafe(out received.Position);
+            reader.ReadValueSafe(out received.Altitude);
             reader.ReadValueSafe(out received.Heading);
             reader.ReadValueSafe(out received.Pitch);
             reader.ReadValueSafe(out received.Bank);
@@ -741,6 +745,8 @@ namespace SpaceMMO
                 mob.Lead = mob.Position + ReadPoint(reader);
                 reader.ReadValueSafe(out ushort yaw);
                 mob.Heading = yaw * (360f / 65535);
+                reader.ReadValueSafe(out sbyte altByte);
+                mob.Altitude = altByte / 40f;
                 mob.Armor = ReadHealth(reader);
                 mob.Shield = ReadHealth(reader);
                 if (detail != 2) continue;

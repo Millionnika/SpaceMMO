@@ -361,6 +361,8 @@ namespace SpaceMMO
                     if (p.definition)
                     {
                         Field(point.FindPropertyRelative("overrideName"),"Своё имя","Заменить имя из каталога");
+                        Field(point.FindPropertyRelative("overrideElevation"),"Своя высота Y","Переопределить слой глубины для этой точки");
+                        if (p.overrideElevation) Field(point.FindPropertyRelative("elevation"),"Высота Y, км","< 0 — ниже плоскости кораблей, > 0 — выше");
                         if (p.IsDock) Field(point.FindPropertyRelative("dock"),"Док, км","Радиус стыковки");
                     }
                     else Field(point.FindPropertyRelative("model"),"Префаб","Модель без карточки");

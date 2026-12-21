@@ -31,7 +31,9 @@ namespace SpaceMMO
         private readonly float spawnHeading;
 
         public Vector2 Position { get; private set; }
+        public float Altitude { get; private set; }
         public float Heading { get; private set; }
+        public const float AltitudeLimit = 2.5f;
         private readonly float maxPitch;
         private readonly float maxBank;
         private Vector2 localVelocity;
@@ -80,6 +82,7 @@ namespace SpaceMMO
         internal void StopAt(Vector2 position, float heading)
         {
             Position = position;
+            Altitude = 0f;
             Heading = heading;
             localVelocity = Vector2.zero;
             gravityAccum = Vector2.zero;
@@ -151,12 +154,12 @@ namespace SpaceMMO
                 float distance = offset.magnitude;
                 if (distance <= arrivalRadius)
                 {
-                    if (Speed <= braking * deltaTime)
+                    WaypointCount--;
+                    System.Array.Copy(Waypoints, 1, Waypoints, 0, WaypointCount);
+                    if (WaypointCount == 0)
                     {
-                        localVelocity = Vector2.zero;
-                        WaypointCount--;
-                        System.Array.Copy(Waypoints, 1, Waypoints, 0, WaypointCount);
-                        if (WaypointCount == 0) PauseRoute();
+                        PauseRoute();
+                        velocityTarget = Vector2.zero;
                     }
                 }
                 else
@@ -165,6 +168,8 @@ namespace SpaceMMO
                     Heading = Mathf.MoveTowardsAngle(Heading, targetHeading, turnRate * deltaTime);
                     float headingError = Mathf.Abs(Mathf.DeltaAngle(Heading, targetHeading));
                     float turnSpeedFactor = Mathf.Lerp(RouteSpeedInTightTurn, 1f, 1f - headingError / 180f);
+                    if (distance < arrivalRadius * 6f && headingError > 45f)
+                        turnSpeedFactor *= Mathf.Clamp01(1f - (headingError - 45f) / 90f);
                     float approachSpeed = Mathf.Min(maxSpeed, Mathf.Sqrt(braking * distance));
                     // Tighten the turn near a waypoint so the ship can still reach it cleanly.
                     float turnRadiusSpeed = distance * turnRate * Mathf.Deg2Rad * RouteTurnRadiusMargin;
@@ -178,8 +183,17 @@ namespace SpaceMMO
                 Pitch = Mathf.Clamp(Pitch + command.Pitch * turnRate * deltaTime, -maxPitch, maxPitch);
             }
 
-            if (!hasPilot || orbitVelocity.HasValue || RouteActive)
+            if (!hasPilot || orbitVelocity.HasValue || RouteActive || command.Pitch == 0f)
                 Pitch = Mathf.MoveTowards(Pitch, 0f, turnRate * deltaTime);
+
+            // Небольшой вертикальный коридор ±AltitudeLimit для иллюзии объёма полёта.
+            float verticalInput = hasPilot && !orbitVelocity.HasValue && !RouteActive ? -command.Pitch : 0f;
+            float pitchClimb = -Mathf.Sin(Pitch * Mathf.Deg2Rad) * (Mathf.Abs(localVelocity.y) * .45f + 1.2f);
+            float climbRate = pitchClimb + verticalInput * 2.2f;
+            if (Mathf.Abs(climbRate) > .01f)
+                Altitude = Mathf.Clamp(Altitude + climbRate * deltaTime, -AltitudeLimit, AltitudeLimit);
+            else
+                Altitude = Mathf.MoveTowards(Altitude, 0f, .25f * deltaTime);
 
             float yawRate = Mathf.DeltaAngle(previousHeading, Heading) / deltaTime;
             float bankTarget = -maxBank * Mathf.Clamp(yawRate / turnRate, -1f, 1f);

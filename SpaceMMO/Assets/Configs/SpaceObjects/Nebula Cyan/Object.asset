@@ -1,0 +1,44 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ea2ba3f67dd27794b8661332a747e2b6, type: 3}
+  m_Name: Object
+  m_EditorClassIdentifier: Assembly-CSharp::SpaceMMO.SpaceObjectDefinition
+  id: a554dd687f3d4d9d9423f81865757b45
+  displayName: "\u0422\u0443\u043C\u0430\u043D\u043D\u043E\u0441\u0442\u044C (\u0433\u043E\u043B\u0443\u0431\u0430\u044F)"
+  description: "\u041E\u0431\u044A\u0451\u043C\u043D\u0430\u044F \u043A\u043E\u0441\u043C\u0438\u0447\u0435\u0441\u043A\u0430\u044F
+    \u0442\u0443\u043C\u0430\u043D\u043D\u043E\u0441\u0442\u044C \u043D\u0430 \u0434\u0430\u043B\u044C\u043D\u0435\u043C
+    \u0441\u043B\u043E\u0435."
+  type: 10
+  faction: 2
+  customType: 
+  prefab: {fileID: 1290619389437647636, guid: 3c9c2d06e65fedb458c12dad5276d597, type: 3}
+  icon: {fileID: 0}
+  selectionRadius: 10
+  showOnMap: 0
+  radius: 42
+  physics: 0
+  isTrigger: 0
+  collisionRestitution: 0.25
+  spinSpeed: 0.4
+  spinAxis: {x: 0, y: 1, z: 0}
+  spinPhase: 0
+  gravity: 0
+  gravityStrength: 4
+  gravityRadius: 30
+  gravityFalloff: 2
+  gravityMaxAccel: 8
+  gravitySoftening: 2
+  gravityColor: {r: 0.3, g: 0.6, b: 1, a: 0.12}
+  backdrop: 1
+  elevation: -34
+  layer: 9
+  collisionColor: {r: 1, g: 0.8, b: 0.2, a: 0}

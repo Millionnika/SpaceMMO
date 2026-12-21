@@ -67,6 +67,7 @@ namespace SpaceMMO
                     Id = mob.Defense.Armor > 0 ? mob.Id : 0,
                     Position = mob.Orbit.Position,
                     Heading = mob.Orbit.Heading,
+                    Altitude = mob.Orbit.Altitude,
                     Lead = mob.Orbit.PredictPosition(travel),
                     Armor = mob.Defense.Armor,
                     Shield = mob.Defense.Shield

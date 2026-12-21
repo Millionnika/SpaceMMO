@@ -13,6 +13,9 @@ namespace SpaceMMO
         private Vector2 velocity;
         private bool offRoute;
         public float Heading { get; private set; }
+        public float Altitude { get; private set; }
+        private readonly float altitudePhase;
+        private const float AltitudeBand = 2.2f;
 
         public Vector2 Center => center;
         internal DroneOrbit At(Vector2 location) => new DroneOrbit(location, path,
@@ -28,6 +31,7 @@ namespace SpaceMMO
             this.radii = radii;
             angularSpeed = 2f * Mathf.PI / period;
             Position = center + new Vector2(path.x, 0f);
+            altitudePhase = (center.x * 0.37f + center.y * 0.73f) % (2f * Mathf.PI);
         }
 
         public float Radius(byte preset) => radii[preset];
@@ -91,6 +95,8 @@ namespace SpaceMMO
             Vector2 facing = engaged ? offset : velocity;
             if (facing.sqrMagnitude > .0001f)
                 Heading = Mathf.MoveTowardsAngle(Heading, Mathf.Atan2(facing.x, facing.y) * Mathf.Rad2Deg, (mob != null ? mob.turnRate : fallback.turnRate) * dt);
+            float targetAlt = alive ? Mathf.Sin(time * .45f + altitudePhase) * AltitudeBand : 0f;
+            Altitude = Mathf.MoveTowards(Altitude, targetAlt, 1.5f * dt);
         }
 
         public Vector2 Steer(Vector2 shipPosition, float radius)

@@ -35,22 +35,15 @@ namespace SpaceMMO
 
             float parentScale = Mathf.Max(transform.lossyScale.x, 0.0001f);
             if (body.gravity && body.gravityRadius > 0)
-                CreateSphere("Зона гравитации", body.gravityRadius, body.gravityColor, transform, parentScale, targetLayer, 2999, 1.8f, 0.22f, 0.28f);
+                CreateSphere("Зона гравитации", body.gravityRadius, body.gravityColor, transform, parentScale, targetLayer, 2999, 1.4f, 0.45f, 0.28f);
             if (body.gravity && body.radius > 0)
             {
                 var atmoColor = body.gravityColor;
-                atmoColor.a = Mathf.Clamp(Mathf.Max(atmoColor.a * 3f, 0.58f), 0.4f, 0.85f);
-                CreateSphere("Атмосфера", body.radius * 1.18f, atmoColor, transform, parentScale, targetLayer, 3000, 1.6f, 0.45f, 0.24f);
+                atmoColor.a = Mathf.Clamp(Mathf.Max(atmoColor.a * 2.8f, 0.42f), 0.32f, 0.72f);
+                CreateSphere("Атмосфера", body.radius * 1.16f, atmoColor, transform, parentScale, targetLayer, 3000, 1.7f, 0.38f, 0.24f);
             }
-            if (body.physics && !body.backdrop && body.radius > 0)
-            {
-                var colColor = body.collisionColor;
-                if (colColor.a > 0.001f)
-                {
-                    colColor.a = Mathf.Max(colColor.a, 0.38f);
-                    CreateSphere("Зона столкновения", body.radius * 1.04f, colColor, transform, parentScale, targetLayer, 3001, 2.4f, 0.10f, 0.10f);
-                }
-            }
+            if (body.physics && !body.backdrop && body.radius > 0 && body.collisionColor.a > 0.001f)
+                CreateSphere("Зона столкновения", body.radius * 1.04f, body.collisionColor, transform, parentScale, targetLayer, 3001, 2.4f, 0.10f, 0.10f);
         }
 
         private static void SetLayerRecursively(GameObject root, int layer)

@@ -20,6 +20,8 @@ namespace SpaceMMO
             (kind == SectorKind.Object && definition && definition.Protected);
         public string Title => kind == SectorKind.Object && definition && !overrideName ? definition.displayName : title;
         public bool overrideName;
+        public bool overrideElevation;
+        public float elevation;
         public string category = "Декорация";
         public bool interactable;
         public bool Contains(Vector2 p, float distance) => (position - p).sqrMagnitude <= distance * distance;

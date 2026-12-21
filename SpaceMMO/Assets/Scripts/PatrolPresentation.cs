@@ -66,7 +66,7 @@ namespace SpaceMMO
                 lastIds[i] = mob.Id;
                 if (!alive) continue;
                 float yaw = mob.Heading + (i == 0 && customFirst ? 180f : 0f);
-                var point = new Vector3(mob.Position.x, model.position.y, mob.Position.y);
+                var point = new Vector3(mob.Position.x, mob.Altitude, mob.Position.y);
                 model.SetPositionAndRotation(Vector3.Lerp(model.position, point, t),
                     Quaternion.Slerp(model.rotation, Quaternion.Euler(0, yaw, 0), t));
             }

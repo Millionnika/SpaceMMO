@@ -119,13 +119,45 @@ namespace SpaceMMO
             EditorGUILayout.HelpBox("Полупрозрачные шары показывают зоны тел. Альфа канала — прозрачность: 0 — невидимый шар, меньше — еле заметный.",MessageType.None);
             Field("gravityColor","Цвет зоны гравитации","RGB — цвет шара, A — прозрачность.");
             Field("collisionColor","Цвет шара столкновений","RGB — цвет шара, A — прозрачность (0 — полностью прозрачный).");
-            EditorGUILayout.LabelField("Слои фона",EditorStyles.boldLabel);
-            EditorGUILayout.HelpBox("Грубина космоса: тело видно в тактическом виде, но корабль проходит сквозь него, и выбрать его целью нельзя.",MessageType.None);
+            EditorGUILayout.LabelField("Слои глубины и фона",EditorStyles.boldLabel);
+            EditorGUILayout.HelpBox("Корабли летают в плоскости Y = 0 (±2.5 км). Задайте высоту Y < 0 (ниже) или > 0 (выше), чтобы создать объёмную глубину.",MessageType.None);
+            Field("elevation","Слой по высоте Y, км","0 — плоскость кораблей, отрицательное — ниже на фоне, положительное — выше.");
+            var elevationProp = so.FindProperty("elevation");
+            var layerProp = so.FindProperty("layer");
+            var backdropProp = so.FindProperty("backdrop");
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                if (GUILayout.Button("Плоскость (0)"))
+                {
+                    elevationProp.floatValue = 0f;
+                    backdropProp.boolValue = false;
+                    layerProp.intValue = 0;
+                }
+                if (GUILayout.Button("Ниже (-18)"))
+                {
+                    elevationProp.floatValue = -18f;
+                    backdropProp.boolValue = true;
+                    int b = LayerMask.NameToLayer(SpaceBody.BackdropLayer);
+                    if (b >= 0) layerProp.intValue = b;
+                }
+                if (GUILayout.Button("Фон (-40)"))
+                {
+                    elevationProp.floatValue = -40f;
+                    backdropProp.boolValue = true;
+                    int b = LayerMask.NameToLayer(SpaceBody.BackdropLayer);
+                    if (b >= 0) layerProp.intValue = b;
+                }
+                if (GUILayout.Button("Выше (+10)"))
+                {
+                    elevationProp.floatValue = 10f;
+                    backdropProp.boolValue = true;
+                    int b = LayerMask.NameToLayer(SpaceBody.BackdropLayer);
+                    if (b >= 0) layerProp.intValue = b;
+                }
+            }
             Field("backdrop","Слой фона","Визуальное тело без взаимодействия: проходит насквозь, цель выбрать нельзя.");
             EditorGUILayout.LabelField("Игровой слой",EditorStyles.boldLabel);
             EditorGUILayout.HelpBox("Слой GameObject в рантайме. При включённой галочке «Слой фона» принудительно ставится Backdrop.",MessageType.None);
-            var layerProp = so.FindProperty("layer");
-            var backdropProp = so.FindProperty("backdrop");
             layerProp.intValue = EditorGUILayout.LayerField(new GUIContent("Игровой слой","Слой объекта в рантайме (Default, Backdrop и др.)"),layerProp.intValue);
             using (new EditorGUILayout.HorizontalScope())
             {

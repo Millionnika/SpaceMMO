@@ -101,6 +101,10 @@ namespace SpaceMMO
                 sectorSun.transform.rotation = Quaternion.Euler(sector.sunAngles.x,sector.sunAngles.y,0);
             }
             RenderSettings.skybox = sector.skybox;
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(.22f, .44f, .64f, 1f);
+            RenderSettings.ambientEquatorColor = new Color(.18f, .24f, .38f, 1f);
+            RenderSettings.ambientGroundColor = new Color(.28f, .15f, .24f, 1f);
             foreach (var cam in new[] { flightCamera,windowCamera })
             {
                 if (!cam) continue;
@@ -118,7 +122,8 @@ namespace SpaceMMO
                 if (prefab) station = Instantiate(prefab).transform;
                 else if (used) station = Instantiate(berth);
                 else { station = berth; used = true; }
-                station.position = new Vector3(point.position.x,berth.position.y,point.position.y);
+                float yElevation = point.overrideElevation ? point.elevation : (point.definition ? point.definition.elevation : 0f);
+                station.position = new Vector3(point.position.x, prefab ? yElevation : berth.position.y + yElevation, point.position.y);
                 station.name = point.Title;
                 var body = ApplyBodyPhysics(station, point);
                 if (body) spawned.Add(body);
@@ -429,7 +434,8 @@ namespace SpaceMMO
             overview.Configure(patrolTypes, startingDefense, startingDefense != null ? startingMob.displayName : null, inventoryFont, startingMob?.icon);
             patrolPresentation = new PatrolPresentation(transform, drone, reserveDrone, targetIndicator.transform,
                 patrolCenters);
-            flightFarClip = flightCamera.farClipPlane;
+            flightFarClip = Mathf.Max(flightCamera.farClipPlane, 320f);
+            flightCamera.farClipPlane = flightFarClip;
             sectorFarClip = Mathf.Max(flightFarClip, sector.size.magnitude);
             if (windowCamera != null)
                 windowCamera.farClipPlane = Mathf.Max(windowCamera.farClipPlane, sectorFarClip);
@@ -667,7 +673,7 @@ namespace SpaceMMO
             bool navigating = piloting && !sight;
             bool usePointer = navigating && (tacticalView || cursorReleased || keyboard?.leftAltKey.isPressed == true ||
                 keyboard?.rightAltKey.isPressed == true || keyboard?.shiftKey.isPressed == true);
-            network.LocalCommand = navigating ? ReadPilotCommand(axes, mouse, usePointer, snapshot.Docked) : default;
+            network.LocalCommand = navigating ? ReadPilotCommand(axes, keyboard, mouse, usePointer, snapshot.Docked) : default;
             if (sight)
                 UpdateGunnerControls(keyboard, cursorCaptured ? mouse : null);
             else if (piloting || gunning)
@@ -686,15 +692,19 @@ namespace SpaceMMO
             network.LocalHeading = player.transform.localEulerAngles.y;
         }
 
-        private PilotCommand ReadPilotCommand(Vector2 axes, Mouse mouse, bool usePointer, bool docked)
+        private PilotCommand ReadPilotCommand(Vector2 axes, Keyboard keyboard, Mouse mouse, bool usePointer, bool docked)
         {
             bool capture = !usePointer;
             bool captureChanged = cursorCaptured != capture;
             if (captureChanged)
                 SetCursorCaptured(capture);
 
+            float verticalKey = keyboard != null
+                ? Axis(keyboard.cKey.isPressed, keyboard.qKey.isPressed)
+                : 0f;
+
             if (usePointer || captureChanged || mouse == null || docked)
-                pilotLookRate = Vector2.zero;
+                pilotLookRate = new Vector2(0f, verticalKey * .45f);
             else
             {
                 float seconds = Mathf.Max(Time.unscaledDeltaTime, .001f);
@@ -704,6 +714,8 @@ namespace SpaceMMO
                 pilotLookRate = Vector2.Lerp(pilotLookRate, target, 1f - Mathf.Exp(-24f * seconds));
                 if (pilotLookRate.sqrMagnitude < .0004f)
                     pilotLookRate = Vector2.zero;
+                if (verticalKey != 0f)
+                    pilotLookRate.y = verticalKey * .65f;
             }
             return new PilotCommand(axes.y, pilotLookRate.x, axes.x, pilotLookRate.y);
         }
@@ -900,7 +912,7 @@ namespace SpaceMMO
         {
             if (!ready || dedicated) return;
             var state = network.Snapshot;
-            Vector3 position = new Vector3(state.Position.x, 0f, state.Position.y);
+            Vector3 position = new Vector3(state.Position.x, state.Altitude, state.Position.y);
             Quaternion rotation = Quaternion.Euler(0f, state.Heading, 0f) * Quaternion.Euler(state.Pitch, 0f, state.Bank);
             float blend = 1f - Mathf.Exp(-18f * Time.deltaTime);
             if (respawns != state.Respawns)
@@ -918,7 +930,7 @@ namespace SpaceMMO
             if (sight)
                 UpdateGunCamera();
             else
-                flightCamera.transform.position = ship.position + cameraOffset;
+                flightCamera.transform.position = new Vector3(ship.position.x, 0f, ship.position.z) + cameraOffset;
             fleetView.Draw(network, blend);
             traffic.Draw(state.SectorTime);
             displayedContacts.Update(state);

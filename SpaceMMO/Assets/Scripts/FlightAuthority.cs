@@ -465,6 +465,7 @@ namespace SpaceMMO
     internal struct FlightSnapshot
     {
         public Vector2 Position;
+        public float Altitude;
         public float Heading;
         public float Pitch;
         public float Bank;

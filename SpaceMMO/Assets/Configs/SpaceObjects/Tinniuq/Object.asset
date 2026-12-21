@@ -35,7 +35,8 @@ MonoBehaviour:
   gravityFalloff: 2
   gravityMaxAccel: 8
   gravitySoftening: 2
-  gravityColor: {r: 0.3, g: 0.6, b: 1, a: 0.16}
+  gravityColor: {r: 0.28, g: 0.62, b: 1, a: 0.11}
   backdrop: 0
+  elevation: 0
   layer: 0
-  collisionColor: {r: 1, g: 0.8, b: 0.2, a: 0.35}
+  collisionColor: {r: 1, g: 0.8, b: 0.2, a: 0.32}

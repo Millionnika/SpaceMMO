@@ -18,6 +18,7 @@ namespace SpaceMMO
         public uint Id;
         public Vector2 Position, Lead;
         public float Heading;
+        public float Altitude;
         public int Armor, Shield;
     }
 

@@ -49,7 +49,8 @@ namespace SpaceMMO
                     rail.End = new Vector2(position.x, position.z);
                 Vector2 point = Vector2.Lerp(rail.Origin, rail.End, progress);
                 Vector2 direction = rail.End - rail.Origin;
-                projectile.SetPositionAndRotation(new Vector3(point.x, Mathf.Lerp(1.2f, .25f, incoming ? 1f - progress : progress), point.y),
+                float y = Mathf.Lerp(position.y + .4f, .25f, incoming ? 1f - progress : progress);
+                projectile.SetPositionAndRotation(new Vector3(point.x, y, point.y),
                     Quaternion.Euler(0, Mathf.Atan2(direction.x, direction.y) * Mathf.Rad2Deg, 0));
             }
         }
