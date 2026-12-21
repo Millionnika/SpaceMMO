@@ -18,13 +18,14 @@ MonoBehaviour:
   offers:
   - {fileID: 11400000, guid: c1457d32b152a6d49945d44ca8caf0df, type: 2}
   - {fileID: 11400000, guid: a09689b64d3d9e540aaf1ff507b699ee, type: 2}
+  - {fileID: 11400000, guid: 74d5418ed9ce45e4883ecdf8603ee1be, type: 2}
   - {fileID: 11400000, guid: 42cd39255c6251e4291dbb3114e24edf, type: 2}
   - {fileID: 11400000, guid: efbf2c5f1eb544745a7f16af4709e823, type: 2}
   - {fileID: 11400000, guid: f5aa140bafa3fea40ab0a42c610f6972, type: 2}
   - {fileID: 11400000, guid: 941061f4422187f4b917d9a5a0559a5b, type: 2}
   - {fileID: 11400000, guid: daae3af4be88a2e42848f94f54e67fde, type: 2}
   slots: 24
-  scrapPerSlot: 5
+  scrapPerSlot: 17
   credits: 100
   goldChance: 25
   minGold: 2

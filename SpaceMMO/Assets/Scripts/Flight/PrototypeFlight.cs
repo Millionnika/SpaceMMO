@@ -660,6 +660,13 @@ namespace SpaceMMO
                 combatAudio, railShotClip, missileShotClip, missilePrefab);
             overview.ConfigureWeapons(railguns.Length);
             overview.Configure(patrolTypes, startingDefense, startingDefense != null ? startingMob.displayName : null, inventoryFont, startingMob?.icon);
+            targetIndicator.transform.SetParent(transform, true);
+            targetIndicator.SetActive(false);
+            if (targetIndicator.TryGetComponent<LineRenderer>(out var targetRing))
+            {
+                targetRing.startWidth = targetRing.endWidth = 0.045f;
+                targetRing.startColor = targetRing.endColor = new Color(0.35f, 0.92f, 1.0f, 0.72f);
+            }
             patrolPresentation = new PatrolPresentation(transform, drone, reserveDrone, targetIndicator.transform,
                 patrolCenters, explosionPrefab, patrolTypes, startingDefense, patrolShipVariants);
             flightFarClip = Mathf.Max(flightCamera.farClipPlane, 320f);
@@ -931,6 +938,16 @@ namespace SpaceMMO
                 }
                 var flight = network.Snapshot;
                 bool helm = network.HasLocalSeat && !flight.Docked;
+                if (mouse != null)
+                {
+                    float wheel = mouse.scroll.ReadValue().y;
+                    if (wheel != 0f)
+                        sectorMap.Zoom(mouse.position.ReadValue(), wheel);
+                    if (mouse.rightButton.isPressed || mouse.middleButton.isPressed)
+                        sectorMap.Pan(mouse.delta.ReadValue());
+                }
+                if (keyboard?.rKey.wasPressedThisFrame == true)
+                    sectorMap.ResetView();
                 if (helm && mouse != null && mouse.leftButton.wasPressedThisFrame &&
                     sectorMap.TryDestination(mouse.position.ReadValue(), out Vector2 destination))
                 {
@@ -1113,11 +1130,11 @@ namespace SpaceMMO
                     float along = Vector3.Dot(center - ray.origin, ray.direction);
                     if (along <= 0f || along > gunRange * 1.15f) continue;
                     Vector3 closest = ray.origin + ray.direction * along;
-                    float hitR = Mathf.Clamp(along * 0.055f, 1.25f, 2.3f);
+                    float hitR = Mathf.Clamp(along * 0.026f, 0.72f, 1.15f);
                     if ((closest - center).sqrMagnitude <= hitR * hitR && along < bestAlongRay)
                     {
                         bestAlongRay = along;
-                        aimPoint = center;
+                        aimPoint = closest;
                     }
                     Vector3 leadCenter = new Vector3(mob.Lead.x, mob.Altitude, mob.Lead.y);
                     float leadAlong = Vector3.Dot(leadCenter - ray.origin, ray.direction);
@@ -1127,7 +1144,7 @@ namespace SpaceMMO
                         if ((leadClosest - leadCenter).sqrMagnitude <= hitR * hitR && leadAlong < bestAlongRay)
                         {
                             bestAlongRay = leadAlong;
-                            aimPoint = leadCenter;
+                            aimPoint = leadClosest;
                         }
                     }
                 }
@@ -1158,8 +1175,11 @@ namespace SpaceMMO
                         overview.Scroll(ptr, wheel);
                     else if (minimap.ContainsMap(ptr))
                         minimap.Zoom(ptr, wheel);
-                    else if (piloting && tacticalView && !sight)
-                        targetOrthoSize = Mathf.Clamp(targetOrthoSize - wheel * 0.015f, 7f, 44f);
+                    else if ((tacticalView || gunning) && !sight)
+                    {
+                        float notches = Mathf.Abs(wheel) > 10f ? wheel / 120f : wheel;
+                        targetOrthoSize = Mathf.Clamp(targetOrthoSize - notches * 2.8f, 6f, 54f);
+                    }
                 }
             }
             if (mouse != null && mouse.rightButton.wasPressedThisFrame)
@@ -1337,8 +1357,8 @@ namespace SpaceMMO
             {
                 Vector3 shipCenter = ship.TransformPoint(shipVisualCenterLocal);
                 flightCamera.transform.position = new Vector3(shipCenter.x, shipCenter.y * 0.65f, shipCenter.z) + cameraOffset;
-                if (tacticalView && targetOrthoSize > 1f)
-                    flightCamera.orthographicSize = Mathf.Lerp(flightCamera.orthographicSize, targetOrthoSize, 1f - Mathf.Exp(-12f * Time.deltaTime));
+                if (flightCamera.orthographic && targetOrthoSize > 1f)
+                    flightCamera.orthographicSize = Mathf.Lerp(flightCamera.orthographicSize, targetOrthoSize, 1f - Mathf.Exp(-14f * Time.deltaTime));
             }
             if (rangeRing != null)
             {
@@ -1366,9 +1386,18 @@ namespace SpaceMMO
             minimap.ShowDefense(state, shipDefense);
             if (!network.IsRemoteClient || network.Synced) minimap.ShowLoot(state, inventoryFont);
             Transform targetModel = target == 0 ? null : patrolPresentation.Model(target - 1);
-            if (target != 0 && targetIndicator.transform.parent != targetModel)
-                targetIndicator.transform.SetParent(targetModel, false);
-            targetIndicator.SetActive(target != 0);
+            targetIndicator.SetActive(target != 0 && targetModel != null);
+            if (target != 0 && targetModel != null)
+            {
+                Camera viewCam = (!gunning && !sight && !tacticalView && windowCamera != null && windowCamera.enabled)
+                    ? windowCamera
+                    : flightCamera;
+                Quaternion ringRot = viewCam != null
+                    ? viewCam.transform.rotation * Quaternion.Euler(90f, 0f, 0f)
+                    : Quaternion.identity;
+                targetIndicator.transform.SetPositionAndRotation(targetModel.position, ringRot);
+                targetIndicator.transform.localScale = Vector3.one * 1.25f;
+            }
             bool expanded = overview.Preview.Expanded;
             overview.Preview.Display(target, targetModel, overview.ContactName(target), inventoryFont, atStore || inventory.Open || menu.Open || sight || sectorMap?.Open == true);
             if (gunning && expanded != overview.Preview.Expanded)
@@ -1376,7 +1405,7 @@ namespace SpaceMMO
             for (int i = 0; i < leadMarkers.Length; i++)
             {
                 ref var mob = ref state.Contacts.Mobs[i];
-                ShowLead(leadMarkers[i], mob.Lead, mob.Position, state, mob.Id != 0);
+                ShowLead(leadMarkers[i], mob.Lead, mob.Position, mob.Altitude, state, mob.Id != 0);
             }
             exteriorLayout?.AimWeapons(state, sight, Quaternion.Euler(gunPitch, gunYaw, 0f), ship, Time.deltaTime);
             Vector3 muzzleWorld = exteriorLayout != null && exteriorLayout.turretMount != null
@@ -1408,13 +1437,18 @@ namespace SpaceMMO
             flightCamera.transform.SetPositionAndRotation(camPos, aimRot);
         }
 
-        private void ShowLead(GameObject marker, Vector2 lead, Vector2 target, FlightSnapshot state, bool alive)
+        private void ShowLead(GameObject marker, Vector2 lead, Vector2 target, float altitude, FlightSnapshot state, bool alive)
         {
             bool visible = alive && sight &&
                 (target - state.Position).sqrMagnitude <= gunRange * gunRange;
             marker.SetActive(visible);
             if (visible)
-                marker.transform.position = new Vector3(lead.x, 0.03f, lead.y);
+            {
+                Quaternion rot = flightCamera != null
+                    ? flightCamera.transform.rotation * Quaternion.Euler(90f, 0f, 0f)
+                    : Quaternion.identity;
+                marker.transform.SetPositionAndRotation(new Vector3(lead.x, altitude, lead.y), rot);
+            }
         }
 
         private void UpdateCrew(float blend)

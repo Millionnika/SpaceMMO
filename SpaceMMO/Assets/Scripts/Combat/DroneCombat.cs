@@ -93,7 +93,18 @@ namespace SpaceMMO
             ShotAge += dt;
             if (ShotId != 0 && previousAge < flightTime && ShotAge >= flightTime && willHit)
             {
-                Hit(shotTarget, damage);
+                bool manualMissile = weapons != null && weapons.Length > 0 && weapons[0] != null && weapons[0].kind == WeaponKind.Missile;
+                if (manualMissile)
+                {
+                    Hit(shotTarget, damage);
+                }
+                else if (sector.TryGetLiving(shotTarget, out var manualVictim))
+                {
+                    Vector3 shotPoint = new(ShotEnd.x, ShotEndY, ShotEnd.y);
+                    Vector3 livePoint = new(manualVictim.Orbit.Position.x, manualVictim.Orbit.Altitude, manualVictim.Orbit.Position.y);
+                    if ((shotPoint - livePoint).sqrMagnitude <= 2.15f * 2.15f)
+                        Hit(shotTarget, damage);
+                }
             }
 
             float yaw = heading * Mathf.Deg2Rad;
@@ -106,7 +117,11 @@ namespace SpaceMMO
                 rail.Age += dt;
                 if (impacts[i] != 0 && rail.Age >= config.travel)
                 {
-                    Hit(impacts[i], config.damage);
+                    if (config.kind == WeaponKind.Missile)
+                        Hit(impacts[i], config.damage);
+                    else if (sector.TryGetLiving(impacts[i], out var impactVictim) &&
+                        (impactVictim.Orbit.Position - rail.End).sqrMagnitude <= 2.15f * 2.15f)
+                        Hit(impacts[i], config.damage);
                     impacts[i] = 0;
                 }
                 if (!rail.Armed || !sector.TryGetLiving(rail.Target, out var victim) ||

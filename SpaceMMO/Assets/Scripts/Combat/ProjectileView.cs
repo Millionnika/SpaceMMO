@@ -36,6 +36,7 @@ namespace SpaceMMO
         private readonly Vector3[] cachedStart3D;
         private readonly Vector3[] cachedLaunchDir;
         private readonly bool[] wasVisible;
+        private readonly bool[] wasHitShot;
         private readonly Transform[][] missileSalvos;
         private readonly Transform[] manualSalvo;
         private readonly float[] railAges;
@@ -50,6 +51,7 @@ namespace SpaceMMO
         private int displayedShot;
         private float shellAge;
         private bool wasManualVisible;
+        private bool wasManualHit;
         private Vector3 lastManualEnd;
         private Vector3 cachedManualStart3D;
         private Vector3 cachedManualDir = Vector3.forward;
@@ -75,6 +77,7 @@ namespace SpaceMMO
             cachedStart3D = new Vector3[total];
             cachedLaunchDir = new Vector3[total];
             wasVisible = new bool[total];
+            wasHitShot = new bool[total];
             missileSalvos = new Transform[railguns.Length][];
             railAges = new float[total];
             lastShots = new int[total];
@@ -399,9 +402,25 @@ namespace SpaceMMO
                     }
                 }
 
-                if (wasVisible[i] && !visible)
+                if (wasVisible[i] && !visible && wasHitShot[i])
                     impacts.Spawn(lastRailEnd[i], isMissile ? 1.85f : 0.95f * boltScale, boltColor);
                 wasVisible[i] = visible;
+                if (visible)
+                {
+                    if (incoming || isMissile)
+                    {
+                        wasHitShot[i] = rail.Target != 0;
+                    }
+                    else if (rail.Target != 0)
+                    {
+                        int hitRow = state.Contacts.Row(rail.Target);
+                        wasHitShot[i] = hitRow > 0 && (state.Contacts.Mobs[hitRow - 1].Position - rail.End).sqrMagnitude <= 2.25f * 2.25f;
+                    }
+                    else
+                    {
+                        wasHitShot[i] = false;
+                    }
+                }
 
                 if (newShot && !incoming && audio != null)
                 {
@@ -499,9 +518,24 @@ namespace SpaceMMO
                 shellAge = Mathf.Max(state.ShotAge, shellAge + Time.deltaTime);
 
             bool visible = displayedShot != 0 && shellAge < state.ShotFlightTime && state.ShotFlightTime > .001f;
-            if (wasManualVisible && !visible)
+            if (wasManualVisible && !visible && wasManualHit)
                 impacts.Spawn(lastManualEnd, asMissileSalvo ? 1.85f : 1.0f * boltScale, boltColor);
             wasManualVisible = visible;
+            if (visible)
+            {
+                if (asMissileSalvo) wasManualHit = true;
+                else
+                {
+                    wasManualHit = false;
+                    var mobs = state.Contacts.Mobs;
+                    for (int m = 0; m < mobs.Length; m++)
+                    {
+                        if (mobs[m].Id == 0) continue;
+                        Vector3 mp = new(mobs[m].Position.x, mobs[m].Altitude, mobs[m].Position.y);
+                        if ((mp - lastManualEnd).sqrMagnitude <= 2.25f * 2.25f) { wasManualHit = true; break; }
+                    }
+                }
+            }
 
             if (newShot && audio != null)
                 audio.Play(asMissileSalvo ? missileClip : fallbackShotClip, asMissileSalvo ? 0.42f : 0.34f);

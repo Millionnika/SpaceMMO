@@ -1,5 +1,22 @@
 # Журнал версий SpaceMMO
 
+## v0.3.4 — 2026-12-21
+- **Зум в изометрии (`V`) и на карте сектора (`M`)**:
+  - `PrototypeFlight.cs`: нормализован ввод колёсика мыши (`±1` в Input System и `±120` на Windows), зум работает плавно в `tacticalView` и `gunning` (`targetOrthoSize = 6..54`, проверено `23.0 -> 20.20`).
+  - `SectorMap.cs` и `PrototypeFlight.cs`: добавлены зум колёсиком к курсору (`0.75x..4.50x`), панорамирование ПКМ/СКМ, сброс (`R`), маска вьюпорта `RectMask2D` и безопасный `Dispose()`.
+- **Индикатор цели и упреждения (`Target Lock` / `Lead`)**:
+  - `PrototypeFlight.cs`: кольцо выделения цели и маркеры упреждения теперь разворачиваются к активной камере и выставляются на реальную высоту цели `mob.Altitude` вместо плоского горизонтального кольца.
+- **Честная регистрация попаданий**:
+  - `PrototypeFlight.cs`, `FlightAuthority.cs`, `DroneCombat.cs`, `ProjectileView.cs`: уменьшен автозахват в ручном прицеле (`hitR 0.72..1.15`, `AimAssistRadius = 1.15`), в момент подлёта рельсотронных снарядов (ручных и авто) проверяется реальная близость к живой цели (`<= 2.15`) — пролетевшие мимо снаряды больше не наносят фантомный урон и не взрываются в пустоте.
+- **3D-модели всех НПС и восстановление ссылок сцены**:
+  - `TestDrone.prefab` заменён с кубов-заглушек на 3D-корабль `spaceship_4` с форсажем `EngineThruster_Orange`.
+  - `PatrolPresentation.cs`: убран пропуск `i == 0` для второго корабля патруля (`Drone D-2` получает `spaceship_2` / Fox), добавлена нормализация масштаба всех `patrolShipVariants` по габаритам меша и убран лишний разворот `180°`.
+  - `OpenSpace.unity` и `StarterCargo.asset`: восстановлены стабильные ссылки `PrototypeFlight.cargoConfig -> StarterCargo.asset` и `shipDefense -> ShipDefense.asset` (`ЩИТ 100 / 100`).
+- **Облёт препятствий и ИИ НПС**:
+  - `SpaceBody.cs`: добавлен расчёт облёта твёрдых тел (`SteerAroundObstacles`).
+  - `ShipSimulation.cs` и `FlightAuthority.cs`: автопилот маршрута и орбиты/преследования теперь облетают станции, планеты и астероиды и не сбрасывают маршрут при лёгком касании.
+  - `DroneOrbit.cs` и `SectorPatrols.cs`: НПС в патруле и бою облетают препятствия, держат дистанцию с напарником и игроком, уходят в отрыв при падении щита ниже `22%` и не проходят сквозь твёрдые тела.
+
 ## v0.3.3 — 2026-12-21
 - **3D-модели орудий на кораблях и вылет снарядов из стволов**:
   - Созданы отдельные префабы орудий без коллайдеров с точками дульного среза `Muzzle`: [Weapon_Railgun_R.prefab](SpaceMMO/Assets/Prefabs/Weapons/Weapon_Railgun_R.prefab), [Weapon_Railgun_L.prefab](SpaceMMO/Assets/Prefabs/Weapons/Weapon_Railgun_L.prefab), [Weapon_Lance.prefab](SpaceMMO/Assets/Prefabs/Weapons/Weapon_Lance.prefab), [Weapon_MissilePod.prefab](SpaceMMO/Assets/Prefabs/Weapons/Weapon_MissilePod.prefab), а также [Projectile_Missile_EVE.prefab](SpaceMMO/Assets/Prefabs/Weapons/Projectile_Missile_EVE.prefab).

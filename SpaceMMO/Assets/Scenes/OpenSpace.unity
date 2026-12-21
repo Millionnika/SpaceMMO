@@ -2077,43 +2077,6 @@ Transform:
   - {fileID: 1191868098}
   m_Father: {fileID: 715485787}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &120517299
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 4a53c3d47c0302449b2e6b12b412ec73, type: 3}
-  m_Name: StarterCargo(Clone)
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceMMO.CargoConfig
-  initialCredits: 500
-  experience: 25
-  resalePercent: 60
-  offers:
-  - {fileID: 11400000, guid: c1457d32b152a6d49945d44ca8caf0df, type: 2}
-  - {fileID: 11400000, guid: a09689b64d3d9e540aaf1ff507b699ee, type: 2}
-  - {fileID: 11400000, guid: 74d5418ed9ce45e4883ecdf8603ee1be, type: 2}
-  - {fileID: 11400000, guid: 42cd39255c6251e4291dbb3114e24edf, type: 2}
-  - {fileID: 11400000, guid: efbf2c5f1eb544745a7f16af4709e823, type: 2}
-  - {fileID: 11400000, guid: f5aa140bafa3fea40ab0a42c610f6972, type: 2}
-  - {fileID: 11400000, guid: 941061f4422187f4b917d9a5a0559a5b, type: 2}
-  - {fileID: 11400000, guid: daae3af4be88a2e42848f94f54e67fde, type: 2}
-  slots: 24
-  scrapPerSlot: 17
-  credits: 100
-  goldChance: 25
-  minGold: 2
-  maxGold: 5
-  scrapPrice: 10
-  buyPrice: 15
-  speedBonus: 2
-  accelerationBonus: 2
-  repairPerPoint: 1
-  generatorSpeed: 0.5
-  generatorShield: 20
 --- !u!1 &126371535
 GameObject:
   m_ObjectHideFlags: 0
@@ -3750,7 +3713,7 @@ MonoBehaviour:
   lookSensitivity: 0.15
   consoleRange: 2.4
   droneDefense: {fileID: 11400000, guid: 3238ed1ecfe43f9478987321853b5283, type: 2}
-  shipDefense: {fileID: 1850650221}
+  shipDefense: {fileID: 11400000, guid: 75bf7c7c7c2abd647b875d79826d9f94, type: 2}
   shellDamage: 25
   gunRange: 16
   fireInterval: 1.15
@@ -3802,7 +3765,7 @@ MonoBehaviour:
   droneGun: {fileID: 11400000, guid: 8a8023e8c35451747a15d1da38a351bf, type: 2}
   alertRange: 9
   incomingMaterial: {fileID: 8345907924257396505, guid: 8a8023e8c35451747a15d1da38a351bf, type: 2}
-  cargoConfig: {fileID: 120517299}
+  cargoConfig: {fileID: 11400000, guid: 417eaeaa66176e74db56f45956866540, type: 2}
   railIcon: {fileID: 2800000, guid: 50a46bba5701ce74ab799167fe5eb295, type: 3}
   driveIcon: {fileID: 2800000, guid: 9a3c405b1a979c9429e25aaa83555097, type: 3}
   boosterIcon: {fileID: 2800000, guid: 10648a0f84df82f40a6c240936d8468b, type: 3}
@@ -27785,22 +27748,6 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1846831795}
   m_CullTransparentMesh: 1
---- !u!114 &1850650221
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: c539ce5677a532646b72d866fc9f566f, type: 3}
-  m_Name: ShipDefense(Clone)
-  m_EditorClassIdentifier: Assembly-CSharp::SpaceMMO.DefenseConfig
-  shield: 100
-  armor: 150
-  rechargeDelay: 5
-  rechargePerSecond: 8
 --- !u!1 &1854660387
 GameObject:
   m_ObjectHideFlags: 0

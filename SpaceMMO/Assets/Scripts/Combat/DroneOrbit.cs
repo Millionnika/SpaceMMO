@@ -91,7 +91,8 @@ namespace SpaceMMO
             velocity = new Vector2(-path.x * sine, path.y * cosine) * angularSpeed;
         }
 
-        public void StepMob(float time, float dt, MobDefinition mob, MobMotion fallback, Vector2 ship, bool engaged, bool alive, bool fleeing, float maxRange)
+        public void StepMob(float time, float dt, MobDefinition mob, MobMotion fallback, Vector2 ship, bool engaged, bool alive, bool fleeing, float maxRange,
+            SpaceBody[] bodies = null, Vector2? wingmanPos = null, float shieldFraction = 1f)
         {
             if (hitCooldown > 0f) hitCooldown -= dt;
             jinkPhase += dt * (Style == BehaviorStyle.Interceptor ? 2.4f : 1.5f);
@@ -103,6 +104,13 @@ namespace SpaceMMO
             float speed = mob != null ? mob.speed : fallback.speed;
             float acceleration = mob != null ? mob.acceleration : fallback.acceleration;
             var tactic = mob != null ? mob.tactic : fallback.tactic;
+
+            if (engaged && shieldFraction < 0.22f && Style != BehaviorStyle.Heavy && maneuver != Maneuver.BreakOff && hitCooldown <= 0f)
+            {
+                maneuver = Maneuver.BreakOff;
+                maneuverTimer = 2.1f;
+                targetAltitude = (NextRand() > .5f ? 1f : -1f) * AltitudeBand * 0.85f;
+            }
 
             maneuverTimer -= dt;
             if (maneuverTimer <= 0f)
@@ -127,15 +135,19 @@ namespace SpaceMMO
             }
 
             Vector2 home = PositionAt(time);
-            if (!alive || (!engaged && (!offRoute || Vector2.Distance(Position, home) <= speed * dt + .05f)))
+            if (!alive)
             {
                 SetTime(time);
-                if (!alive) targetAltitude = 0f;
+                targetAltitude = 0f;
             }
             else
             {
                 offRoute = true;
-                Vector2 desired = Vector2.ClampMagnitude(home - Position, 1f);
+                Vector2 toHome = home - Position;
+                Vector2 desired = toHome.sqrMagnitude > 0.04f ? toHome.normalized : tangent;
+                float moveSpeed = speed * 0.72f;
+                float sidePref = (seed & 1) == 0 ? 1f : -1f;
+
                 if (engaged)
                 {
                     float range = mob != null ? mob.preferredRange : fallback.preferredRange;
@@ -144,8 +156,7 @@ namespace SpaceMMO
 
                     if (maneuver == Maneuver.BreakOff || distance < range * .52f)
                     {
-                        float side = (seed & 1) == 0 ? 1f : -1f;
-                        desired = (-radial * .72f + tangent * (.68f * side)).normalized;
+                        desired = (-radial * .72f + tangent * (.68f * sidePref)).normalized;
                     }
                     else if (maneuver == Maneuver.EvadeJink)
                     {
@@ -163,18 +174,54 @@ namespace SpaceMMO
                         float dirSign = maneuver == Maneuver.FlankLeft ? -.6f : maneuver == Maneuver.FlankRight ? .6f : 0f;
                         desired = (radial * Mathf.Max(correction, .15f) + tangent * dirSign).normalized;
                     }
+                    float speedBoost = maneuver == Maneuver.EvadeJink || maneuver == Maneuver.BreakOff ? 1.18f : 1f;
+                    moveSpeed = speed * speedBoost;
                 }
+                else
+                {
+                    // Спокойное патрулирование с облётом препятствий и сохранением дистанции в звене.
+                    moveSpeed = Mathf.Min(speed * 0.78f, Mathf.Max(1.6f, toHome.magnitude * 0.85f));
+                }
+
                 if (fleeing && engaged)
                 {
                     desired = (-radial + tangent * .45f).normalized;
                     targetAltitude = AltitudeBand * .85f;
+                    moveSpeed = speed * 1.15f;
                 }
-                float speedBoost = maneuver == Maneuver.EvadeJink || maneuver == Maneuver.BreakOff ? 1.18f : 1f;
-                velocity = Vector2.MoveTowards(velocity, desired * (speed * speedBoost), acceleration * 1.25f * dt);
+
+                // Не прилипаем к напарнику и не сталкиваемся вплотную с игроком; облетаем астероиды, планеты и станции.
+                Vector2? avoidBuddy = wingmanPos;
+                float avoidRadius = wingmanPos.HasValue ? 3.4f : 0f;
+                if (engaged && distance < 4.5f)
+                {
+                    avoidBuddy = ship;
+                    avoidRadius = 3.2f;
+                }
+                desired = SpaceBody.SteerAroundObstacles(Position, desired, moveSpeed, 1.35f, bodies, avoidBuddy, avoidRadius, sidePref);
+
+                velocity = Vector2.MoveTowards(velocity, desired * moveSpeed, acceleration * 1.3f * dt);
                 Position += velocity * dt;
+
+                if (bodies != null)
+                {
+                    for (int b = 0; b < bodies.Length; b++)
+                    {
+                        var body = bodies[b];
+                        if (body == null || !body.IsSolid) continue;
+                        if (body.TryResolveCollision(Position, Altitude, 1.35f, out Vector2 resolvedPos, out Vector2 normal))
+                        {
+                            Position = resolvedPos;
+                            float inward = Vector2.Dot(velocity, normal);
+                            if (inward < 0f) velocity -= normal * inward;
+                        }
+                    }
+                }
             }
 
-            Vector2 facing = engaged && maneuver != Maneuver.BreakOff && maneuver != Maneuver.EvadeJink ? offset : velocity;
+            Vector2 facing = engaged && maneuver != Maneuver.BreakOff && maneuver != Maneuver.EvadeJink && distance < (maxRange > 0f ? maxRange * 1.15f : 22f)
+                ? offset
+                : velocity;
             if (facing.sqrMagnitude > .0001f)
                 Heading = Mathf.MoveTowardsAngle(Heading, Mathf.Atan2(facing.x, facing.y) * Mathf.Rad2Deg, (mob != null ? mob.turnRate : fallback.turnRate) * dt);
 

@@ -32,6 +32,7 @@ namespace SpaceMMO
             layout = definition;
             startingMob = firstMob;
             sector = new SectorPatrols(ids, positions, types, drone, reserveDrone, respawnDelay, startOrbit, startDefense, firstMob, motion, Combat.EnemyGun, Combat.AlertRange);
+            sector.SetBodies(bodies);
             SensorRange = sensorRange;
             Combat.Bind(sector, ShipId, firstMob);
             sector.Capture(Combat.FlightTime);
@@ -48,7 +49,11 @@ namespace SpaceMMO
         }
 
         /// <summary>Регистрирует космические тела сектора для столкновений и гравитации.</summary>
-        public void SetBodies(SpaceBody[] spaceBodies) => bodies = spaceBodies ?? System.Array.Empty<SpaceBody>();
+        public void SetBodies(SpaceBody[] spaceBodies)
+        {
+            bodies = spaceBodies ?? System.Array.Empty<SpaceBody>();
+            sector?.SetBodies(bodies);
+        }
 
         public void StepFleet(float dt, System.Collections.Generic.IReadOnlyList<FlightAuthority> fleet)
         {
@@ -131,7 +136,7 @@ namespace SpaceMMO
         public ulong Pilot { get; private set; } = NoPilot;
         public ulong Gunner { get; private set; } = NoPilot;
         public DroneCombat Combat { get; private set; }
-        public const float AimAssistRadius = 1.65f;
+        public const float AimAssistRadius = 1.15f;
 
         public void FireManual(ulong player, Vector2 aim, float aimY = 0f)
         {
@@ -145,7 +150,7 @@ namespace SpaceMMO
             uint target = 0;
             float maxErrSq = AimAssistRadius * AimAssistRadius;
             float best = maxErrSq;
-            Vector3 aim3D = new Vector3(aim.x, impactY, aim.y);
+            Vector3 aim3D = new Vector3(impact.x, impactY, impact.y);
             for (int i = 0; i < sector.Count; i++)
             {
                 var mob = sector[i];
@@ -164,8 +169,6 @@ namespace SpaceMMO
 
                 best = errSq;
                 target = mob.Id;
-                impact = bodyErrSq <= leadErrSq ? candidate.Position : lead;
-                impactY = candidate.Altitude;
             }
             Combat.Fire(origin, impact, target, impactY);
         }
@@ -441,11 +444,23 @@ namespace SpaceMMO
                     orbitVelocity = chaseMob.Orbit.Steer(Ship.Position, engageRadius);
                 }
             }
+            if (orbitVelocity.HasValue && orbitVelocity.Value.sqrMagnitude > 0.001f)
+            {
+                Vector2 steered = SpaceBody.SteerAroundObstacles(Ship.Position, orbitVelocity.Value, Ship.Speed, 1.35f, bodies);
+                orbitVelocity = steered * orbitVelocity.Value.magnitude;
+            }
+            Vector2? routeSteerDir = null;
+            if (!orbitVelocity.HasValue && Ship.RouteActive && Ship.Destination.HasValue)
+            {
+                Vector2 rawOffset = Ship.Destination.Value - Ship.Position;
+                if (rawOffset.sqrMagnitude > 0.01f)
+                    routeSteerDir = SpaceBody.SteerAroundObstacles(Ship.Position, rawOffset, Ship.Speed, 1.35f, bodies);
+            }
             Vector2 gravity = GravityPull();
             Ship.AddGravity(gravity);
             if (OrbitActive || Ship.RouteActive || Ship.Speed <= 0f)
                 brakingAfterTargetLoss = false;
-            Ship.Step(command, Pilot != NoPilot && !brakingAfterTargetLoss, deltaTime, orbitVelocity);
+            Ship.Step(command, Pilot != NoPilot && !brakingAfterTargetLoss, deltaTime, orbitVelocity, routeSteerDir);
             ResolveBodies();
             Combat.SetProtected(Protected);
         }
@@ -467,12 +482,13 @@ namespace SpaceMMO
         /// </summary>
         private void ResolveBodies()
         {
+            bool keepRoute = Ship.RouteActive && !manual.IsActive;
             for (int i = 0; i < bodies.Length; i++)
             {
                 var body = bodies[i];
                 if (!body.IsSolid) continue;
                 if (body.TryResolveCollision(Ship.Position, Ship.Altitude, 1.2f, out var resolvedPos, out var normal))
-                    Ship.Collide(resolvedPos, normal, body.Restitution);
+                    Ship.Collide(resolvedPos, normal, body.Restitution, !keepRoute);
             }
         }
 

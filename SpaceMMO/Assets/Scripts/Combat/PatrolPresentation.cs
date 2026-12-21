@@ -11,7 +11,6 @@ namespace SpaceMMO
         private readonly uint[] lastIds;
         private readonly float[] prevYaw, prevY, smoothYawRate, smoothClimbRate;
         private readonly GameObject explosionPrefab;
-        private bool customFirst;
 
         public PatrolPresentation(Transform parent, Transform first, Transform second, Transform indicator,
             Vector2[] centers, GameObject explosionPrefab = null, DefenseConfig[] patrolTypes = null, DefenseConfig firstDefense = null,
@@ -31,34 +30,45 @@ namespace SpaceMMO
             smoothYawRate = new float[total];
             smoothClimbRate = new float[total];
             firstModels[0] = first;
-            secondModels[0] = second;
-            int indicatorIndex = indicator.GetSiblingIndex();
-            for (int i = 0; i < centers.Length; i++)
-            {
-                if (i == 0) continue;
 
+            GameObject secondZero = variantPrefabs != null && variantPrefabs.Length > 1 ? variantPrefabs[1] : null;
+            if (secondZero != null)
+            {
+                second.gameObject.SetActive(false);
+                secondModels[0] = InstantiateNormalizedVariant(secondZero, second.position, root, 1.55f);
+            }
+            else
+            {
+                secondModels[0] = second;
+            }
+
+            int indicatorIndex = indicator != null && indicator.parent == first ? indicator.GetSiblingIndex() : -1;
+            for (int i = 1; i < centers.Length; i++)
+            {
                 GameObject customA = variantPrefabs != null && (i * 2) < variantPrefabs.Length ? variantPrefabs[i * 2] : null;
                 GameObject customB = variantPrefabs != null && (i * 2 + 1) < variantPrefabs.Length ? variantPrefabs[i * 2 + 1] : null;
+                float targetRadius = i < 3 ? 1.55f : i < 6 ? 2.05f : 2.75f;
+                float fallbackScale = i < 3 ? 1f : i < 6 ? 1.35f : 1.75f;
 
                 Transform firstModel;
                 if (customA != null)
-                    firstModel = Object.Instantiate(customA, first.position, customA.transform.rotation, root).transform;
+                    firstModel = InstantiateNormalizedVariant(customA, first.position, root, targetRadius);
                 else
                 {
                     firstModel = Object.Instantiate(first, root, true);
-                    if (indicator.parent == first)
+                    firstModel.localScale = first.localScale * fallbackScale;
+                    if (indicatorIndex >= 0 && indicatorIndex < firstModel.childCount)
                         firstModel.GetChild(indicatorIndex).gameObject.SetActive(false);
                 }
 
-                Transform secondModel = customB != null
-                    ? Object.Instantiate(customB, second.position, customB.transform.rotation, root).transform
-                    : Object.Instantiate(second, root, true);
-
-                float scale = i < 3 ? 1f : i < 6 ? 1.35f : 1.75f;
-                if (customA == null) firstModel.localScale = first.localScale * scale;
-                else firstModel.localScale = customA.transform.localScale * (i < 3 ? 1.8f : i < 6 ? 2.4f : 3.2f);
-                if (customB == null) secondModel.localScale = second.localScale * scale;
-                else secondModel.localScale = customB.transform.localScale * (i < 3 ? 1.8f : i < 6 ? 2.4f : 3.2f);
+                Transform secondModel;
+                if (customB != null)
+                    secondModel = InstantiateNormalizedVariant(customB, second.position, root, targetRadius);
+                else
+                {
+                    secondModel = Object.Instantiate(second, root, true);
+                    secondModel.localScale = second.localScale * fallbackScale;
+                }
 
                 firstModels[i] = firstModel;
                 secondModels[i] = secondModel;
@@ -73,16 +83,36 @@ namespace SpaceMMO
             }
         }
 
+        private static Transform InstantiateNormalizedVariant(GameObject prefab, Vector3 position, Transform parent, float targetRadius)
+        {
+            Transform model = Object.Instantiate(prefab, position, Quaternion.identity, parent).transform;
+            foreach (var col in model.GetComponentsInChildren<Collider>(true))
+                Object.Destroy(col);
+
+            Bounds bounds = new Bounds(model.position, Vector3.zero);
+            bool hasBounds = false;
+            foreach (var r in model.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r is ParticleSystemRenderer) continue;
+                if (!hasBounds) { bounds = r.bounds; hasBounds = true; }
+                else bounds.Encapsulate(r.bounds);
+            }
+            if (hasBounds)
+            {
+                float extent = Mathf.Max(bounds.extents.x, bounds.extents.y, bounds.extents.z);
+                if (extent > 0.01f)
+                    model.localScale *= targetRadius / extent;
+            }
+            return model;
+        }
+
         public int Count => firstModels.Length;
 
         public void ReplaceFirst(GameObject prefab, int shield = 40)
         {
             var template = firstModels[0];
             template.gameObject.SetActive(false);
-            var point = template.position;
-            firstModels[0] = Object.Instantiate(prefab, point,
-                prefab.transform.rotation, root).transform;
-            customFirst = true;
+            firstModels[0] = InstantiateNormalizedVariant(prefab, template.position, root, 1.55f);
             maxShields[0] = Mathf.Max(1, shield);
             shields[0] = ShipShieldEffect.Attach(firstModels[0], hostile: true, shield);
         }
@@ -117,7 +147,7 @@ namespace SpaceMMO
                     continue;
                 }
 
-                float yaw = mob.Heading + (i == 0 && customFirst ? 180f : 0f);
+                float yaw = mob.Heading;
                 if (!sameId)
                 {
                     prevYaw[i] = yaw;

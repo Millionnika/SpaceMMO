@@ -17,6 +17,9 @@ namespace SpaceMMO
         private readonly MobDefinition firstMob;
         private readonly MobMotion motion;
         private readonly float alertRange;
+        private SpaceBody[] bodies = System.Array.Empty<SpaceBody>();
+
+        public void SetBodies(SpaceBody[] spaceBodies) => bodies = spaceBodies ?? System.Array.Empty<SpaceBody>();
 
         public float Time { get; private set; }
         public MobState[] States { get; }
@@ -97,8 +100,13 @@ namespace SpaceMMO
                 var target = mob.Defense.Armor > 0 ? ChooseTarget(mob, settings, fleet) : null;
                 mob.Aggro = target?.ShipId ?? 0;
                 bool fleeing = settings != null && settings.fleeBelow > 0 && mob.Defense.Armor <= settings.armor * settings.fleeBelow * .01f;
+                int wingIdx = (index & 1) == 0 ? index + 1 : index - 1;
+                Vector2? wingPos = wingIdx >= 0 && wingIdx < mobs.Length && mobs[wingIdx].Defense.Armor > 0
+                    ? mobs[wingIdx].Orbit.Position
+                    : null;
+                float shieldPct = mob.Defense.MaxShield > 0 ? (float)mob.Defense.Shield / mob.Defense.MaxShield : 1f;
                 mob.Orbit.StepMob(Time, dt, settings, motion, target?.Ship.Position ?? default,
-                    target != null, mob.Defense.Armor > 0, fleeing, mob.Battery.MaxRange);
+                    target != null, mob.Defense.Armor > 0, fleeing, mob.Battery.MaxRange, bodies, wingPos, shieldPct);
                 mob.Battery.Step(Time, index, mob.Orbit.Position, fleeing ? null : target, fleet, random);
             }
         }

@@ -91,10 +91,10 @@ namespace SpaceMMO
         }
 
         /// <summary>Выталкивает корабль на поверхность тела и гасит/отражает нормальную скорость.</summary>
-        internal void Collide(Vector2 surfacePosition, Vector2 normal, float restitution)
+        internal void Collide(Vector2 surfacePosition, Vector2 normal, float restitution, bool cancelRoute = true)
         {
             Position = surfacePosition;
-            CancelRoute();
+            if (cancelRoute) CancelRoute();
             float radians = Heading * Mathf.Deg2Rad;
             var forward = new Vector2(Mathf.Sin(radians), Mathf.Cos(radians));
             var right = new Vector2(forward.y, -forward.x);
@@ -133,7 +133,7 @@ namespace SpaceMMO
         /// <summary>Добавляет ускорение от гравитации тел (вызывается из FlightAuthority).</summary>
         public void AddGravity(Vector2 acceleration) => gravityAccum += acceleration;
 
-        public void Step(PilotCommand command, bool hasPilot, float deltaTime, Vector2? orbitVelocity = null)
+        public void Step(PilotCommand command, bool hasPilot, float deltaTime, Vector2? orbitVelocity = null, Vector2? routeSteerDir = null)
         {
             if (hasPilot && command.IsActive)
                 CancelRoute();
@@ -164,7 +164,10 @@ namespace SpaceMMO
                 }
                 else
                 {
-                    float targetHeading = Mathf.Atan2(offset.x, offset.y) * Mathf.Rad2Deg;
+                    Vector2 desiredDir = routeSteerDir.HasValue && routeSteerDir.Value.sqrMagnitude > 0.001f
+                        ? routeSteerDir.Value.normalized
+                        : offset / distance;
+                    float targetHeading = Mathf.Atan2(desiredDir.x, desiredDir.y) * Mathf.Rad2Deg;
                     Heading = Mathf.MoveTowardsAngle(Heading, targetHeading, turnRate * deltaTime);
                     float headingError = Mathf.Abs(Mathf.DeltaAngle(Heading, targetHeading));
                     float turnSpeedFactor = Mathf.Lerp(RouteSpeedInTightTurn, 1f, 1f - headingError / 180f);
