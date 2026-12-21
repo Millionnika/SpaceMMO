@@ -47,9 +47,9 @@ namespace SpaceMMO
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1280,720);
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
-            prompt = Rect(root, "Dock hint", 0, 0, 400, 38);
+            prompt = Rect(root, "Dock hint", 0, 0, 380, 34);
             prompt.anchorMin = prompt.anchorMax = new Vector2(.5f, 0f);
-            prompt.anchoredPosition = new Vector2(0, 74);
+            prompt.anchoredPosition = new Vector2(0, 128);
             prompt.gameObject.AddComponent<Image>().color = EveUi.PanelBg;
             EveUi.AddBorder(prompt, EveUi.BorderHover, 1.4f);
             var hint = Text(prompt);

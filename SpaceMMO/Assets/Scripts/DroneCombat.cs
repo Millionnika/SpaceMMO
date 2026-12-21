@@ -40,6 +40,7 @@ namespace SpaceMMO
         public float Range => range;
         public Vector2 ShotOrigin { get; private set; }
         public Vector2 ShotEnd { get; private set; }
+        public float ShotEndY { get; private set; }
 
         public DroneCombat(DefenseConfig shipConfig, int damage, float range, float interval,
             float flightTime, RailgunConfig[] weapons, RailgunConfig enemyGun, float alertRange)
@@ -191,7 +192,7 @@ namespace SpaceMMO
                 Rails[i] = new RailState { Retarget = Rails[i].Retarget };
         }
 
-        public void Fire(Vector2 ship, Vector2 impact, uint target)
+        public void Fire(Vector2 ship, Vector2 impact, uint target, float impactY = 0f)
         {
             if (protectedArea || (ShotId != 0 && ShotAge < interval))
                 return;
@@ -201,6 +202,7 @@ namespace SpaceMMO
             shotTarget = target;
             willHit = sector.TryGetLiving(target, out var mob) && Lands(1, mob);
             ShotEnd = impact;
+            ShotEndY = impactY;
         }
     }
 }

@@ -120,6 +120,7 @@ namespace SpaceMMO
                 ShotFlightTime = combat.FlightTime,
                 ShotOrigin = combat.ShotOrigin,
                 ShotEnd = combat.ShotEnd,
+                ShotEndY = combat.ShotEndY,
                 DronesDestroyed = authority.DronesDestroyed
             };
         }
@@ -358,7 +359,8 @@ namespace SpaceMMO
         internal void SetAutoRetarget(bool active) => SendAction(ActionKind.AutoRetarget, new Vector2(active ? 1f : 0f, 0f));
         internal void ToggleRail(int index) => SendAction(ActionKind.ToggleRail, new Vector2(index, 0));
         internal void ToggleRailRetarget(int index) => SendAction(ActionKind.RailRetarget, new Vector2(index, 0));
-        internal void FireManual(Vector2 aim) => SendAction(ActionKind.FireManual, aim);
+        internal void FireManual(Vector2 aim, float aimY = 0f) =>
+            SendAction(ActionKind.FireManual, aim, (uint)Mathf.Clamp(Mathf.RoundToInt((aimY + 50f) * 500f), 0, ushort.MaxValue));
 
         private void SendAction(ActionKind kind, Vector2 point, uint targetId = 0)
         {
@@ -437,7 +439,7 @@ namespace SpaceMMO
                     authority.ToggleRailRetarget(sender, (int)point.x);
                     break;
                 case ActionKind.FireManual:
-                    authority.FireManual(sender, point);
+                    authority.FireManual(sender, point, targetId / 500f - 50f);
                     break;
             }
         }
@@ -645,6 +647,7 @@ namespace SpaceMMO
             writer.WriteValueSafe(state.ShotFlightTime);
             writer.WriteValueSafe(state.ShotOrigin);
             writer.WriteValueSafe(state.ShotEnd);
+            writer.WriteValueSafe(state.ShotEndY);
             writer.WriteValueSafe(state.DronesDestroyed);
             writer.WriteValueSafe(member.Partner != null);
             writer.WriteValueSafe(member.Partner?.Position ?? Vector2.zero);
@@ -767,6 +770,7 @@ namespace SpaceMMO
             reader.ReadValueSafe(out received.ShotFlightTime);
             reader.ReadValueSafe(out received.ShotOrigin);
             reader.ReadValueSafe(out received.ShotEnd);
+            reader.ReadValueSafe(out received.ShotEndY);
             reader.ReadValueSafe(out received.DronesDestroyed);
             reader.ReadValueSafe(out hasPartner);
             reader.ReadValueSafe(out Vector2 otherPosition);

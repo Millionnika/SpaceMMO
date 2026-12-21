@@ -152,7 +152,7 @@ namespace SpaceMMO
         {
             expanded = large;
             dragging = false;
-            panel.sizeDelta = large ? new Vector2(448, 308) : new Vector2(160, 128);
+            panel.sizeDelta = large ? new Vector2(448, 308) : new Vector2(212, 122);
         }
 
         private void OnDisable()

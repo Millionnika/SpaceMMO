@@ -1,38 +1,42 @@
+using System;
 using TMPro;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 namespace SpaceMMO
 {
     /// <summary>
-    /// Единая панель контекстных подсказок взаимодействия и горячих клавиш в стиле EVE-HUD.
-    /// Показывает табличку действия (как при стыковке у станции), режим управления и телеметрию высоты/скорости.
+    /// Компактный EVE HUD: кнопка [Меню] у миникарты, тонкая строка клавиш внизу и всплывающие подсказки взаимодействия.
+    /// Гарантирует читаемость шрифтов и рамок на любых разрешениях экрана.
     /// </summary>
     internal sealed class ControlHintsHud
     {
-        private static readonly Color Plate = new Color32(7, 17, 29, 232);
-        private static readonly Color Accent = new Color32(99, 236, 215, 255);
-        private static readonly Color SoftText = new Color32(215, 232, 245, 255);
-
+        private readonly Canvas canvas;
         private readonly RectTransform root;
         private readonly RectTransform actionPrompt;
         private readonly TMP_Text actionText;
         private readonly RectTransform bar;
         private readonly TMP_Text barText;
-        private readonly RectTransform telemetry;
-        private readonly TMP_Text telemetryText;
+        private readonly RectTransform menuBtn;
+        private readonly Image menuBg;
+        private readonly Image[] menuBorders;
+        private readonly TMP_Text menuText;
+        private readonly Image[] actionBorders, barBorders;
+        private readonly Action onMenuClick;
 
         private string lastAction = string.Empty;
         private string lastBar = string.Empty;
-        private int lastSpeedDec = -1;
-        private int lastAltDec = -999;
+        private float menuHover;
+        private float lastScale = -1f;
 
-        public ControlHintsHud(Transform parent, TMP_FontAsset font)
+        public ControlHintsHud(Transform parent, TMP_FontAsset font, Action onMenu)
         {
+            onMenuClick = onMenu;
             var go = new GameObject("Control Hints HUD", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
             root = go.GetComponent<RectTransform>();
             root.SetParent(parent, false);
-            var canvas = go.GetComponent<Canvas>();
+            canvas = go.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             canvas.sortingOrder = 480;
             var scaler = go.GetComponent<CanvasScaler>();
@@ -40,112 +44,121 @@ namespace SpaceMMO
             scaler.referenceResolution = new Vector2(1280, 720);
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
 
-            (actionPrompt, actionText) = CreatePlate("Interaction Prompt", new Vector2(.5f, 0f), new Vector2(0f, 112f), new Vector2(460f, 40f), font, 17);
+            (actionPrompt, actionText, actionBorders) = CreatePlate("Interaction Prompt", new Vector2(.5f, 0f), new Vector2(0f, 134f), new Vector2(440f, 34f), font, 15, EveUi.BorderHover);
             actionPrompt.gameObject.SetActive(false);
 
-            (bar, barText) = CreatePlate("Control Bar", new Vector2(.5f, 0f), new Vector2(0f, 20f), new Vector2(920f, 30f), font, 13);
-            (telemetry, telemetryText) = CreatePlate("Telemetry", new Vector2(.5f, 1f), new Vector2(0f, -20f), new Vector2(360f, 28f), font, 13);
-            EveUi.AddBorder(actionPrompt, EveUi.BorderHover, 1.3f);
-            EveUi.AddBorder(bar, EveUi.BorderIdle, 1f);
-            EveUi.AddBorder(telemetry, EveUi.BorderIdle, 1f);
-            Attach();
+            (bar, barText, barBorders) = CreatePlate("Control Bar", new Vector2(.5f, 0f), new Vector2(0f, 13f), new Vector2(760f, 22f), font, 11.5f, EveUi.BorderIdle);
+
+            // Кнопка «МЕНЮ» справа от компактной миникарты в левом верхнем углу (как в референсе EVE).
+            (menuBtn, menuText, menuBorders) = CreatePlate("Menu Button", new Vector2(0f, 1f), new Vector2(214f, -25f), new Vector2(78f, 26f), font, 12.5f, EveUi.BorderIdle);
+            menuText.text = "МЕНЮ";
+            menuBg = menuBtn.GetComponent<Image>();
+            menuBg.color = EveUi.ButtonIdle;
+            menuBg.raycastTarget = true;
+
+            actionPrompt.SetParent(root, false);
+            bar.SetParent(root, false);
+            menuBtn.SetParent(root, false);
         }
 
-        private static (RectTransform, TMP_Text) CreatePlate(string name, Vector2 anchor, Vector2 pos, Vector2 size, TMP_FontAsset font, int fontSize)
+        private static (RectTransform, TMP_Text, Image[]) CreatePlate(string name, Vector2 anchor, Vector2 pos, Vector2 size,
+            TMP_FontAsset font, float fontSize, Color borderColor)
         {
             var rect = new GameObject(name, typeof(RectTransform), typeof(Image)).GetComponent<RectTransform>();
-            rect.SetParent(null, false);
             rect.anchorMin = rect.anchorMax = anchor;
             rect.anchoredPosition = pos;
             rect.sizeDelta = size;
             var bg = rect.GetComponent<Image>();
-            bg.color = Plate;
+            bg.color = EveUi.PanelBg;
             bg.raycastTarget = false;
 
-            var line = new GameObject("Accent", typeof(RectTransform), typeof(Image)).GetComponent<RectTransform>();
-            line.SetParent(rect, false);
-            line.anchorMin = new Vector2(0f, 1f);
-            line.anchorMax = new Vector2(1f, 1f);
-            line.pivot = new Vector2(.5f, 1f);
-            line.anchoredPosition = Vector2.zero;
-            line.sizeDelta = new Vector2(0f, 2f);
-            var lineImg = line.GetComponent<Image>();
-            lineImg.color = Accent;
-            lineImg.raycastTarget = false;
+            var borders = EveUi.AddBorder(rect, borderColor, 2f);
 
             var text = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI)).GetComponent<TMP_Text>();
             text.rectTransform.SetParent(rect, false);
             text.rectTransform.anchorMin = Vector2.zero;
             text.rectTransform.anchorMax = Vector2.one;
-            text.rectTransform.offsetMin = new Vector2(10f, 2f);
-            text.rectTransform.offsetMax = new Vector2(-10f, -2f);
+            text.rectTransform.offsetMin = new Vector2(8f, 2f);
+            text.rectTransform.offsetMax = new Vector2(-8f, -2f);
             text.font = font;
             text.fontSize = fontSize;
-            text.color = SoftText;
+            text.enableAutoSizing = true;
+            text.fontSizeMax = fontSize;
+            text.fontSizeMin = 9f;
+            text.color = new Color(.88f, .94f, .98f);
             text.alignment = TextAlignmentOptions.Center;
             text.overflowMode = TextOverflowModes.Ellipsis;
             text.raycastTarget = false;
-            return (rect, text);
+            return (rect, text, borders);
         }
 
-        public void Attach()
+        private void EnsureCrispBorders()
         {
-            actionPrompt.SetParent(root, false);
-            bar.SetParent(root, false);
-            telemetry.SetParent(root, false);
+            float scale = Mathf.Max(canvas.scaleFactor, .25f);
+            if (Mathf.Approximately(scale, lastScale)) return;
+            lastScale = scale;
+            float t = Mathf.Max(2f, 1.8f / scale);
+            void Apply(Image[] b)
+            {
+                if (b == null || b.Length < 4) return;
+                b[0].rectTransform.sizeDelta = new Vector2(0f, t);
+                b[1].rectTransform.sizeDelta = new Vector2(0f, t);
+                b[2].rectTransform.sizeDelta = new Vector2(t, 0f);
+                b[3].rectTransform.sizeDelta = new Vector2(t, 0f);
+            }
+            Apply(actionBorders);
+            Apply(barBorders);
+            Apply(menuBorders);
         }
 
-        public void Update(bool visible, string interactionPrompt, bool piloting, bool gunning, bool sight, bool tacticalView,
-            float speed, float altitude)
+        public void Update(bool visible, string interactionPrompt, bool piloting, bool gunning, bool sight, bool tacticalView)
         {
             if (root.gameObject.activeSelf != visible)
                 root.gameObject.SetActive(visible);
             if (!visible) return;
 
+            EnsureCrispBorders();
+
+            var mouse = Mouse.current;
+            if (mouse != null && Cursor.lockState != CursorLockMode.Locked)
+            {
+                Vector2 ptr = mouse.position.ReadValue();
+                bool over = RectTransformUtility.RectangleContainsScreenPoint(menuBtn, ptr);
+                EveUi.AnimateButton(menuBtn, menuBg, menuBorders, menuText, over, mouse.leftButton.isPressed, true, false, ref menuHover);
+                if (over && mouse.leftButton.wasPressedThisFrame)
+                    onMenuClick?.Invoke();
+            }
+
             bool showAction = !string.IsNullOrEmpty(interactionPrompt);
             if (actionPrompt.gameObject.activeSelf != showAction)
                 actionPrompt.gameObject.SetActive(showAction);
-            if (showAction && lastAction != interactionPrompt)
-            {
-                lastAction = interactionPrompt;
-                actionText.text = interactionPrompt;
-            }
             if (showAction)
             {
-                float pulse = .985f + .015f * Mathf.Sin(Time.unscaledTime * 4f);
+                if (lastAction != interactionPrompt)
+                {
+                    lastAction = interactionPrompt;
+                    actionText.text = interactionPrompt;
+                }
+                float pulse = .988f + .012f * Mathf.Sin(Time.unscaledTime * 4f);
                 actionPrompt.localScale = Vector3.one * pulse;
             }
 
             string barMsg;
             if (sight)
-                barMsg = "<color=#63ECD7>[ЛКМ]</color> Выстрел   ·   <color=#63ECD7>[Space]</color> Автоогонь   ·   <color=#63ECD7>[Tab]</color> Цель   ·   <color=#63ECD7>[T]</color> Автозахват   ·   <color=#63ECD7>[G]</color> Выход   ·   <color=#63ECD7>[E]</color> Встать";
+                barMsg = "<color=#63ECD7>[ЛКМ]</color> Выстрел  ·  <color=#63ECD7>[Space]</color> Автоогонь  ·  <color=#63ECD7>[Tab]</color> Цель  ·  <color=#63ECD7>[G]</color> Выход  ·  <color=#63ECD7>[E]</color> Встать";
             else if (gunning)
-                barMsg = "<color=#63ECD7>[G]</color> Прицел   ·   <color=#63ECD7>[Space]</color> Автоогонь   ·   <color=#63ECD7>[Tab]</color> Цель   ·   <color=#63ECD7>[T]</color> Автозахват   ·   <color=#63ECD7>[E]</color> Встать";
+                barMsg = "<color=#63ECD7>[G]</color> Прицел  ·  <color=#63ECD7>[Space]</color> Автоогонь  ·  <color=#63ECD7>[Tab]</color> Цель  ·  <color=#63ECD7>[E]</color> Встать";
             else if (piloting && tacticalView)
-                barMsg = "<color=#63ECD7>[ЛКМ]</color> Курс / Цель   ·   <color=#63ECD7>[WASD]</color> Тяга/Стрейф   ·   <color=#63ECD7>[Q/C]</color> Высота   ·   <color=#63ECD7>[V]</color> Кабина   ·   <color=#63ECD7>[O / 1-3]</color> Орбита   ·   <color=#63ECD7>[M]</color> Карта   ·   <color=#63ECD7>[E]</color> Встать";
+                barMsg = "<color=#63ECD7>[ЛКМ]</color> Курс/Цель  ·  <color=#63ECD7>[WASD]</color> Тяга  ·  <color=#63ECD7>[Q/C]</color> Высота  ·  <color=#63ECD7>[V]</color> Кабина  ·  <color=#63ECD7>[O/1-3]</color> Орбита  ·  <color=#63ECD7>[M]</color> Карта  ·  <color=#63ECD7>[E]</color> Встать";
             else if (piloting)
-                barMsg = "<color=#63ECD7>[WASD]</color> Тяга/Стрейф   ·   <color=#63ECD7>[Мышь]</color> Курс/Наклон   ·   <color=#63ECD7>[Q/C]</color> Высота   ·   <color=#63ECD7>[X]</color> Выровнять   ·   <color=#63ECD7>[V]</color> Изометрия   ·   <color=#63ECD7>[G]</color> Прицел   ·   <color=#63ECD7>[E]</color> Встать";
+                barMsg = "<color=#63ECD7>[WASD]</color> Тяга  ·  <color=#63ECD7>[Мышь]</color> Курс  ·  <color=#63ECD7>[Q/C]</color> Высота  ·  <color=#63ECD7>[X]</color> Ровно  ·  <color=#63ECD7>[V]</color> Изометрия  ·  <color=#63ECD7>[G]</color> Прицел  ·  <color=#63ECD7>[E]</color> Встать";
             else
-                barMsg = "<color=#63ECD7>[WASD]</color> Ходьба   ·   <color=#63ECD7>[Мышь]</color> Обзор   ·   <color=#63ECD7>[E]</color> Сесть за пульт   ·   <color=#63ECD7>[I]</color> Трюм   ·   <color=#63ECD7>[M]</color> Карта   ·   <color=#63ECD7>[Esc]</color> Меню";
+                barMsg = "<color=#63ECD7>[WASD]</color> Ходьба  ·  <color=#63ECD7>[Мышь]</color> Обзор  ·  <color=#63ECD7>[E]</color> Сесть за пульт  ·  <color=#63ECD7>[I]</color> Трюм  ·  <color=#63ECD7>[M]</color> Карта  ·  <color=#63ECD7>[Esc]</color> Меню";
 
             if (lastBar != barMsg)
             {
                 lastBar = barMsg;
                 barText.text = barMsg;
-            }
-
-            bool showTelemetry = piloting || gunning;
-            if (telemetry.gameObject.activeSelf != showTelemetry)
-                telemetry.gameObject.SetActive(showTelemetry);
-            if (!showTelemetry) return;
-
-            int speedDec = Mathf.RoundToInt(speed * 10f);
-            int altDec = Mathf.RoundToInt(altitude * 10f);
-            if (speedDec != lastSpeedDec || altDec != lastAltDec)
-            {
-                lastSpeedDec = speedDec;
-                lastAltDec = altDec;
-                telemetryText.text = $"СКОРОСТЬ  {speed:0.0} км/с   ·   ВЫСОТА  {(altitude >= 0f ? "+" : "")}{altitude:0.0} км";
             }
         }
     }

@@ -23,6 +23,10 @@ namespace SpaceMMO
         private int[] masks;
         private bool[] pinned;
         private uint[] previousIds;
+        private int[] lastRowKm;
+        private string[] lastSlotTexts;
+        private string lastFireText = string.Empty;
+        private RectTransform overviewPanel;
         private int scroll;
         private Vector2 origin;
         private TargetPortrait[] portraits;
@@ -56,12 +60,37 @@ namespace SpaceMMO
         internal void Configure(DefenseConfig[] groups, DefenseConfig first, string title, TMP_FontAsset font, Sprite firstIcon)
         {
             int count = groups.Length * 2;
-            origin = rows[0].rectTransform.anchoredPosition;
             contactNames = new string[count];
             stats = new DefenseConfig[count];
             masks = new int[count];
             pinned = new bool[count];
             previousIds = new uint[count];
+            lastRowKm = new int[count];
+            for (int k = 0; k < count; k++) lastRowKm[k] = -1;
+
+            // Компактная панель «ОБЗОР» справа, как в EVE Online.
+            overviewPanel = EveUi.Box(transform, "Overview Panel", new Vector2(-128f, -196f), new Vector2(232f, 368f), EveUi.PanelBg).rectTransform;
+            overviewPanel.anchorMin = overviewPanel.anchorMax = new Vector2(1f, 1f);
+            overviewPanel.pivot = new Vector2(.5f, .5f);
+            EveUi.AddBorder(overviewPanel, EveUi.BorderIdle, 1.5f);
+            var ovHdr = EveUi.Box(overviewPanel, "Header", new Vector2(0f, 172f), new Vector2(232f, 24f), EveUi.HeaderBg);
+            EveUi.Text(ovHdr.transform, font, "ОБЗОР", new Vector2(10f, 0f), new Vector2(210f, 20f), 12f, Color.white, TextAlignmentOptions.Left);
+            EveUi.Box(overviewPanel, "Cols", new Vector2(0f, 150f), new Vector2(232f, 18f), EveUi.SubHeaderBg);
+            EveUi.Text(overviewPanel, font, "КОНТАКТ<pos=155>ДИСТ.", new Vector2(10f, 150f), new Vector2(212f, 16f), 10.5f, EveUi.Muted, TextAlignmentOptions.Left);
+            var listHost = EveUi.Rect(overviewPanel, "Rows Clip", new Vector2(0f, 44f), new Vector2(224f, 192f));
+            listHost.gameObject.AddComponent<RectMask2D>();
+            origin = new Vector2(0f, 82f);
+
+            if (Preview != null && Preview.panel != null)
+            {
+                Preview.panel.anchorMin = Preview.panel.anchorMax = new Vector2(1f, 1f);
+                Preview.panel.pivot = new Vector2(1f, 0f);
+                Preview.panel.anchoredPosition = new Vector2(-22f, -372f);
+                Preview.panel.sizeDelta = new Vector2(212f, 122f);
+                EveUi.AddBorder(Preview.panel, EveUi.BorderIdle, 1.2f);
+                Preview.panel.SetAsLastSibling();
+            }
+
             System.Array.Resize(ref rows, count);
             System.Array.Resize(ref cards, count);
             System.Array.Resize(ref distances, count);
@@ -72,7 +101,7 @@ namespace SpaceMMO
             {
                 if (i >= 2)
                 {
-                    rows[i] = Instantiate(rows[1], rows[1].transform.parent, false);
+                    rows[i] = Instantiate(rows[1], listHost, false);
                     cards[i] = Instantiate(cards[1], cards[1].transform.parent, false);
                     distances[i] = rows[i].transform.Find("Distance").GetComponent<TMP_Text>();
                     assignments[i] = cards[i].transform.Find("Assigned rails").GetComponent<TMP_Text>();
@@ -82,11 +111,23 @@ namespace SpaceMMO
                         if (image.name == "Shield") shields[i] = image;
                     }
                 }
+                else
+                {
+                    rows[i].transform.SetParent(listHost, false);
+                }
+                var rt = rows[i].rectTransform;
+                rt.anchorMin = rt.anchorMax = new Vector2(.5f, .5f);
+                rt.sizeDelta = new Vector2(216f, 22f);
+                var distRt = distances[i].rectTransform;
+                distRt.anchoredPosition = new Vector2(72f, 0f);
+                distRt.sizeDelta = new Vector2(60f, 20f);
+                var dotTr = rows[i].transform.Find("Type") as RectTransform;
+                if (dotTr != null) dotTr.anchoredPosition = new Vector2(-94f, 0f);
                 stats[i] = i == 0 && first != null ? first : groups[i / 2];
                 masks[i] = -1;
                 string type = i < 6 ? "Drone" : i < 12 ? "Escort" : "Heavy";
                 string name = contactNames[i] = i == 0 && first != null ? title : type + " D-" + (i + 1);
-                cards[i].rectTransform.localScale = Vector3.one * .82f;
+                cards[i].rectTransform.localScale = Vector3.one * .78f;
                 SetName(rows[i], name, font);
             }
             portraits = new TargetPortrait[count];
@@ -97,7 +138,7 @@ namespace SpaceMMO
             }
             objectCard = new GameObject("Object portrait",typeof(RectTransform),typeof(Image)).GetComponent<Image>();
             objectCard.transform.SetParent(cards[0].transform.parent,false);
-            objectCard.rectTransform.anchorMin = objectCard.rectTransform.anchorMax = new Vector2(.5f,1);
+            objectCard.rectTransform.anchorMin = objectCard.rectTransform.anchorMax = new Vector2(1f, 1f);
             objectPortrait = new TargetPortrait(objectCard,font,null);
             objectCard.gameObject.SetActive(false);
         }
@@ -108,9 +149,12 @@ namespace SpaceMMO
             {
                 if (!label.name.Contains("D-")) continue;
                 if (font != null) label.font = font;
+                label.rectTransform.anchoredPosition = new Vector2(-18f, 0f);
+                label.rectTransform.sizeDelta = new Vector2(130f, 20f);
+                label.alignment = TextAlignmentOptions.Left;
                 label.enableAutoSizing = true;
-                label.fontSizeMax = label.fontSize;
-                label.fontSizeMin = 8;
+                label.fontSizeMax = 11.5f;
+                label.fontSizeMin = 8f;
                 label.text = title;
             }
         }
@@ -141,6 +185,7 @@ namespace SpaceMMO
             System.Array.Resize(ref labels, count);
             numbers = new string[count];
             slotHover = new float[count];
+            lastSlotTexts = new string[count];
             for (int i = 0; i < count; i++)
             {
                 if (i >= original)
@@ -149,12 +194,33 @@ namespace SpaceMMO
                     labels[i] = slots[i].GetComponentInChildren<TMP_Text>(true);
                     cooldowns[i] = slots[i].transform.Find("Reload").GetComponent<Image>();
                 }
-                EveUi.AddBorder(slots[i].rectTransform, EveUi.BorderIdle, 1f);
+                EveUi.AddBorder(slots[i].rectTransform, EveUi.BorderIdle, 1.2f);
                 numbers[i] = (i + 1) + " ";
-                int columns = Mathf.Min(6, count - i / 6 * 6);
-                slots[i].rectTransform.anchoredPosition = new Vector2((i % 6 - (columns - 1) * .5f) * 118, 147 + i / 6 * 40);
+                int col = i % 4;
+                int rowIdx = i / 4;
+                slots[i].rectTransform.sizeDelta = new Vector2(66f, 34f);
+                slots[i].rectTransform.anchoredPosition = new Vector2(22f + col * 70f, 80f + rowIdx * 38f);
+                if (cooldowns[i])
+                {
+                    cooldowns[i].rectTransform.anchoredPosition = new Vector2(-21f, 0f);
+                    cooldowns[i].rectTransform.sizeDelta = new Vector2(13f, 13f);
+                }
+                if (labels[i])
+                {
+                    labels[i].rectTransform.anchoredPosition = new Vector2(8f, 0f);
+                    labels[i].rectTransform.sizeDelta = new Vector2(46f, 26f);
+                    labels[i].alignment = TextAlignmentOptions.Left;
+                    labels[i].fontSize = 10f;
+                    labels[i].enableAutoSizing = true;
+                    labels[i].fontSizeMax = 10f;
+                    labels[i].fontSizeMin = 7.5f;
+                    labels[i].textWrappingMode = TextWrappingModes.NoWrap;
+                }
             }
-            EveUi.AddBorder(fire.rectTransform, EveUi.BorderIdle, 1f);
+            fire.rectTransform.sizeDelta = new Vector2(276f, 28f);
+            fire.rectTransform.anchoredPosition = new Vector2(127f, 44f);
+            fireLabel.fontSize = 12f;
+            EveUi.AddBorder(fire.rectTransform, EveUi.BorderIdle, 1.2f);
         }
 
         internal void ClearTargets() => System.Array.Clear(pinned, 0, pinned.Length);
@@ -196,8 +262,7 @@ namespace SpaceMMO
             if (!visible)
                 return;
 
-            float height = ((RectTransform)transform).rect.height;
-            int capacity = Mathf.Max(1, Mathf.FloorToInt((height + origin.y - 12) / 26));
+            int capacity = 7;
             scroll = Mathf.Clamp(scroll, 0, Mathf.Max(0, contacts.Count - capacity));
             int cardCount = 0;
             for (int i = 0; i < rows.Length; i++)
@@ -207,6 +272,7 @@ namespace SpaceMMO
                 {
                     pinned[i] = false;
                     previousIds[i] = id;
+                    lastRowKm[i] = -1;
                 }
                 bool active = target == i + 1 && id != 0;
                 int mask = 0;
@@ -233,8 +299,14 @@ namespace SpaceMMO
                     continue;
                 }
                 ref var mob = ref state.Contacts.Mobs[i];
-                distances[i].SetText("{0:0} км", Vector2.Distance(state.Position, mob.Position));
-                if (showCard) portraits[i].Draw(Vector2.Distance(state.Position,mob.Position),active,
+                float kmFloat = Vector2.Distance(state.Position, mob.Position);
+                int kmInt = Mathf.RoundToInt(kmFloat);
+                if (lastRowKm[i] != kmInt)
+                {
+                    lastRowKm[i] = kmInt;
+                    distances[i].SetText("{0:0} км", kmFloat);
+                }
+                if (showCard) portraits[i].Draw(kmFloat,active,
                     (float)mob.Shield / Mathf.Max(1,stats[i].shield),(float)mob.Armor / stats[i].armor);
             }
 
@@ -243,23 +315,24 @@ namespace SpaceMMO
                 int i = contacts.RowAt(j) - 1;
                 bool show = j >= scroll && j < scroll + capacity;
                 rows[i].gameObject.SetActive(show);
-                if (show) rows[i].rectTransform.anchoredPosition = origin + Vector2.down * (26 * (j - scroll));
+                if (show) rows[i].rectTransform.anchoredPosition = origin + Vector2.down * (24 * (j - scroll));
             }
-            int columns = Mathf.Max(1, Mathf.FloorToInt((((RectTransform)transform).rect.width - 520) / 116));
+            // Карточки захваченных целей аккуратно слева от панели «ОБЗОР».
             int card = 0;
             objectCard.gameObject.SetActive(inspected != null);
             if (inspected != null)
             {
                 cardCount++;
-                objectCard.rectTransform.anchoredPosition = new Vector2(-(Mathf.Min(columns,cardCount)-1)*58,-60);
+                objectCard.rectTransform.anchorMin = objectCard.rectTransform.anchorMax = new Vector2(1f, 1f);
+                objectCard.rectTransform.anchoredPosition = new Vector2(-304f, -64f);
                 objectPortrait.Draw(Vector2.Distance(state.Position,inspected.position),false,1,1);
                 card++;
             }
             for (int i = 0; i < cards.Length; i++)
             {
                 if (!cards[i].gameObject.activeSelf) continue;
-                int width = Mathf.Min(columns, cardCount - card / columns * columns);
-                cards[i].rectTransform.anchoredPosition = new Vector2((card % columns - (width - 1) * .5f) * 116, -60 - card / columns * 128);
+                cards[i].rectTransform.anchorMin = cards[i].rectTransform.anchorMax = new Vector2(1f, 1f);
+                cards[i].rectTransform.anchoredPosition = new Vector2(-304f - (card / 3) * 102f, -64f - (card % 3) * 106f);
                 card++;
             }
 
@@ -289,17 +362,26 @@ namespace SpaceMMO
                 slots[i].rectTransform.localScale = Vector3.one * (1f + slotHover[i] * .04f);
                 cooldowns[i].fillAmount = rail.Sequence == 0 ? 0f :
                     1f - Mathf.Clamp01(rail.Age / Mathf.Max(config.reload, config.travel));
-                string format = !rail.Armed ? "RG {0}   OFF" : rail.Target == 0 ? "RG {0}   WAIT"
-                    : far ? "RG {0}   D-{1} FAR" : "RG {0}   D-{1}";
-                labels[i].SetText(format, i + 1, row);
+                string text = !rail.Armed ? $"RG {i + 1} OFF" : rail.Target == 0 ? $"RG {i + 1} WAIT"
+                    : far ? $"RG {i + 1} FAR" : $"RG {i + 1} D-{row}";
+                if (lastSlotTexts[i] != text)
+                {
+                    lastSlotTexts[i] = text;
+                    labels[i].text = text;
+                }
                 labels[i].color = rail.Retarget ? Color.yellow : Color.white;
             }
             bool overFire = available && Contains(fire, cursor);
             fireHover = Mathf.Lerp(fireHover, overFire ? 1f : 0f, 1f - Mathf.Exp(-14f * Time.unscaledDeltaTime));
             fire.color = Color.Lerp(available && state.AutoFire ? selected : idle, EveUi.ButtonHover, fireHover * .65f);
             fire.rectTransform.localScale = Vector3.one * (1f + fireHover * .03f);
-            fireLabel.SetText(state.Protected ? "БЕЗОПАСНАЯ ЗОНА   |   Оружие отключено" : !available ? "Оружием управляет стрелок" :
-                state.AutoFire ? "Space  Стоп-огонь   |   G  Прицел" : "Space  Залп   |   G  Прицел");
+            string fireText = state.Protected ? "БЕЗОПАСНО  |  Оружие выкл." : !available ? "Оружием управляет стрелок" :
+                state.AutoFire ? "Space  Стоп  |  G  Прицел" : "Space  Залп  |  G  Прицел";
+            if (lastFireText != fireText)
+            {
+                lastFireText = fireText;
+                fireLabel.text = fireText;
+            }
         }
     }
 }

@@ -1,5 +1,17 @@
 # Журнал версий SpaceMMO
 
+## v0.1.5 — 2026-12-21
+- **Компактный EVE-интерфейс без наложений и адаптируемость под разрешения**:
+  - `PrototypeFlight.cs`, `PrototypeMinimap.cs`, `CrewOverview.cs`, `ControlHintsHud.cs`, `ContactPreview.cs`, `TargetPortrait.cs`, `DockPanel.cs`: переработана компоновка HUD по референсу EVE — компактная миникарта в левом верхнем углу с кнопкой `[МЕНЮ]`, единая правая панель `ОБЗОР` с обрезаемым списком контактов и встроенным превью цели, выровненные карточки захваченных целей, единая панель `СОСТОЯНИЕ КОРАБЛЯ`, слоты `RG 1..4` + `Space Залп | G Прицел` и тонкая нижняя панель подсказок.
+  - `CanvasScaler` переведён в `ScreenMatchMode.Expand`, добавлен расчёт минимальной физической толщины рамок и линий сетки миникарты (проверено визуально и по кадрам в `1280×720` и `989×513`).
+- **3D-траектории снарядов по высоте**:
+  - `DroneCombat.cs`, `FlightAuthority.cs`, `PrototypeNetwork.cs`, `ProjectileView.cs`, `PrototypeFlight.cs`: передача и сериализация `ShotEndY` / `aimY`, 3D-интерполяция и ориентация снарядов `Quaternion.LookRotation` (проверено в Play Mode: `shellActive: true`, `shellPitchX: 351.47°`).
+- **Тактические манёвры НПС**:
+  - `DroneOrbit.cs`, `PatrolPresentation.cs`: замена синусоидального полёта на тактические состояния (`Engage`, `StrafeLeft`, `StrafeRight`, `BreakOff`) с плавной сменой высоты и визуальным креном/тангажом (проверено: `minY: -1.30`, `maxY: +2.11`, `maxBank: 26°`, `maxPitch: 18°`).
+- **Оптимизация FPS**:
+  - `GameSettings.cs`, `SpaceSkybox.shader`, `PrototypeFlight.cs`, `PrototypeMinimap.cs`, `CrewOverview.cs`, `ControlHintsHud.cs`: убран лимит 60 FPS по умолчанию (`TargetFps = -1`), отключён `allowHDR` у интерьерной/оконной камер, `fbm` в шейдере неба сокращён до 2 октав, добавлено кэширование HUD-строк.
+  - Проверка Unity CLI (`recompile`, Play Mode, `console status`): `errors: 0, consoleErrors: 0, compilationFailed: false`.
+
 ## v0.1.4 — 2026-12-21
 - **Оптимизация FPS на мостике / в кокпите (`PrototypeFlight.cs`, `SpaceSkybox.shader`, `NebulaCloud.shader`)**:
   - На `interiorCamera` и `windowCamera` отключены лишние проходы теней и MSAA (`allowMSAA = false`, `renderShadows = false`), дальность отсечения `windowCamera` ограничена до `240–280 км`.

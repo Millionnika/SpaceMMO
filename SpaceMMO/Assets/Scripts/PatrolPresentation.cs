@@ -7,6 +7,7 @@ namespace SpaceMMO
         private readonly Transform root;
         private readonly Transform[] firstModels, secondModels;
         private readonly uint[] lastIds;
+        private readonly float[] prevYaw, prevY;
         private readonly GameObject explosionPrefab;
         private bool customFirst;
 
@@ -19,6 +20,8 @@ namespace SpaceMMO
             firstModels = new Transform[centers.Length];
             secondModels = new Transform[centers.Length];
             lastIds = new uint[centers.Length * 2];
+            prevYaw = new float[centers.Length * 2];
+            prevY = new float[centers.Length * 2];
             firstModels[0] = first;
             secondModels[0] = second;
             int indicatorIndex = indicator.GetSiblingIndex();
@@ -70,9 +73,16 @@ namespace SpaceMMO
                 lastIds[i] = mob.Id;
                 if (!alive) continue;
                 float yaw = mob.Heading + (i == 0 && customFirst ? 180f : 0f);
+                float dt = Mathf.Max(Time.deltaTime, .001f);
+                float yawRate = Mathf.DeltaAngle(prevYaw[i], yaw) / dt;
+                float climbRate = (mob.Altitude - prevY[i]) / dt;
+                prevYaw[i] = yaw;
+                prevY[i] = mob.Altitude;
+                float bank = Mathf.Clamp(-yawRate * .22f, -26f, 26f);
+                float pitch = Mathf.Clamp(-climbRate * 8f, -18f, 18f);
                 var point = new Vector3(mob.Position.x, mob.Altitude, mob.Position.y);
                 model.SetPositionAndRotation(Vector3.Lerp(model.position, point, t),
-                    Quaternion.Slerp(model.rotation, Quaternion.Euler(0, yaw, 0), t));
+                    Quaternion.Slerp(model.rotation, Quaternion.Euler(pitch, yaw, bank), t));
             }
         }
 

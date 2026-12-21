@@ -509,13 +509,20 @@ namespace SpaceMMO
                 drone = patrolPresentation.First(0);
             }
             minimap.SetPort(sector, inventoryFont);
+            minimap.ConfigureCompactEveHud(inventoryFont);
+            if (overview.GetComponentInParent<UnityEngine.UI.CanvasScaler>() is { } hudScaler)
+            {
+                hudScaler.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ScaleWithScreenSize;
+                hudScaler.referenceResolution = new Vector2(1280, 720);
+                hudScaler.screenMatchMode = UnityEngine.UI.CanvasScaler.ScreenMatchMode.Expand;
+            }
             minimap.InitializePatrolMarkers(patrolPresentation.Count);
             inventory = new CargoPanel(transform, cargoConfig, hull, goods,
                 ship, railIcon, driveIcon, boosterIcon, shieldIcon, inventoryFont, authority.GeneratorSlots);
             inventory.Requested += network.Trade;
             inventory.MoveRequested += network.MoveCargo;
             dock = new DockPanel(transform, inventoryFont, goods, network, sector);
-            hintsHud = new ControlHintsHud(transform, inventoryFont);
+            hintsHud = new ControlHintsHud(transform, inventoryFont, OpenGameMenu);
             menu = new GameMenu(transform, inventoryFont, () => StartNetwork(true), () => StartNetwork(false), () => StartNetwork(false, true),
                 network.StopSession, QuitGame);
             cameraOffset = flightCamera.transform.position - position;
@@ -542,6 +549,7 @@ namespace SpaceMMO
             if (interiorCamera != null)
             {
                 interiorCamera.allowMSAA = false;
+                interiorCamera.allowHDR = false;
                 if (interiorCamera.TryGetComponent<UniversalAdditionalCameraData>(out var uac))
                 {
                     uac.renderShadows = false;
@@ -550,8 +558,9 @@ namespace SpaceMMO
             }
             if (windowCamera != null)
             {
-                windowCamera.farClipPlane = Mathf.Min(Mathf.Max(windowCamera.farClipPlane, 240f), 280f);
+                windowCamera.farClipPlane = 200f;
                 windowCamera.allowMSAA = false;
+                windowCamera.allowHDR = false;
                 if (windowCamera.TryGetComponent<UniversalAdditionalCameraData>(out var uac))
                     uac.renderShadows = false;
             }
@@ -842,12 +851,12 @@ namespace SpaceMMO
                 if (new Plane(Vector3.up, new Vector3(0f, ship.position.y, 0f)).Raycast(ray, out float distance))
                 {
                     Vector3 aim = ray.GetPoint(distance);
-                    network.FireManual(new Vector2(aim.x, aim.z));
+                    network.FireManual(new Vector2(aim.x, aim.z), aim.y);
                 }
                 else
                 {
                     Vector3 aim = ray.GetPoint(gunRange);
-                    network.FireManual(new Vector2(aim.x, aim.z));
+                    network.FireManual(new Vector2(aim.x, aim.z), aim.y);
                 }
             }
             if (keyboard != null && keyboard.spaceKey.wasPressedThisFrame)
@@ -1040,7 +1049,7 @@ namespace SpaceMMO
                 sector.StationAt(state.Position) != null);
             bool hudVisible = !state.Docked && !menu.Open && !inventory.Open && sectorMap?.Open != true;
             string prompt = sight && state.Protected ? "В безопасной зоне оружие отключено" : ConsolePrompt();
-            hintsHud?.Update(hudVisible, prompt, piloting, gunning, sight, tacticalView, state.Speed, state.Altitude);
+            hintsHud?.Update(hudVisible, prompt, piloting, gunning, sight, tacticalView);
             if (network.IsRemoteClient && network.Synced)
                 for (int i = 0; i < railguns.Length; i++) railguns[i] = goods[state.Weapons[i]]?.weapon;
             overview.Render(state, target, piloting || gunning, sight, gunning, displayedContacts, railguns);

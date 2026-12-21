@@ -78,15 +78,7 @@ Shader "SpaceMMO/SpaceSkybox"
 
             float fbm(float3 p)
             {
-                float v = 0.0;
-                float a = 0.5;
-                for (int i = 0; i < 3; i++)
-                {
-                    v += a * noise3(p);
-                    p = p * 2.07 + float3(13.1, 7.7, 5.3);
-                    a *= 0.5;
-                }
-                return v;
+                return 0.62 * noise3(p) + 0.38 * noise3(p * 2.07 + float3(13.1, 7.7, 5.3));
             }
 
             float stars(float3 dir, float scale, float threshold)

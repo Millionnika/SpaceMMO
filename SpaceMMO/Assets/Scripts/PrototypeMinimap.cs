@@ -61,6 +61,58 @@ namespace SpaceMMO
         }
 
         private int lastMaxShield;
+        private int lastSpeedDec = -1, lastAltDec = -999;
+        private string lastPortText = string.Empty, lastTargetText = string.Empty;
+        private RectTransform defenseBox;
+        private TMP_Text telemetryText;
+
+        internal void ConfigureCompactEveHud(TMP_FontAsset font)
+        {
+            if (defenseBox != null) return;
+            defenseBox = (RectTransform)shipShield.transform.parent;
+            defenseBox.anchorMin = defenseBox.anchorMax = new Vector2(.5f, 0f);
+            defenseBox.pivot = new Vector2(.5f, .5f);
+            defenseBox.anchoredPosition = new Vector2(-132f, 68f);
+            defenseBox.sizeDelta = new Vector2(216f, 76f);
+            var bg = defenseBox.GetComponent<Image>();
+            if (bg) bg.color = EveUi.PanelBg;
+            EveUi.AddBorder(defenseBox, EveUi.BorderIdle, 1.5f);
+
+            var hdr = EveUi.Box(defenseBox, "Header", new Vector2(0f, 29f), new Vector2(216f, 18f), EveUi.HeaderBg);
+            EveUi.Text(hdr.transform, font, "СОСТОЯНИЕ КОРАБЛЯ", new Vector2(8f, 0f), new Vector2(200f, 16f), 11f, Color.white, TextAlignmentOptions.Left);
+
+            defenseText.rectTransform.anchoredPosition = new Vector2(0f, 10f);
+            defenseText.rectTransform.sizeDelta = new Vector2(200f, 16f);
+            defenseText.fontSize = 11.5f;
+
+            void PlaceBar(Image bar, float y)
+            {
+                var rt = bar.rectTransform;
+                rt.anchoredPosition = new Vector2(0f, y);
+                rt.sizeDelta = new Vector2(198f, 5f);
+            }
+            var shieldTrack = defenseBox.Find("Shield Track")?.GetComponent<Image>();
+            var armorTrack = defenseBox.Find("Armor Track")?.GetComponent<Image>();
+            if (shieldTrack) PlaceBar(shieldTrack, -1f);
+            PlaceBar(shipShield, -1f);
+            if (armorTrack) PlaceBar(armorTrack, -9f);
+            PlaceBar(shipArmor, -9f);
+
+            telemetryText = EveUi.Text(defenseBox, font, "СКР 0.0 км/с   ·   ВЫС +0.0 км", new Vector2(0f, -24f), new Vector2(200f, 16f), 11f, EveUi.Accent);
+
+            // Компактная миникарта в левом верхнем углу, как в EVE.
+            map.sizeDelta = new Vector2(158f, 158f);
+            var mapBg = map.GetComponent<Image>();
+            if (mapBg) mapBg.color = EveUi.PanelBg;
+            var statusPanel = (RectTransform)targetStatus.transform.parent;
+            statusPanel.anchorMin = statusPanel.anchorMax = new Vector2(.5f, 0f);
+            statusPanel.anchoredPosition = new Vector2(127f, 114f);
+            statusPanel.sizeDelta = new Vector2(276f, 22f);
+            var statusBg = statusPanel.GetComponent<Image>();
+            if (statusBg) statusBg.color = EveUi.PanelBg;
+            EveUi.AddBorder(statusPanel, EveUi.BorderIdle, 1.2f);
+            targetStatus.fontSize = 11.5f;
+        }
 
         internal void ShowDefense(FlightSnapshot state, DefenseConfig config)
         {
@@ -68,8 +120,19 @@ namespace SpaceMMO
             {
                 lastRespawns = state.Respawns;
                 respawnNoticeUntil = Time.unscaledTime + 2f;
-                defenseText.SetText("SHIP RESPAWNED");
+                defenseText.SetText("КОРАБЛЬ ВОССТАНОВЛЕН");
                 lastShield = -1;
+            }
+            if (telemetryText != null)
+            {
+                int sp = Mathf.RoundToInt(state.Speed * 10f);
+                int alt = Mathf.RoundToInt(state.Altitude * 10f);
+                if (sp != lastSpeedDec || alt != lastAltDec)
+                {
+                    lastSpeedDec = sp;
+                    lastAltDec = alt;
+                    telemetryText.text = $"СКР {state.Speed:0.0} км/с   ·   ВЫС {(state.Altitude >= 0f ? "+" : "")}{state.Altitude:0.0} км";
+                }
             }
             if (lastShield == state.ShipShield && lastArmor == state.ShipArmor && lastMaxShield == state.MaxShipShield)
                 return;
@@ -83,7 +146,7 @@ namespace SpaceMMO
                 lastShield = -1;
                 return;
             }
-            defenseText.SetText("SHIELD  {0}      ARMOR  {1}", lastShield, lastArmor);
+            defenseText.SetText("ЩИТ  {0}      БРОНЯ  {1}", lastShield, lastArmor);
         }
         [SerializeField] private TMP_Text targetStatus;
         [SerializeField] private RectTransform droneMarker;
@@ -129,17 +192,17 @@ namespace SpaceMMO
             portLabel = new GameObject("Port distance", typeof(RectTransform), typeof(TextMeshProUGUI)).GetComponent<TMP_Text>();
             portLabel.transform.SetParent(map, false);
             portLabel.rectTransform.anchorMin = portLabel.rectTransform.anchorMax = new Vector2(.5f, 0);
-            portLabel.rectTransform.anchoredPosition = new Vector2(0, 10);
-            portLabel.rectTransform.sizeDelta = new Vector2(190, 18);
+            portLabel.rectTransform.anchoredPosition = new Vector2(0, 8);
+            portLabel.rectTransform.sizeDelta = new Vector2(150, 16);
             portLabel.font = font;
-            portLabel.fontSize = 12;
+            portLabel.fontSize = 11;
             portLabel.alignment = TextAlignmentOptions.Center;
             portLabel.color = port.GetComponent<Image>().color;
             zoomLabel = Instantiate(portLabel, map);
             zoomLabel.name = "Map zoom";
             zoomLabel.rectTransform.anchorMin = zoomLabel.rectTransform.anchorMax = Vector2.up;
-            zoomLabel.rectTransform.anchoredPosition = new Vector2(26, -11);
-            zoomLabel.rectTransform.sizeDelta = new Vector2(48, 18);
+            zoomLabel.rectTransform.anchoredPosition = new Vector2(24, -10);
+            zoomLabel.rectTransform.sizeDelta = new Vector2(44, 16);
             zoomLabel.color = Color.white;
             zoomLabel.raycastTarget = false;
             UpdateScale();
@@ -263,12 +326,14 @@ namespace SpaceMMO
 
         internal void Layout(bool helm, bool sight)
         {
-            map.anchorMin = map.anchorMax = helm ? Vector2.zero : Vector2.one;
-            map.anchoredPosition = helm ? new Vector2(118, 118) : new Vector2(-122, sight ? -182 : -368);
+            // Компактная миникарта всегда в левом верхнем углу, как в EVE.
+            map.anchorMin = map.anchorMax = Vector2.up;
+            map.anchoredPosition = new Vector2(91f, -91f);
             var panel = (RectTransform)targetStatus.transform.parent;
-            panel.anchorMin = panel.anchorMax = helm ? Vector2.up : Vector2.right;
-            panel.pivot = helm ? Vector2.zero : Vector2.one;
-            panel.anchoredPosition = new Vector2(0, helm ? 6 : -6);
+            panel.SetParent(map.parent, false);
+            panel.anchorMin = panel.anchorMax = new Vector2(.5f, 0f);
+            panel.pivot = new Vector2(.5f, .5f);
+            panel.anchoredPosition = new Vector2(124f, 114f);
         }
 
         public void SetMapVisible(bool visible) => map.gameObject.SetActive(visible);
@@ -348,12 +413,17 @@ namespace SpaceMMO
                 nearest = Mathf.Min(nearest, (center-stations[i].position).sqrMagnitude);
             }
             portLabel.enabled = stations.Length > 0 || state.Protected;
-            portLabel.SetText(state.Docked ? "ВЕРФЬ   /   СТЫКОВКА" : state.Protected ? "БЕЗОПАСНАЯ ЗОНА" : "ВЕРФЬ   /   {0:0} км", Mathf.Sqrt(nearest));
+            string portTxt = state.Docked ? "ВЕРФЬ · ДОК" : state.Protected ? "БЕЗОПАСНО" : $"ВЕРФЬ · {Mathf.Sqrt(nearest):0} км";
+            if (lastPortText != portTxt)
+            {
+                lastPortText = portTxt;
+                portLabel.text = portTxt;
+            }
             int target = gunning ? state.WeaponTarget : state.PilotTarget;
             bool selected = target != 0;
             if (!selected && contacts.Count == 0)
             {
-                targetStatus.SetText("Контактов нет");
+                SetTargetStatus("Контактов нет");
                 return;
             }
             var mob = state.Contacts.Mobs[(selected ? target : contacts.RowAt(0)) - 1];
@@ -363,17 +433,24 @@ namespace SpaceMMO
             if (gunning)
             {
                 string status = !selected ? "Tab или клик — захват цели"
-                    : distance > gunRange ? "Вне дальности  |  Щит {1}  Броня {2}"
-                    : "Дрон {0:0} км  |  Щит {1}  Броня {2}";
-                targetStatus.SetText(status, distance, shield, armor);
+                    : distance > gunRange ? $"Вне дальности  |  Щит {shield}  Броня {armor}"
+                    : $"Дрон {distance:0} км  |  Щит {shield}  Броня {armor}";
+                SetTargetStatus(status);
                 return;
             }
             if (!selected)
-                targetStatus.SetText("Дрон {0:0} км  |  Tab или клик — цель", distance);
+                SetTargetStatus($"Дрон {distance:0} км  |  Tab / клик — цель");
             else if (state.OrbitActive)
-                targetStatus.SetText("Орбита {0:0} / {1:0} км  |  O Стоп  |  1/2/3 Радиус", distance, state.OrbitDistance);
+                SetTargetStatus($"Орбита {distance:0} / {state.OrbitDistance:0} км  |  O Стоп  |  1-3");
             else
-                targetStatus.SetText("Цель {0:0} км  |  1/2/3 Орбита", distance);
+                SetTargetStatus($"Цель {distance:0} км  |  1/2/3 Орбита");
+        }
+
+        private void SetTargetStatus(string text)
+        {
+            if (lastTargetText == text) return;
+            lastTargetText = text;
+            targetStatus.text = text;
         }
 
         public bool TryGetWorldPoint(Vector2 screenPoint, out Vector2 worldPoint)

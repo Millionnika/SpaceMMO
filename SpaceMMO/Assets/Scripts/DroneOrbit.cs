@@ -4,6 +4,8 @@ namespace SpaceMMO
 {
     internal sealed class DroneOrbit
     {
+        private enum Maneuver { Engage, StrafeLeft, StrafeRight, BreakOff }
+
         private readonly Vector2 center;
         private readonly Vector2 path;
         private readonly float angularSpeed;
@@ -12,10 +14,15 @@ namespace SpaceMMO
         private float angle;
         private Vector2 velocity;
         private bool offRoute;
+        private Maneuver maneuver;
+        private float maneuverTimer;
+        private float targetAltitude;
+        private float altitudeVelocity;
+        private uint seed;
+        private const float AltitudeBand = 2.2f;
+
         public float Heading { get; private set; }
         public float Altitude { get; private set; }
-        private readonly float altitudePhase;
-        private const float AltitudeBand = 2.2f;
 
         public Vector2 Center => center;
         internal DroneOrbit At(Vector2 location) => new DroneOrbit(location, path,
@@ -31,7 +38,13 @@ namespace SpaceMMO
             this.radii = radii;
             angularSpeed = 2f * Mathf.PI / period;
             Position = center + new Vector2(path.x, 0f);
-            altitudePhase = (center.x * 0.37f + center.y * 0.73f) % (2f * Mathf.PI);
+            seed = (uint)(Mathf.Abs(Mathf.RoundToInt(center.x * 73f + center.y * 139f)) + 17);
+        }
+
+        private float NextRand()
+        {
+            seed = seed * 1664525u + 1013904223u;
+            return ((seed >> 8) & 0xFFFF) / 65535f;
         }
 
         public float Radius(byte preset) => radii[preset];
@@ -67,12 +80,26 @@ namespace SpaceMMO
             Vector2 offset = ship - Position;
             float distance = offset.magnitude;
             Vector2 radial = distance > .001f ? offset / distance : Vector2.up;
+            Vector2 tangent = new(radial.y, -radial.x);
             float speed = mob != null ? mob.speed : fallback.speed;
             float acceleration = mob != null ? mob.acceleration : fallback.acceleration;
             var tactic = mob != null ? mob.tactic : fallback.tactic;
+
+            maneuverTimer -= dt;
+            if (maneuverTimer <= 0f)
+            {
+                maneuverTimer = 2.4f + NextRand() * 2.8f;
+                float r = NextRand();
+                maneuver = r < .35f ? Maneuver.Engage : r < .62f ? Maneuver.StrafeLeft : r < .86f ? Maneuver.StrafeRight : Maneuver.BreakOff;
+                targetAltitude = (NextRand() * 2f - 1f) * AltitudeBand;
+            }
+
             Vector2 home = PositionAt(time);
             if (!alive || (!engaged && (!offRoute || Vector2.Distance(Position, home) <= speed * dt + .05f)))
+            {
                 SetTime(time);
+                if (!alive) targetAltitude = 0f;
+            }
             else
             {
                 offRoute = true;
@@ -82,21 +109,40 @@ namespace SpaceMMO
                     float range = (mob != null ? mob.preferredRange : fallback.preferredRange);
                     if (maxRange > 0) range = Mathf.Min(range, maxRange * .9f);
                     float correction = Mathf.Clamp((distance - range) / Mathf.Max(1f, range * .3f), -1f, 1f);
-                    desired = radial * correction;
-                    if (tactic == MobTactic.Orbit)
-                        desired += new Vector2(radial.y, -radial.x) * (.65f * (1f - Mathf.Abs(correction)));
-                    else if (tactic == MobTactic.Chase && correction < 0f)
-                        desired = Vector2.zero;
+
+                    if (maneuver == Maneuver.BreakOff || distance < range * .55f)
+                    {
+                        // Кратковременный отрыв/разворот после сближения для следующего захода.
+                        desired = (-radial * .75f + tangent * .65f).normalized;
+                    }
+                    else if (tactic == MobTactic.Orbit)
+                    {
+                        float dirSign = maneuver == Maneuver.StrafeLeft ? -1f : 1f;
+                        desired = (radial * correction + tangent * (dirSign * .72f * (1f - Mathf.Abs(correction) * .5f))).normalized;
+                    }
+                    else
+                    {
+                        float jink = maneuver == Maneuver.StrafeLeft ? -.45f : maneuver == Maneuver.StrafeRight ? .45f : 0f;
+                        desired = (radial * Mathf.Max(correction, .1f) + tangent * jink).normalized;
+                    }
                 }
-                if (fleeing && engaged) desired = -radial;
+                if (fleeing && engaged)
+                {
+                    desired = (-radial + tangent * .35f).normalized;
+                    targetAltitude = AltitudeBand * .8f;
+                }
                 velocity = Vector2.MoveTowards(velocity, desired * speed, acceleration * dt);
                 Position += velocity * dt;
             }
-            Vector2 facing = engaged ? offset : velocity;
+
+            Vector2 facing = engaged && maneuver != Maneuver.BreakOff ? offset : velocity;
             if (facing.sqrMagnitude > .0001f)
                 Heading = Mathf.MoveTowardsAngle(Heading, Mathf.Atan2(facing.x, facing.y) * Mathf.Rad2Deg, (mob != null ? mob.turnRate : fallback.turnRate) * dt);
-            float targetAlt = alive ? Mathf.Sin(time * .45f + altitudePhase) * AltitudeBand : 0f;
-            Altitude = Mathf.MoveTowards(Altitude, targetAlt, 1.5f * dt);
+
+            float altDelta = targetAltitude - Altitude;
+            float desiredAltVel = Mathf.Clamp(altDelta * 1.4f, -1.6f, 1.6f);
+            altitudeVelocity = Mathf.MoveTowards(altitudeVelocity, desiredAltVel, 2.4f * dt);
+            Altitude = Mathf.Clamp(Altitude + altitudeVelocity * dt, -AltitudeBand, AltitudeBand);
         }
 
         public Vector2 Steer(Vector2 shipPosition, float radius)

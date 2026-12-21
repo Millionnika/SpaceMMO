@@ -32,7 +32,7 @@ namespace SpaceMMO
             root.rectTransform.localScale = Vector3.one;
             root.rectTransform.pivot = Vector2.one*.5f;
             frame = Layer(root.transform,disc,76,Color.black);
-            frame.rectTransform.anchoredPosition = new Vector2(0,14);
+            frame.rectTransform.anchoredPosition = new Vector2(0,18);
             Layer(frame.transform,disc,73,new Color32(9,20,30,248));
             if (assigned)
             {
@@ -42,13 +42,22 @@ namespace SpaceMMO
             var mask = Layer(frame.transform,disc,assigned ? 49 : 68,Color.white);
             mask.gameObject.AddComponent<Mask>().showMaskGraphic=false;
             picture = Layer(mask.transform,fallback,assigned ? 49 : 68,Color.white);
-            title = Label(root.transform,font,-27,13);
-            distance = Label(root.transform,font,-41,11);
+            var plate = new GameObject("Caption Bg", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            plate.transform.SetParent(root.transform, false);
+            plate.rectTransform.anchoredPosition = new Vector2(0, -40);
+            plate.rectTransform.sizeDelta = new Vector2(106, 36);
+            plate.color = new Color(.025f, .06f, .10f, .86f);
+            plate.raycastTarget = false;
+            title = Label(root.transform,font,-32,12);
+            title.enableAutoSizing = true;
+            title.fontSizeMax = 12f;
+            title.fontSizeMin = 8.5f;
+            distance = Label(root.transform,font,-46,11);
             if (assigned)
             {
                 assigned.transform.SetParent(root.transform,false);
                 assigned.gameObject.SetActive(true);
-                Position(assigned,-55,12);
+                Position(assigned,-58,11);
             }
         }
 

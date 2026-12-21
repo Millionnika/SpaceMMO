@@ -133,7 +133,7 @@ namespace SpaceMMO
         public DroneCombat Combat { get; private set; }
         public const float AimAssistRadius = 0.75f;
 
-        public void FireManual(ulong player, Vector2 aim)
+        public void FireManual(ulong player, Vector2 aim, float aimY = 0f)
         {
             if (Protected || !ControlsGun(player) || !float.IsFinite(aim.x) || !float.IsFinite(aim.y))
                 return;
@@ -141,6 +141,7 @@ namespace SpaceMMO
             Vector2 origin = Ship.Position;
             Vector2 offset = Vector2.ClampMagnitude(aim - origin, Combat.Range);
             Vector2 impact = origin + offset;
+            float impactY = float.IsFinite(aimY) ? Mathf.Clamp(aimY, -25f, 25f) : 0f;
             uint target = 0;
             float best = AimAssistRadius * AimAssistRadius;
             for (int i = 0; i < sector.Count; i++)
@@ -155,8 +156,9 @@ namespace SpaceMMO
                 best = error;
                 target = mob.Id;
                 impact = lead;
+                impactY = candidate.Altitude;
             }
-            Combat.Fire(origin, impact, target);
+            Combat.Fire(origin, impact, target, impactY);
         }
         public int Respawns { get; private set; }
         public ShipCargo Cargo { get; set; }
@@ -504,5 +506,6 @@ namespace SpaceMMO
         public float ShotFlightTime;
         public Vector2 ShotOrigin;
         public Vector2 ShotEnd;
+        public float ShotEndY;
     }
 }

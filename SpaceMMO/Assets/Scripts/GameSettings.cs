@@ -8,16 +8,16 @@ namespace SpaceMMO
     internal static class GameSettings
     {
         private const string VSyncKey = "SpaceMMO.VSync";
-        private const string FpsKey = "SpaceMMO.TargetFps";
+        private const string FpsKey = "SpaceMMO.TargetFps2";
         public static readonly int[] FpsOptions = { 30, 60, 120, 144, -1 };
 
         public static bool VSync { get; private set; }
-        public static int TargetFps { get; private set; } = 60;
+        public static int TargetFps { get; private set; } = -1;
 
         public static void LoadAndApply()
         {
             VSync = PlayerPrefs.GetInt(VSyncKey, 0) != 0;
-            TargetFps = PlayerPrefs.GetInt(FpsKey, 60);
+            TargetFps = PlayerPrefs.GetInt(FpsKey, -1);
             Apply();
         }
 
