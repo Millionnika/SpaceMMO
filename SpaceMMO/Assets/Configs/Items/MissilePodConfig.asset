@@ -19,8 +19,8 @@ MonoBehaviour:
   travel: 1.25
   accuracy: 0.92
   salvoCount: 3
-  arcHeight: 2.4
-  lateralSpread: 0.9
+  arcHeight: 2.6
+  lateralSpread: 1.35
   fireMode: 0
   bonusDescription: "\u0417\u0430\u043B\u043F\u043E\u0432\u0430\u044F \u0440\u0430\u043A\u0435\u0442\u043D\u0430\u044F
     \u0443\u0441\u0442\u0430\u043D\u043E\u0432\u043A\u0430: \u043F\u0443\u0441\u043A\u0430\u0435\u0442
@@ -28,6 +28,10 @@ MonoBehaviour:
     \u0440\u0430\u043A\u0435\u0442 \u043F\u043E \u0432\u044B\u0441\u043E\u043A\u043E\u0439
     \u0434\u0443\u0433\u0435."
   shotSound: {fileID: 8300000, guid: 341563bd755c16047aac4e9b552c44f1, type: 3}
-  projectilePrefab: {fileID: 0}
+  projectilePrefab: {fileID: 778229257556593926, guid: 4a8f10df4f828894eaac184745d2d5eb, type: 3}
   muzzlePrefab: {fileID: 0}
   impactPrefab: {fileID: 0}
+  weaponPrefab: {fileID: 7865085178489125306, guid: a4a34f15017d5244ba76dfe06d4165a7, type: 3}
+  mirroredWeaponPrefab: {fileID: 0}
+  projectileColor: {r: 1, g: 0.68, b: 0.22, a: 1}
+  projectileScale: 1

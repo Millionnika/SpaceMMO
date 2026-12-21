@@ -128,6 +128,10 @@ namespace SpaceMMO
             EditorGUILayout.Space();
             EditorGUILayout.LabelField("Звук и эффекты", EditorStyles.boldLabel);
             Draw(weaponProperties, "shotSound", "Звук выстрела");
+            Draw(weaponProperties, "weaponPrefab", "Модель орудия (правая)");
+            Draw(weaponProperties, "mirroredWeaponPrefab", "Модель орудия (левая)");
+            Draw(weaponProperties, "projectileColor", "Цвет снаряда");
+            Draw(weaponProperties, "projectileScale", "Масштаб снаряда");
             Draw(weaponProperties, "projectilePrefab", "Префаб снаряда");
             Draw(weaponProperties, "muzzlePrefab", "Эффект у ствола");
             Draw(weaponProperties, "impactPrefab", "Эффект попадания");

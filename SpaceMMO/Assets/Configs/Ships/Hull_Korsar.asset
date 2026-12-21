@@ -18,16 +18,16 @@ MonoBehaviour:
   description: "\u0424\u0440\u0435\u0433\u0430\u0442 \u0441 \u043F\u043E\u0432\u044B\u0448\u0435\u043D\u043D\u043E\u0439
     \u043F\u0440\u043E\u0447\u043D\u043E\u0441\u0442\u044C\u044E \u0438 \u0432\u043C\u0435\u0441\u0442\u0438\u043C\u043E\u0441\u0442\u044C\u044E
     \u0442\u0440\u044E\u043C\u0430."
-  hullModel: {fileID: 0}
-  interiorPrefab: {fileID: 0}
+  hullModel: {fileID: 3606946800535857025, guid: c2f07376546bab241bffa58085f42c94, type: 3}
+  interiorPrefab: {fileID: 936194415628511573, guid: aab34fe06542776418980c16b00e8517, type: 3}
   portrait: {fileID: 0}
   startingWeapons:
   - {fileID: 11400000, guid: c1457d32b152a6d49945d44ca8caf0df, type: 2}
   - {fileID: 11400000, guid: c1457d32b152a6d49945d44ca8caf0df, type: 2}
-  - {fileID: 11400000, guid: c1457d32b152a6d49945d44ca8caf0df, type: 2}
-  - {fileID: 11400000, guid: c1457d32b152a6d49945d44ca8caf0df, type: 2}
-  - {fileID: 11400000, guid: c1457d32b152a6d49945d44ca8caf0df, type: 2}
-  - {fileID: 11400000, guid: c1457d32b152a6d49945d44ca8caf0df, type: 2}
+  - {fileID: 11400000, guid: a09689b64d3d9e540aaf1ff507b699ee, type: 2}
+  - {fileID: 11400000, guid: a09689b64d3d9e540aaf1ff507b699ee, type: 2}
+  - {fileID: 11400000, guid: 74d5418ed9ce45e4883ecdf8603ee1be, type: 2}
+  - {fileID: 11400000, guid: 74d5418ed9ce45e4883ecdf8603ee1be, type: 2}
   price: 15000
   maxSpeed: 9
   acceleration: 4.5

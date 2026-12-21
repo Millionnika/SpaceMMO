@@ -27,3 +27,7 @@ MonoBehaviour:
   projectilePrefab: {fileID: 0}
   muzzlePrefab: {fileID: 0}
   impactPrefab: {fileID: 0}
+  weaponPrefab: {fileID: 2452857838075602449, guid: 30f365921221a7e4da810c49f2d6f81d, type: 3}
+  mirroredWeaponPrefab: {fileID: 7915140225159275951, guid: 11b19440f96755d459301df5c21f7249, type: 3}
+  projectileColor: {r: 0.42, g: 0.96, b: 1, a: 1}
+  projectileScale: 1

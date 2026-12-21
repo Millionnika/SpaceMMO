@@ -1,5 +1,16 @@
 # Журнал версий SpaceMMO
 
+## v0.3.3 — 2026-12-21
+- **3D-модели орудий на кораблях и вылет снарядов из стволов**:
+  - Созданы отдельные префабы орудий без коллайдеров с точками дульного среза `Muzzle`: [Weapon_Railgun_R.prefab](SpaceMMO/Assets/Prefabs/Weapons/Weapon_Railgun_R.prefab), [Weapon_Railgun_L.prefab](SpaceMMO/Assets/Prefabs/Weapons/Weapon_Railgun_L.prefab), [Weapon_Lance.prefab](SpaceMMO/Assets/Prefabs/Weapons/Weapon_Lance.prefab), [Weapon_MissilePod.prefab](SpaceMMO/Assets/Prefabs/Weapons/Weapon_MissilePod.prefab), а также [Projectile_Missile_EVE.prefab](SpaceMMO/Assets/Prefabs/Weapons/Projectile_Missile_EVE.prefab).
+  - Расширены `RailgunConfig` (`weaponPrefab`, `mirroredWeaponPrefab`, `projectileColor`, `projectileScale`), окно редактора `WeaponEditorWindow` и компонент `ShipExteriorLayout` (`weaponMounts`, `SyncWeapons`, `GetMuzzleWorld`, `GetMuzzleForward`, `AimWeapons` с ограниченным доведением стволов к цели).
+  - Настроен стартовый обвес и узлы подвески на корпусах: **«Искра»** (4 слота: 2 крыльевых `Weapon_Railgun_L/R` + 2 бортовых тяжёлых `Weapon_Lance`), **«Шквал»** (4 пусковые установки `Weapon_MissilePod`), **«Корсар»** (создан `Configs/Ships/Корсар/Exterior.prefab` с 6 узлами под все 3 типа орудий).
+  - В магазине верфи сцены `OpenSpace.unity` добавлен `Item_MissilePod` в `CargoConfig.offers`; в `PrototypeFlight` добавлена живая пересинхронизация 3D-орудий при изменении экипировки (`SyncEquippedWeaponsVisuals`), в `ShipShieldEffect` исключены `Weapon Mount` из расчёта границ щита.
+- **Ракеты в стиле EVE Online**:
+  - `ProjectileView` переведён на выпуск снарядов/ракет строго из `Muzzle` соответствующего ствола с дульной вспышкой и разделением цвета/толщины трассеров (`Рельсотрон М` — голубой, `«Пика»` — золотисто-белый `1.45x`).
+  - В `PlaceEveMissile` / `EvaluateEveMissileSpine` реализованы пуск ракет по направлению пусковой по кубической Безье и мягкое спиральное закручивание в полёте (`~1.85–2.25` витка, затухание амплитуды у ствола и цели) с пулированными полупрозрачными альфа-инверсионными следами (`SmokePoolSize = 192`).
+  - В PlayMode подтверждено отсутствие ошибок/предупреждений в консоли Unity (`consoleErrors: 0, consoleWarnings: 0`).
+
 ## v0.3.2 — 2026-12-21
 - **Выстрелы «Искры» (трассировка снарядов рельсотронов)**:
   - `SpaceMMO/Assets/Scripts/Combat/ProjectileView.cs`: перемещён безусловный `continue;` внутрь ветки `if (isMissile && visible)` в `ProjectileView.Draw`, из-за которого при стрельбе из рельсотронов «Искры» (`!isMissile`) пропускалось обновление позиции/поворота пула `railShells` и снаряды оставались замороженными в нулевой точке позади корабля; в проверке по PlayMode подтверждён расчёт `turret=(-0.69, 1.30, 2.57)` -> `boltPos=(-0.64, 0.68, 6.07)` с продвижением к цели `boltPos=(-0.04, 0.41, 10.36)`.

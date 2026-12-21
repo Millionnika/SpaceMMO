@@ -3,21 +3,23 @@ using UnityEngine;
 namespace SpaceMMO
 {
     /// <summary>
-    /// Отрисовка трассеров рельсотронов и оптимизированных ракетных залпов EVE без TrailRenderer-лагов.
+    /// Отрисовка выстрелов строго из стволов орудий корабля и спиральных ракетных залпов в стиле EVE Online.
+    /// Работает на предварительно выделенных пулах без лагов TrailRenderer и runtime Instantiate.
     /// </summary>
     internal sealed class ProjectileView
     {
         private const int MaxSalvo = 4;
-        private const int SmokePoolSize = 36;
+        private const int SmokePoolSize = 192;
 
         private struct SmokePuff
         {
             public Transform Transform;
             public Renderer Renderer;
             public MaterialPropertyBlock Props;
+            public Color StartColor;
             public float Age;
             public float Life;
-            public float StartScale;
+            public Vector3 StartScale;
             public bool Active;
         }
 
@@ -25,10 +27,14 @@ namespace SpaceMMO
         private static readonly int LegacyColorId = Shader.PropertyToID("_Color");
 
         private readonly Transform shell;
+        private readonly Renderer[] shellRenderers;
         private readonly RailgunConfig[] railguns;
         private readonly Transform[] railShells;
+        private readonly Renderer[][] railRenderers;
+        private readonly MaterialPropertyBlock propBlock = new();
         private readonly Vector3[] lastRailEnd;
         private readonly Vector3[] cachedStart3D;
+        private readonly Vector3[] cachedLaunchDir;
         private readonly bool[] wasVisible;
         private readonly Transform[][] missileSalvos;
         private readonly Transform[] manualSalvo;
@@ -38,6 +44,7 @@ namespace SpaceMMO
         private readonly CombatAudio audio;
         private readonly ImpactVfx impacts;
         private readonly SmokePuff[] smokePool;
+        private readonly Color enemyColor = new Color(1.0f, 0.42f, 0.18f, 1.0f);
         private int smokeCursor;
         private float smokeTimer;
         private int displayedShot;
@@ -45,26 +52,28 @@ namespace SpaceMMO
         private bool wasManualVisible;
         private Vector3 lastManualEnd;
         private Vector3 cachedManualStart3D;
+        private Vector3 cachedManualDir = Vector3.forward;
 
         public ProjectileView(Transform parent, Transform shell, Material incomingMaterial, RailgunConfig[] railguns,
-            int count, CombatAudio audio = null, AudioClip railClip = null, AudioClip missileClip = null, GameObject impactPrefab = null)
+            int count, CombatAudio audio = null, AudioClip railClip = null, AudioClip missileClip = null, GameObject missilePrefab = null)
         {
             this.shell = shell;
             this.railguns = railguns;
             this.audio = audio;
             fallbackShotClip = railClip;
             this.missileClip = missileClip;
-            impacts = new ImpactVfx(parent, 20);
+            impacts = new ImpactVfx(parent, 28);
 
-            // Яркий EVE-материал для рельсотронных снарядов (чтобы «Искра» была хорошо заметна).
-            var playerBoltMat = CreateUnlitMaterial(new Color(0.45f, 0.96f, 1.0f, 1.0f));
-            var enemyBoltMat = CreateUnlitMaterial(new Color(1.0f, 0.42f, 0.18f, 1.0f));
-            ConfigureBolt(shell, playerBoltMat);
+            var boltMat = CreateUnlitMaterial(Color.white);
+            ConfigureBolt(shell, boltMat);
+            shellRenderers = shell.GetComponentsInChildren<Renderer>(true);
 
             int total = railguns.Length + count;
             railShells = new Transform[total];
+            railRenderers = new Renderer[total][];
             lastRailEnd = new Vector3[total];
             cachedStart3D = new Vector3[total];
+            cachedLaunchDir = new Vector3[total];
             wasVisible = new bool[total];
             missileSalvos = new Transform[railguns.Length][];
             railAges = new float[total];
@@ -72,37 +81,54 @@ namespace SpaceMMO
             for (int i = 0; i < total; i++)
             {
                 railShells[i] = Object.Instantiate(shell, parent);
-                ConfigureBolt(railShells[i], i >= railguns.Length ? enemyBoltMat : playerBoltMat);
+                ConfigureBolt(railShells[i], boltMat);
+                railRenderers[i] = railShells[i].GetComponentsInChildren<Renderer>(true);
             }
 
             Material missileBodyMat = CreateUnlitMaterial(new Color(0.88f, 0.92f, 0.98f, 1f));
-            Material missileFlareMat = CreateUnlitMaterial(new Color(1.0f, 0.62f, 0.18f, 1f));
+            Material missileFlareMat = CreateUnlitMaterial(new Color(1.0f, 0.68f, 0.22f, 1f));
             for (int i = 0; i < railguns.Length; i++)
             {
+                GameObject prefab = railguns[i] != null && railguns[i].projectilePrefab != null
+                    ? railguns[i].projectilePrefab
+                    : missilePrefab;
                 missileSalvos[i] = new Transform[MaxSalvo];
                 for (int s = 0; s < MaxSalvo; s++)
-                    missileSalvos[i][s] = CreateMissileVisual(parent, missileBodyMat, missileFlareMat);
+                    missileSalvos[i][s] = CreateMissileVisual(parent, prefab, missileBodyMat, missileFlareMat);
             }
 
             manualSalvo = new Transform[MaxSalvo];
+            GameObject manualPrefab = railguns.Length > 0 && railguns[0] != null && railguns[0].projectilePrefab != null
+                ? railguns[0].projectilePrefab
+                : missilePrefab;
             for (int s = 0; s < MaxSalvo; s++)
-                manualSalvo[s] = CreateMissileVisual(parent, missileBodyMat, missileFlareMat);
+                manualSalvo[s] = CreateMissileVisual(parent, manualPrefab, missileBodyMat, missileFlareMat);
 
             smokePool = CreateSmokePool(parent);
         }
 
-        private static Material CreateUnlitMaterial(Color color)
+        private static Material CreateUnlitMaterial(Color color, bool transparent = false)
         {
             var shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
             var mat = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
             mat.SetColor(BaseColorId, color);
             mat.SetColor(LegacyColorId, color);
+            if (transparent)
+            {
+                mat.SetFloat("_Surface", 1f);
+                mat.SetFloat("_Blend", 0f);
+                mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                mat.SetInt("_ZWrite", 0);
+                mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            }
             return mat;
         }
 
         private static void ConfigureBolt(Transform bolt, Material mat)
         {
-            bolt.localScale = new Vector3(0.22f, 0.22f, 2.25f);
+            bolt.localScale = new Vector3(0.20f, 0.20f, 2.25f);
             foreach (var r in bolt.GetComponentsInChildren<Renderer>(true))
             {
                 r.sharedMaterial = mat;
@@ -111,8 +137,41 @@ namespace SpaceMMO
             }
         }
 
-        private static Transform CreateMissileVisual(Transform parent, Material bodyMat, Material flareMat)
+        private void ApplyBoltStyle(Renderer[] renderers, Transform boltTransform, Color color, float scale)
         {
+            boltTransform.localScale = new Vector3(0.20f * scale, 0.20f * scale, 2.25f * Mathf.Lerp(1f, scale, 0.85f));
+            propBlock.SetColor(BaseColorId, color);
+            propBlock.SetColor(LegacyColorId, color);
+            for (int i = 0; i < renderers.Length; i++)
+                if (renderers[i] != null) renderers[i].SetPropertyBlock(propBlock);
+        }
+
+        private static Color ResolveBoltColor(RailgunConfig gun)
+        {
+            if (gun == null) return new Color(0.45f, 0.96f, 1.0f, 1.0f);
+            return gun.projectileColor.a > 0.05f ? gun.projectileColor : new Color(0.45f, 0.96f, 1.0f, 1.0f);
+        }
+
+        private static float ResolveBoltScale(RailgunConfig gun) =>
+            gun != null && gun.projectileScale > 0.1f ? gun.projectileScale : 1f;
+
+        private static Transform CreateMissileVisual(Transform parent, GameObject missilePrefab, Material bodyMat, Material flareMat)
+        {
+            if (missilePrefab != null)
+            {
+                var inst = Object.Instantiate(missilePrefab, parent);
+                inst.name = "Missile_EVE";
+                foreach (var col in inst.GetComponentsInChildren<Collider>(true))
+                    Object.Destroy(col);
+                foreach (var mr in inst.GetComponentsInChildren<Renderer>(true))
+                {
+                    mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    mr.receiveShadows = false;
+                }
+                inst.SetActive(false);
+                return inst.transform;
+            }
+
             var root = new GameObject("Missile").transform;
             root.SetParent(parent, false);
 
@@ -145,7 +204,7 @@ namespace SpaceMMO
             var pool = new SmokePuff[SmokePoolSize];
             var holder = new GameObject("Missile Smoke Pool").transform;
             holder.SetParent(parent, false);
-            var mat = CreateUnlitMaterial(new Color(0.76f, 0.86f, 0.96f, 0.65f));
+            var mat = CreateUnlitMaterial(Color.white, transparent: true);
             var tmp = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             var mesh = tmp.GetComponent<MeshFilter>().sharedMesh;
             Object.Destroy(tmp);
@@ -170,21 +229,23 @@ namespace SpaceMMO
             return pool;
         }
 
-        private void EmitSmoke(Vector3 pos, float scale)
+        private void EmitSmoke(Vector3 pos, Quaternion rot, Vector3 scale, Color startColor)
         {
             ref var s = ref smokePool[smokeCursor];
             smokeCursor = (smokeCursor + 1) % smokePool.Length;
-            s.Transform.position = pos;
-            s.Transform.localScale = Vector3.one * scale;
+            s.Transform.SetPositionAndRotation(pos, rot);
+            s.Transform.localScale = scale;
             s.Transform.gameObject.SetActive(true);
             s.StartScale = scale;
+            s.StartColor = startColor;
             s.Age = 0f;
-            s.Life = 0.34f;
+            s.Life = 0.42f;
             s.Active = true;
         }
 
         private void UpdateSmoke(float dt)
         {
+            Color tailFade = new Color(0.55f, 0.78f, 1.0f, 0f);
             for (int i = 0; i < smokePool.Length; i++)
             {
                 ref var s = ref smokePool[i];
@@ -197,36 +258,97 @@ namespace SpaceMMO
                     s.Transform.gameObject.SetActive(false);
                     continue;
                 }
-                s.Transform.localScale = Vector3.one * Mathf.Lerp(s.StartScale, s.StartScale * 2.1f, p);
-                Color c = new Color(0.85f, 0.90f, 0.96f, (1f - p) * 0.55f);
+                float shrink = 1f - p * 0.72f;
+                s.Transform.localScale = new Vector3(
+                    s.StartScale.x * Mathf.Lerp(1f, 1.45f, p) * shrink,
+                    s.StartScale.y * Mathf.Lerp(1f, 1.45f, p) * shrink,
+                    s.StartScale.z * shrink);
+                Color c = Color.Lerp(s.StartColor, tailFade, Mathf.Clamp01(p * 1.15f));
+                c.a = (1f - p) * (1f - p) * s.StartColor.a;
                 s.Props.SetColor(BaseColorId, c);
                 s.Props.SetColor(LegacyColorId, c);
                 s.Renderer.SetPropertyBlock(s.Props);
             }
         }
 
-        private void PlaceArcMissile(Transform missile, Vector3 start3D, Vector3 end3D, float progress, float arcHeight, Vector3 lateralOffset, bool emitSmoke)
+        private static Vector3 EvaluateEveMissileSpine(Vector3 start3D, Vector3 end3D, Vector3 launchDir,
+            Vector3 right, Vector3 up, float progress, float arcHeight, float lateralFan, float phase, float turns, float swirlRadius)
         {
-            Vector3 mid = (start3D + end3D) * 0.5f + Vector3.up * arcHeight + lateralOffset;
-            float inv = 1f - progress;
-            Vector3 pos = inv * inv * start3D + 2f * inv * progress * mid + progress * progress * end3D;
-            Vector3 tangent = 2f * inv * (mid - start3D) + 2f * progress * (end3D - mid);
-            Quaternion rot = tangent.sqrMagnitude > 0.0001f ? Quaternion.LookRotation(tangent) : Quaternion.identity;
-            missile.SetPositionAndRotation(pos, rot);
-            if (emitSmoke) EmitSmoke(pos - tangent.normalized * 0.35f, 0.16f);
+            Vector3 delta = end3D - start3D;
+            float dist = Mathf.Max(2f, delta.magnitude);
+            Vector3 dir = launchDir.sqrMagnitude > 0.001f ? launchDir.normalized : (delta / dist);
+
+            // Кубическая кривая Безье: ракета вылетает из контейнера по направлению пусковой, набирает высоту, затем заходит на цель.
+            Vector3 p1 = start3D + dir * Mathf.Clamp(dist * 0.26f, 1.3f, 4.8f)
+                + up * (arcHeight * 0.58f) + right * lateralFan;
+            Vector3 p2 = Vector3.Lerp(start3D, end3D, 0.70f)
+                + up * (arcHeight * 0.72f) + right * (lateralFan * 0.42f);
+
+            float u = 1f - progress;
+            float uu = u * u;
+            float tt = progress * progress;
+            Vector3 spine = (uu * u) * start3D
+                + (3f * uu * progress) * p1
+                + (3f * u * tt) * p2
+                + (tt * progress) * end3D;
+
+            // Мягкая EVE-спираль: 0 у ствола и 0 при попадании, красивая завивка в полёте.
+            float env = Mathf.Sin(progress * Mathf.PI);
+            float amp = swirlRadius * env * Mathf.Sqrt(Mathf.Max(0f, env));
+            float angle = phase + progress * turns * (Mathf.PI * 2f);
+            Vector3 swirl = right * (Mathf.Cos(angle) * amp) + up * (Mathf.Sin(angle) * amp * 0.65f);
+            return spine + swirl;
         }
 
-        public void Draw(in FlightSnapshot state, Vector3 position, Vector3 weaponMuzzleWorld, Vector3 shipRight, PatrolPresentation patrols = null)
+        private void PlaceEveMissile(Transform missile, Vector3 start3D, Vector3 end3D, Vector3 launchDir,
+            float progress, float arcHeight, float lateralFan, int slotSeed, int missileIdx, bool emitSmoke)
+        {
+            Vector3 chord = end3D - start3D;
+            float dist = Mathf.Max(2f, chord.magnitude);
+            Vector3 chordDir = chord / dist;
+            Vector3 right = Vector3.Cross(Vector3.up, chordDir);
+            if (right.sqrMagnitude < 0.001f) right = Vector3.right;
+            else right.Normalize();
+            Vector3 up = Vector3.Cross(chordDir, right).normalized;
+            if (up.y < 0f) up = -up;
+
+            float phase = missileIdx * 2.094f + slotSeed * 1.23f;
+            float turns = 1.85f + (missileIdx % 2) * 0.40f;
+            float swirlRadius = Mathf.Clamp(dist * 0.072f, 0.42f, 1.20f);
+
+            Vector3 pos = EvaluateEveMissileSpine(start3D, end3D, launchDir, right, up, progress, arcHeight, lateralFan, phase, turns, swirlRadius);
+            float nextP = Mathf.Min(1f, progress + 0.025f);
+            Vector3 nextPos = nextP > progress + 0.001f
+                ? EvaluateEveMissileSpine(start3D, end3D, launchDir, right, up, nextP, arcHeight, lateralFan, phase, turns, swirlRadius)
+                : pos + (pos - EvaluateEveMissileSpine(start3D, end3D, launchDir, right, up, Mathf.Max(0f, progress - 0.025f), arcHeight, lateralFan, phase, turns, swirlRadius));
+
+            Vector3 tangent = nextPos - pos;
+            Quaternion rot = tangent.sqrMagnitude > 0.00005f
+                ? Quaternion.LookRotation(tangent.normalized, Vector3.up)
+                : Quaternion.identity;
+            float env = Mathf.Sin(progress * Mathf.PI);
+            float roll = Mathf.Sin(phase + progress * turns * Mathf.PI * 2f) * 24f * env;
+            missile.SetPositionAndRotation(pos, rot * Quaternion.AngleAxis(roll, Vector3.forward));
+
+            if (emitSmoke)
+            {
+                Color puffColor = Color.Lerp(new Color(1.0f, 0.82f, 0.42f, 0.72f), new Color(0.66f, 0.84f, 1.0f, 0.48f), Mathf.Clamp01(progress * 2.2f));
+                EmitSmoke(pos - tangent.normalized * 0.48f, rot, new Vector3(0.11f, 0.11f, 0.44f), puffColor);
+            }
+        }
+
+        public void Draw(in FlightSnapshot state, Vector3 position, Vector3 weaponMuzzleWorld, Vector3 shipForward,
+            Vector3 shipRight, PatrolPresentation patrols = null, ShipExteriorLayout exteriorLayout = null)
         {
             float dt = Time.deltaTime;
             impacts.Update(dt);
             UpdateSmoke(dt);
             smokeTimer -= dt;
             bool emitSmokeTick = smokeTimer <= 0f;
-            if (emitSmokeTick) smokeTimer = 0.055f;
+            if (emitSmokeTick) smokeTimer = 0.020f;
 
             bool manualMissile = railguns.Length > 0 && railguns[0] != null && railguns[0].kind == WeaponKind.Missile;
-            UpdateShell(state, weaponMuzzleWorld, manualMissile, emitSmokeTick);
+            UpdateShell(state, weaponMuzzleWorld, shipForward, manualMissile, emitSmokeTick, exteriorLayout);
 
             for (int i = 0; i < railShells.Length; i++)
             {
@@ -241,6 +363,8 @@ namespace SpaceMMO
                 float travel = incoming ? rail.Travel : gun != null ? gun.travel : 0f;
                 bool visible = rail.Sequence > 0 && age < travel && travel > .001f;
                 bool isMissile = !incoming && gun != null && gun.kind == WeaponKind.Missile;
+                Color boltColor = incoming ? enemyColor : ResolveBoltColor(gun);
+                float boltScale = incoming ? 0.95f : ResolveBoltScale(gun);
 
                 if (newShot)
                 {
@@ -249,18 +373,34 @@ namespace SpaceMMO
                         int mobIndex = i - railguns.Length;
                         var m = patrols != null && mobIndex >= 0 && mobIndex < state.Contacts.Mobs.Length ? patrols.Model(mobIndex) : null;
                         float mobY = mobIndex >= 0 && mobIndex < state.Contacts.Mobs.Length ? state.Contacts.Mobs[mobIndex].Altitude : position.y;
-                        cachedStart3D[i] = m != null ? m.position + Vector3.up * 0.25f : new Vector3(rail.Origin.x, mobY + 0.25f, rail.Origin.y);
+                        if (m != null)
+                        {
+                            float side = (mobIndex % 2 == 0 ? 0.25f : -0.25f);
+                            cachedStart3D[i] = m.position + m.forward * 0.75f + m.right * side + Vector3.up * 0.15f;
+                            cachedLaunchDir[i] = m.forward;
+                        }
+                        else
+                        {
+                            cachedStart3D[i] = new Vector3(rail.Origin.x, mobY + 0.25f, rail.Origin.y);
+                            cachedLaunchDir[i] = shipForward;
+                        }
                     }
                     else
                     {
-                        float lat = (i - (railguns.Length - 1) * 0.5f) * 0.42f;
-                        cachedStart3D[i] = weaponMuzzleWorld + shipRight * lat;
+                        float fallbackLat = (i - (railguns.Length - 1) * 0.5f) * 0.42f;
+                        Vector3 fallbackStart = weaponMuzzleWorld + shipRight * fallbackLat;
+                        cachedStart3D[i] = exteriorLayout != null
+                            ? exteriorLayout.GetMuzzleWorld(i, fallbackStart)
+                            : fallbackStart;
+                        cachedLaunchDir[i] = exteriorLayout != null
+                            ? exteriorLayout.GetMuzzleForward(i, shipForward)
+                            : shipForward;
+                        impacts.Spawn(cachedStart3D[i], isMissile ? 0.52f : 0.42f * boltScale, boltColor);
                     }
                 }
 
                 if (wasVisible[i] && !visible)
-                    impacts.Spawn(lastRailEnd[i], isMissile ? 1.85f : 0.95f,
-                        incoming ? new Color(1f, 0.45f, 0.2f) : isMissile ? new Color(1f, 0.68f, 0.22f) : new Color(0.45f, 0.96f, 1f));
+                    impacts.Spawn(lastRailEnd[i], isMissile ? 1.85f : 0.95f * boltScale, boltColor);
                 wasVisible[i] = visible;
 
                 if (newShot && !incoming && audio != null)
@@ -291,21 +431,22 @@ namespace SpaceMMO
                         Vector3 start3D = cachedStart3D[i];
                         Vector3 end3D = new(end2D.x, endY, end2D.y);
                         lastRailEnd[i] = end3D;
-                        Vector3 right = Vector3.Cross(Vector3.up, (end3D - start3D).normalized);
                         float progress = Mathf.Clamp01(age / travel);
-                        float arcH = Mathf.Max(1.0f, gun.arcHeight);
-                        float spread = Mathf.Max(0.35f, gun.lateralSpread);
+                        float arcH = Mathf.Max(1.2f, gun.arcHeight);
+                        float spread = Mathf.Max(0.45f, gun.lateralSpread);
+                        Vector3 launchDir = cachedLaunchDir[i];
                         for (int s = 0; s < salvoCount; s++)
                         {
                             float side = salvoCount == 1 ? 0f : (s - (salvoCount - 1) * 0.5f);
-                            Vector3 lat = right * (side * spread) + Vector3.up * (Mathf.Abs(side) * 0.4f);
-                            PlaceArcMissile(missileSalvos[i][s], start3D, end3D, progress, arcH, lat, emitSmokeTick && s == 0);
+                            PlaceEveMissile(missileSalvos[i][s], start3D, end3D, launchDir, progress, arcH,
+                                side * spread, i, s, emitSmokeTick);
                         }
                         continue;
                     }
                 }
 
                 if (!visible) continue;
+                ApplyBoltStyle(railRenderers[i], projectile, boltColor, boltScale);
                 float prog = Mathf.Clamp01(age / travel);
                 float ey;
                 if (incoming)
@@ -328,10 +469,27 @@ namespace SpaceMMO
             }
         }
 
-        private void UpdateShell(in FlightSnapshot state, Vector3 weaponMuzzleWorld, bool asMissileSalvo, bool emitSmokeTick)
+        private void UpdateShell(in FlightSnapshot state, Vector3 weaponMuzzleWorld, Vector3 shipForward,
+            bool asMissileSalvo, bool emitSmokeTick, ShipExteriorLayout exteriorLayout)
         {
+            var primaryGun = railguns.Length > 0 ? railguns[0] : null;
+            Color boltColor = ResolveBoltColor(primaryGun);
+            float boltScale = ResolveBoltScale(primaryGun);
+
             bool newShot = displayedShot != state.ShotId && state.ShotId != 0;
-            if (newShot) cachedManualStart3D = weaponMuzzleWorld;
+            if (newShot)
+            {
+                cachedManualStart3D = exteriorLayout != null
+                    ? exteriorLayout.GetManualMuzzleWorld(state.ShotId, weaponMuzzleWorld)
+                    : weaponMuzzleWorld;
+                int slotIdx = exteriorLayout != null && exteriorLayout.WeaponMountCount > 0
+                    ? Mathf.Abs(state.ShotId) % exteriorLayout.WeaponMountCount
+                    : 0;
+                cachedManualDir = exteriorLayout != null
+                    ? exteriorLayout.GetMuzzleForward(slotIdx, shipForward)
+                    : shipForward;
+                impacts.Spawn(cachedManualStart3D, asMissileSalvo ? 0.52f : 0.45f * boltScale, boltColor);
+            }
             if (displayedShot != state.ShotId)
             {
                 displayedShot = state.ShotId;
@@ -342,7 +500,7 @@ namespace SpaceMMO
 
             bool visible = displayedShot != 0 && shellAge < state.ShotFlightTime && state.ShotFlightTime > .001f;
             if (wasManualVisible && !visible)
-                impacts.Spawn(lastManualEnd, asMissileSalvo ? 1.85f : 1.0f, asMissileSalvo ? new Color(1f, 0.68f, 0.22f) : new Color(0.45f, 0.96f, 1f));
+                impacts.Spawn(lastManualEnd, asMissileSalvo ? 1.85f : 1.0f * boltScale, boltColor);
             wasManualVisible = visible;
 
             if (newShot && audio != null)
@@ -364,15 +522,15 @@ namespace SpaceMMO
             lastManualEnd = end3D;
             if (asMissileSalvo)
             {
-                Vector3 right = Vector3.Cross(Vector3.up, (end3D - start3D).normalized);
                 for (int s = 0; s < salvoCount; s++)
                 {
                     float side = s - 1f;
-                    PlaceArcMissile(manualSalvo[s], start3D, end3D, progress, 1.8f, right * (side * 0.7f), emitSmokeTick && s == 1);
+                    PlaceEveMissile(manualSalvo[s], start3D, end3D, cachedManualDir, progress, 1.85f, side * 0.75f, 99, s, emitSmokeTick);
                 }
             }
             else
             {
+                ApplyBoltStyle(shellRenderers, shell, boltColor, boltScale);
                 Vector3 delta = end3D - start3D;
                 Quaternion rot = delta.sqrMagnitude > .0001f ? Quaternion.LookRotation(delta) : Quaternion.identity;
                 shell.SetPositionAndRotation(Vector3.Lerp(start3D, end3D, progress), rot);

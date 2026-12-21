@@ -24,6 +24,15 @@ namespace SpaceMMO
         public GameObject projectilePrefab;
         public GameObject muzzlePrefab;
         public GameObject impactPrefab;
+        [Header("Weapon Mount Model")]
+        [Tooltip("3D-модель орудия, устанавливаемая на корпус (правый борт / центр).")]
+        public GameObject weaponPrefab;
+        [Tooltip("Зеркальная 3D-модель орудия для левого борта (если не задана, используется Weapon Prefab).")]
+        public GameObject mirroredWeaponPrefab;
+        [Tooltip("Цвет трассера/вспышки выстрела.")]
+        public Color projectileColor = new Color(0.45f, 0.96f, 1.0f, 1.0f);
+        [Tooltip("Множитель толщины/длины трассера.")]
+        [Min(0.25f)] public float projectileScale = 1f;
     }
 
     internal struct RailState

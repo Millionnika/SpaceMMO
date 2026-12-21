@@ -120,7 +120,7 @@ namespace SpaceMMO
                 string n = tr.name;
                 if (n.Contains("Thruster") || n.Contains("CoreFlame") || n.Contains("OuterPlume")
                     || n.Contains("GlowHalo") || n.Contains("TrailParticles") || n.Contains("Exhaust")
-                    || n.Contains("Turret") || n.Contains("Energy Shield"))
+                    || n.Contains("Turret") || n.Contains("Weapon Mount") || n.Contains("Energy Shield"))
                     return true;
                 tr = tr.parent;
             }

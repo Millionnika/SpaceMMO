@@ -12,14 +12,22 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 161c5e39a831b3f4cacffa6bb119eddb, type: 3}
   m_Name: LanceGun
   m_EditorClassIdentifier: Assembly-CSharp::SpaceMMO.RailgunConfig
+  kind: 0
   damage: 14
   range: 24
   reload: 2.4
   travel: 0.55
   accuracy: 0.82
+  salvoCount: 1
+  arcHeight: 0
+  lateralSpread: 0
   fireMode: 0
   bonusDescription: 
-  shotSound: {fileID: 0}
+  shotSound: {fileID: 8300000, guid: ad688eb0ee4db984d95fdd9bd098e4bd, type: 3}
   projectilePrefab: {fileID: 0}
   muzzlePrefab: {fileID: 0}
   impactPrefab: {fileID: 0}
+  weaponPrefab: {fileID: 1758171364146373828, guid: 99af294ba5f30cb4c804a06cd66a0424, type: 3}
+  mirroredWeaponPrefab: {fileID: 0}
+  projectileColor: {r: 1, g: 0.86, b: 0.36, a: 1}
+  projectileScale: 1.45
