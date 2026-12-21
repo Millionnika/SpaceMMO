@@ -19,6 +19,7 @@ MonoBehaviour:
   travel: 1.25
   accuracy: 0.92
   salvoCount: 3
+  maxTargets: 8
   arcHeight: 2.6
   lateralSpread: 1.35
   fireMode: 0

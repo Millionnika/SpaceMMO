@@ -8,7 +8,7 @@ namespace SpaceMMO
     /// </summary>
     internal sealed class ProjectileView
     {
-        private const int MaxSalvo = 4;
+        private const int MaxSalvo = 8;
         private const int SmokePoolSize = 192;
 
         private struct SmokePuff
@@ -37,6 +37,7 @@ namespace SpaceMMO
         private readonly Vector3[] cachedLaunchDir;
         private readonly bool[] wasVisible;
         private readonly bool[] wasHitShot;
+        private readonly uint[] multiTargetBuf = new uint[RailState.MaxMultiTargets];
         private readonly Transform[][] missileSalvos;
         private readonly Transform[] manualSalvo;
         private readonly float[] railAges;
@@ -434,7 +435,16 @@ namespace SpaceMMO
 
                 if (!incoming && missileSalvos[i] != null)
                 {
-                    int salvoCount = isMissile && visible ? Mathf.Clamp(gun.salvoCount, 1, MaxSalvo) : 0;
+                    int targetCount = 0;
+                    for (int k = 0; k < RailState.MaxMultiTargets; k++)
+                    {
+                        uint tid = rail.GetTarget(k);
+                        if (tid != 0) multiTargetBuf[targetCount++] = tid;
+                    }
+                    int desiredSalvo = targetCount > 1
+                        ? Mathf.Max(gun.salvoCount, targetCount)
+                        : gun.salvoCount;
+                    int salvoCount = isMissile && visible ? Mathf.Clamp(desiredSalvo, 1, MaxSalvo) : 0;
                     for (int s = 0; s < MaxSalvo; s++)
                     {
                         var m = missileSalvos[i][s];
@@ -443,19 +453,20 @@ namespace SpaceMMO
                     }
                     if (isMissile && visible)
                     {
-                        int row = state.Contacts.Row(rail.Target);
-                        bool liveMob = row > 0 && state.Contacts.Mobs[row - 1].Id != 0;
-                        float endY = liveMob ? state.Contacts.Mobs[row - 1].Altitude : position.y;
-                        Vector2 end2D = liveMob ? state.Contacts.Mobs[row - 1].Position : rail.End;
                         Vector3 start3D = cachedStart3D[i];
-                        Vector3 end3D = new(end2D.x, endY, end2D.y);
-                        lastRailEnd[i] = end3D;
                         float progress = Mathf.Clamp01(age / travel);
                         float arcH = Mathf.Max(1.2f, gun.arcHeight);
                         float spread = Mathf.Max(0.45f, gun.lateralSpread);
                         Vector3 launchDir = cachedLaunchDir[i];
                         for (int s = 0; s < salvoCount; s++)
                         {
+                            uint tid = targetCount > 0 ? multiTargetBuf[s % targetCount] : rail.Target;
+                            int row = state.Contacts.Row(tid);
+                            bool liveMob = row > 0 && state.Contacts.Mobs[row - 1].Id != 0;
+                            float endY = liveMob ? state.Contacts.Mobs[row - 1].Altitude : position.y;
+                            Vector2 end2D = liveMob ? state.Contacts.Mobs[row - 1].Position : rail.End;
+                            Vector3 end3D = new(end2D.x, endY, end2D.y);
+                            if (s == 0) lastRailEnd[i] = end3D;
                             float side = salvoCount == 1 ? 0f : (s - (salvoCount - 1) * 0.5f);
                             PlaceEveMissile(missileSalvos[i][s], start3D, end3D, launchDir, progress, arcH,
                                 side * spread, i, s, emitSmokeTick);

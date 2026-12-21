@@ -21,7 +21,9 @@ namespace SpaceMMO
         public RailState[] Rails { get; private set; }
         public readonly RailgunConfig EnemyGun;
         public readonly float AlertRange;
-        private readonly uint[] impacts;
+        private readonly uint[,] impacts;
+        private readonly uint[] multiTargetScratch = new uint[RailState.MaxMultiTargets];
+        private readonly float[] multiDistScratch = new float[RailState.MaxMultiTargets];
         private readonly RailgunConfig[] weapons;
         public bool AutoFire
         {
@@ -48,7 +50,7 @@ namespace SpaceMMO
             EnemyGun = enemyGun;
             AlertRange = alertRange;
             this.weapons = weapons;
-            impacts = new uint[weapons.Length];
+            impacts = new uint[weapons.Length, RailState.MaxMultiTargets];
             Definition = shipConfig;
             ShipDefense = new Defense(shipConfig);
             this.damage = damage;
@@ -60,7 +62,7 @@ namespace SpaceMMO
         public void Equip(int index, RailgunConfig gun)
         {
             weapons[index] = gun;
-            impacts[index] = 0;
+            for (int k = 0; k < RailState.MaxMultiTargets; k++) impacts[index, k] = 0;
             Rails[index] = default;
         }
 
@@ -68,7 +70,8 @@ namespace SpaceMMO
         {
             if (weapons[index] == null) return;
             Rails[index].Armed = armed;
-            Rails[index].Target = armed ? target : (byte)0;
+            Rails[index].Target = armed ? target : 0;
+            if (!armed || target == 0) Rails[index].ClearExtraTargets();
         }
 
         public void AssignWaiting(uint target)
@@ -115,39 +118,110 @@ namespace SpaceMMO
                 var config = weapons[i];
                 if (config == null) continue;
                 rail.Age += dt;
-                if (impacts[i] != 0 && rail.Age >= config.travel)
+                bool anyImpact = false;
+                for (int k = 0; k < RailState.MaxMultiTargets; k++)
+                    if (impacts[i, k] != 0) { anyImpact = true; break; }
+                if (anyImpact && rail.Age >= config.travel)
                 {
-                    if (config.kind == WeaponKind.Missile)
-                        Hit(impacts[i], config.damage);
-                    else if (sector.TryGetLiving(impacts[i], out var impactVictim) &&
-                        (impactVictim.Orbit.Position - rail.End).sqrMagnitude <= 2.15f * 2.15f)
-                        Hit(impacts[i], config.damage);
-                    impacts[i] = 0;
+                    for (int k = 0; k < RailState.MaxMultiTargets; k++)
+                    {
+                        uint impId = impacts[i, k];
+                        if (impId == 0) continue;
+                        if (config.kind == WeaponKind.Missile)
+                            Hit(impId, config.damage);
+                        else if (sector.TryGetLiving(impId, out var impactVictim) &&
+                            (impactVictim.Orbit.Position - rail.End).sqrMagnitude <= 2.15f * 2.15f)
+                            Hit(impId, config.damage);
+                        impacts[i, k] = 0;
+                    }
                 }
-                if (!rail.Armed || !sector.TryGetLiving(rail.Target, out var victim) ||
-                    (rail.Sequence > 0 && rail.Age < Mathf.Max(config.reload, config.travel)))
+                if (!rail.Armed || (rail.Sequence > 0 && rail.Age < Mathf.Max(config.reload, config.travel)))
                     continue;
-                var drone = victim.Orbit;
-                Vector2 offset = drone.Position - ship;
-                if (offset.sqrMagnitude > config.range * config.range)
+                int maxTargets = config.EffectiveMaxTargets;
+                int targetCount = CollectTargets(rail.Target, ship, config.range, maxTargets);
+                if (targetCount == 0)
                     continue;
+
                 rail.Sequence++;
                 rail.Age = 0;
                 rail.Origin = ship + right * ((i - (SlotCount - 1) * .5f) * .48f);
-                bool hit = Lands(config.accuracy, victim);
-                if (hit)
+                rail.ClearExtraTargets();
+                uint primaryId = multiTargetScratch[0];
+                rail.Target = primaryId;
+                for (int k = 0; k < targetCount; k++)
                 {
-                    impacts[i] = rail.Target;
-                    rail.End = config.kind == WeaponKind.Missile ? drone.Position : drone.PredictPosition(config.travel);
-                }
-                else
-                {
-                    impacts[i] = 0;
-                    rail.End = drone.PredictPosition(config.travel) + new Vector2(-offset.y, offset.x).normalized * 2.4f;
+                    uint tid = multiTargetScratch[k];
+                    rail.SetTarget(k, tid);
+                    if (!sector.TryGetLiving(tid, out var tv))
+                    {
+                        impacts[i, k] = 0;
+                        continue;
+                    }
+                    bool hit = Lands(config.accuracy, tv);
+                    impacts[i, k] = hit ? tid : 0;
+                    if (k == 0)
+                    {
+                        Vector2 off = tv.Orbit.Position - ship;
+                        rail.End = hit
+                            ? (config.kind == WeaponKind.Missile ? tv.Orbit.Position : tv.Orbit.PredictPosition(config.travel))
+                            : (tv.Orbit.PredictPosition(config.travel) + new Vector2(-off.y, off.x).normalized * 2.4f);
+                    }
                 }
             }
             for (int i = 0; i < sector.Count; i++)
                 Rails[SlotCount + i].Age += dt;
+        }
+
+        private int CollectTargets(uint primary, Vector2 ship, float range, int maxTargets)
+        {
+            float rangeSq = range * range;
+            int count = 0;
+
+            void TryAdd(uint id)
+            {
+                if (id == 0 || count >= maxTargets) return;
+                for (int k = 0; k < count; k++)
+                    if (multiTargetScratch[k] == id) return;
+                if (!sector.TryGetLiving(id, out var mob)) return;
+                if ((mob.Orbit.Position - ship).sqrMagnitude > rangeSq) return;
+                multiTargetScratch[count++] = id;
+            }
+
+            TryAdd(primary);
+            if (maxTargets <= 1) return count;
+
+            TryAdd(Target);
+            for (int s = 0; s < SlotCount && count < maxTargets; s++)
+                if (Rails[s].Armed) TryAdd(Rails[s].Target);
+
+            if (count < maxTargets)
+            {
+                int fillStart = count;
+                for (int m = 0; m < sector.Count; m++)
+                {
+                    var mob = sector[m];
+                    if (mob.Defense.Armor <= 0) continue;
+                    float dSq = (mob.Orbit.Position - ship).sqrMagnitude;
+                    if (dSq > rangeSq) continue;
+                    bool dup = false;
+                    for (int k = 0; k < count; k++)
+                        if (multiTargetScratch[k] == mob.Id) { dup = true; break; }
+                    if (dup) continue;
+
+                    if (count == maxTargets && dSq >= multiDistScratch[maxTargets - 1])
+                        continue;
+                    int j = count < maxTargets ? count++ : maxTargets - 1;
+                    while (j > fillStart && multiDistScratch[j - 1] > dSq)
+                    {
+                        multiDistScratch[j] = multiDistScratch[j - 1];
+                        multiTargetScratch[j] = multiTargetScratch[j - 1];
+                        j--;
+                    }
+                    multiDistScratch[j] = dSq;
+                    multiTargetScratch[j] = mob.Id;
+                }
+            }
+            return count;
         }
 
         private bool Lands(float accuracy, SectorPatrols.Mob victim)

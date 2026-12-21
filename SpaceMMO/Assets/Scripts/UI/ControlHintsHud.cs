@@ -34,6 +34,7 @@ namespace SpaceMMO
         private string lastBar = string.Empty;
         private float menuHover, cargoHover;
         private float lastScale = -1f;
+        private bool topButtonsPositioned;
 
         public ControlHintsHud(Transform parent, TMP_FontAsset font, Action onMenu, Action onInventory = null)
         {
@@ -165,13 +166,28 @@ namespace SpaceMMO
             Apply(cargoBorders);
         }
 
-        public void Update(bool visible, string interactionPrompt, bool piloting, bool gunning, bool sight, bool tacticalView)
+        public void Update(bool visible, string interactionPrompt, bool piloting, bool gunning, bool sight, bool tacticalView, bool minimapVisible = true)
         {
             if (root.gameObject.activeSelf != visible)
                 root.gameObject.SetActive(visible);
             if (!visible) return;
 
             EnsureCrispBorders();
+
+            Vector2 menuTarget = minimapVisible ? new Vector2(214f, -25f) : new Vector2(51f, -25f);
+            Vector2 cargoTarget = minimapVisible ? new Vector2(308f, -25f) : new Vector2(144f, -25f);
+            if (!topButtonsPositioned)
+            {
+                topButtonsPositioned = true;
+                menuBtn.anchoredPosition = menuTarget;
+                if (cargoBtn != null) cargoBtn.anchoredPosition = cargoTarget;
+            }
+            else
+            {
+                float k = 1f - Mathf.Exp(-16f * Time.unscaledDeltaTime);
+                menuBtn.anchoredPosition = Vector2.Lerp(menuBtn.anchoredPosition, menuTarget, k);
+                if (cargoBtn != null) cargoBtn.anchoredPosition = Vector2.Lerp(cargoBtn.anchoredPosition, cargoTarget, k);
+            }
 
             var mouse = Mouse.current;
             if (mouse != null && Cursor.lockState != CursorLockMode.Locked)

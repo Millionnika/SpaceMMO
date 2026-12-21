@@ -259,9 +259,12 @@ namespace SpaceMMO
         [SerializeField] private DefenseConfig escortDefense, heavyDefense;
         private readonly Vector2[] patrolCenters =
         {
-            new Vector2(-3,14), new Vector2(63,22), new Vector2(26,-28),
-            new Vector2(-70,-32), new Vector2(94,-60), new Vector2(-96,69),
-            new Vector2(155,76), new Vector2(-162,-78), new Vector2(163,-94)
+            new Vector2(-3, 14), new Vector2(63, 22), new Vector2(26, -28),
+            new Vector2(-36, 46), new Vector2(10, 58),
+            new Vector2(-70, -32), new Vector2(94, -60), new Vector2(-96, 69),
+            new Vector2(-54, -8), new Vector2(58, 62),
+            new Vector2(155, 76), new Vector2(-162, -78), new Vector2(163, -94),
+            new Vector2(118, 22), new Vector2(-124, 18)
         };
         private DefenseConfig[] patrolTypes;
         private SectorContactsView displayedContacts;
@@ -643,8 +646,12 @@ namespace SpaceMMO
                 shipDefense, manualDmg, manualRange, manualInterval, manualTravel, railguns, droneGun, alertRange));
             int count = patrolCenters.Length * 2;
             displayedContacts = new SectorContactsView(count);
-            patrolTypes = new[] { droneDefense, droneDefense, droneDefense, escortDefense, escortDefense,
-                escortDefense, heavyDefense, heavyDefense, heavyDefense };
+            patrolTypes = new DefenseConfig[patrolCenters.Length];
+            for (int i = 0; i < patrolCenters.Length; i++)
+            {
+                int tier = i * 3 / patrolCenters.Length;
+                patrolTypes[i] = tier == 0 ? droneDefense : tier == 1 ? escortDefense : heavyDefense;
+            }
             if (startingMob != null && startingMobPoint != null && startingMob.prefab != null)
             {
                 startingDefense = Instantiate(droneDefense);
@@ -1444,7 +1451,7 @@ namespace SpaceMMO
                 sector.StationAt(state.Position) != null);
             bool hudVisible = !state.Docked && !menu.Open && !inventory.Open && sectorMap?.Open != true;
             string prompt = sight && state.Protected ? "В безопасной зоне оружие отключено" : ConsolePrompt();
-            hintsHud?.Update(hudVisible, prompt, piloting, gunning, sight, tacticalView);
+            hintsHud?.Update(hudVisible, prompt, piloting, gunning, sight, tacticalView, minimap != null && minimap.IsMapVisible);
             if ((!network.IsRemoteClient || network.Synced) && state.Weapons != null && state.Revision != syncedWeaponRevision)
                 SyncEquippedWeaponsVisuals(state.Weapons, state.Revision);
             overview.Render(state, target, piloting || gunning, sight, gunning, displayedContacts, railguns);

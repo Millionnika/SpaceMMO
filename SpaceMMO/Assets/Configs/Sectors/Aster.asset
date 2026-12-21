@@ -38,7 +38,7 @@ MonoBehaviour:
     interactable: 0
   - kind: 2
     title: "\u0421\u0442\u0430\u0440\u0442"
-    position: {x: 0, y: 0}
+    position: {x: 28, y: 15}
     radius: 19
     dock: 15
     heading: 0

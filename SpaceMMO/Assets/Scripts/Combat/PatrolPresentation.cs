@@ -56,10 +56,14 @@ namespace SpaceMMO
             int indicatorIndex = indicator != null && indicator.parent == first ? indicator.GetSiblingIndex() : -1;
             for (int i = 1; i < centers.Length; i++)
             {
-                GameObject customA = variantPrefabs != null && (i * 2) < variantPrefabs.Length ? variantPrefabs[i * 2] : null;
-                GameObject customB = variantPrefabs != null && (i * 2 + 1) < variantPrefabs.Length ? variantPrefabs[i * 2 + 1] : null;
-                float targetRadius = i < 3 ? 1.55f : i < 6 ? 2.05f : 2.75f;
-                float fallbackScale = i < 3 ? 1f : i < 6 ? 1.35f : 1.75f;
+                int vLen = variantPrefabs != null ? variantPrefabs.Length : 0;
+                GameObject customA = vLen > 0 ? variantPrefabs[(i * 2) % vLen] : null;
+                if (customA == null && vLen > 1) customA = variantPrefabs[1];
+                GameObject customB = vLen > 0 ? variantPrefabs[(i * 2 + 1) % vLen] : null;
+                if (customB == null && vLen > 1) customB = variantPrefabs[1];
+                int tier = i * 3 / centers.Length;
+                float targetRadius = tier == 0 ? 1.55f : tier == 1 ? 2.05f : 2.75f;
+                float fallbackScale = tier == 0 ? 1f : tier == 1 ? 1.35f : 1.75f;
 
                 Transform firstModel;
                 if (customA != null)
@@ -199,7 +203,10 @@ namespace SpaceMMO
                 var model = Model(i);
                 bool alive = mob.Id != 0;
                 if (lastIds[i] != 0 && !alive && explosionPrefab)
-                    ExplosionEffect.Spawn(explosionPrefab, model.position, i < 6 ? .85f : i < 12 ? 1.1f : 1.4f);
+                {
+                    int exTier = i * 3 / Mathf.Max(1, mobs.Length);
+                    ExplosionEffect.Spawn(explosionPrefab, model.position, exTier == 0 ? .85f : exTier == 1 ? 1.1f : 1.4f);
+                }
                 if (model.gameObject.activeSelf != alive) model.gameObject.SetActive(alive);
                 bool sameId = lastIds[i] == mob.Id;
                 float t = sameId ? blend : 1f;

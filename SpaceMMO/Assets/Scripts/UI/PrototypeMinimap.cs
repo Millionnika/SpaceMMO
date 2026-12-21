@@ -178,7 +178,11 @@ namespace SpaceMMO
             var statusBg = statusPanel.GetComponent<Image>();
             if (statusBg) statusBg.color = EveUi.PanelBg;
             EveUi.AddBorder(statusPanel, EveUi.BorderIdle, 1.2f);
-            targetStatus.fontSize = 11f;
+            if (targetStatus != null)
+            {
+                targetStatus.fontSize = 11f;
+                targetStatus.transform.parent.gameObject.SetActive(false);
+            }
         }
 
         private static void UpdateTrailBar(ref float cur, ref float trail, ref float hold, Image fill, Image trailImg, float target, float dt)
@@ -437,9 +441,22 @@ namespace SpaceMMO
                 panel.anchoredPosition = new Vector2(150f, 96f);
                 panel.sizeDelta = new Vector2(288f, 20f);
             }
+            if (!helm && !sight && string.IsNullOrEmpty(targetStatus.text))
+                panel.gameObject.SetActive(false);
         }
 
-        public void SetMapVisible(bool visible) => map.gameObject.SetActive(visible);
+        public void SetMapVisible(bool visible)
+        {
+            map.gameObject.SetActive(visible);
+            if (!visible && targetStatus != null)
+            {
+                lastTargetText = string.Empty;
+                targetStatus.text = string.Empty;
+                targetStatus.transform.parent.gameObject.SetActive(false);
+            }
+        }
+
+        internal bool IsMapVisible => map != null && map.gameObject.activeInHierarchy;
 
         private RectTransform[] firstPatrolMarkers, secondPatrolMarkers;
         private Image[] firstPatrolIcons, secondPatrolIcons;
@@ -524,11 +541,14 @@ namespace SpaceMMO
             }
             int target = gunning ? state.WeaponTarget : state.PilotTarget;
             bool selected = target != 0;
+            var statusPanel = targetStatus != null ? targetStatus.transform.parent.gameObject : null;
             if (!selected && contacts.Count == 0)
             {
-                SetTargetStatus("Контактов нет");
+                SetTargetStatus(string.Empty);
+                if (statusPanel != null && statusPanel.activeSelf) statusPanel.SetActive(false);
                 return;
             }
+            if (statusPanel != null && !statusPanel.activeSelf) statusPanel.SetActive(true);
             var mob = state.Contacts.Mobs[(selected ? target : contacts.RowAt(0)) - 1];
             float distance = Vector2.Distance(shipPosition, mob.Position);
             int armor = mob.Armor;

@@ -140,7 +140,8 @@ namespace SpaceMMO
                 if (dotTr != null) dotTr.anchoredPosition = new Vector2(-94f, 0f);
                 stats[i] = i == 0 && first != null ? first : groups[i / 2];
                 masks[i] = -1;
-                string type = i < 6 ? "Drone" : i < 12 ? "Escort" : "Heavy";
+                int third = Mathf.Max(1, count / 3);
+                string type = i < third ? "Drone" : i < third * 2 ? "Escort" : "Heavy";
                 string name = contactNames[i] = i == 0 && first != null ? title : type + " D-" + (i + 1);
                 cards[i].rectTransform.localScale = Vector3.one * .64f;
                 SetName(rows[i], name, font);
@@ -313,6 +314,12 @@ namespace SpaceMMO
             if (!visible)
                 return;
 
+            if (overviewPanel != null)
+            {
+                bool showOverview = contacts.Count > 0 || inspected != null;
+                if (overviewPanel.gameObject.activeSelf != showOverview)
+                    overviewPanel.gameObject.SetActive(showOverview);
+            }
             int capacity = 7;
             scroll = Mathf.Clamp(scroll, 0, Mathf.Max(0, contacts.Count - capacity));
             int cardCount = 0;

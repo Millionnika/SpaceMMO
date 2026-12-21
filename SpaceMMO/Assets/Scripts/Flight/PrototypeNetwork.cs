@@ -614,6 +614,12 @@ namespace SpaceMMO
                 writer.WriteValueSafe(rail.Age);
                 writer.WriteValueSafe(rail.Origin);
                 writer.WriteValueSafe(rail.End);
+                byte extra = 0;
+                for (int k = 1; k < RailState.MaxMultiTargets; k++)
+                    if (rail.GetTarget(k) != 0) extra = (byte)k;
+                writer.WriteValueSafe(extra);
+                for (int k = 1; k <= extra; k++)
+                    writer.WriteValueSafe(rail.GetTarget(k));
             }
             int offset = writer.Position;
             ushort visible = 0;
@@ -739,6 +745,13 @@ namespace SpaceMMO
                 reader.ReadValueSafe(out rail.Age);
                 reader.ReadValueSafe(out rail.Origin);
                 reader.ReadValueSafe(out rail.End);
+                rail.ClearExtraTargets();
+                reader.ReadValueSafe(out byte extra);
+                for (int k = 1; k <= extra; k++)
+                {
+                    reader.ReadValueSafe(out uint extraId);
+                    rail.SetTarget(k, extraId);
+                }
             }
             reader.ReadValueSafe(out ushort visible);
             int count = received.Contacts.Mobs.Length;
