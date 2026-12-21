@@ -22,3 +22,20 @@ MonoBehaviour:
   icon: {fileID: 0}
   selectionRadius: 3
   showOnMap: 1
+  radius: 12.5
+  physics: 1
+  isTrigger: 0
+  collisionRestitution: 0.3
+  spinSpeed: 1
+  spinAxis: {x: 0, y: 1, z: 0}
+  spinPhase: 0
+  gravity: 1
+  gravityStrength: 4
+  gravityRadius: 30
+  gravityFalloff: 2
+  gravityMaxAccel: 8
+  gravitySoftening: 2
+  gravityColor: {r: 0.3, g: 0.6, b: 1, a: 0.16}
+  backdrop: 0
+  layer: 0
+  collisionColor: {r: 1, g: 0.8, b: 0.2, a: 0.35}

@@ -21,6 +21,7 @@ namespace SpaceMMO
         public float SensorRange { get; private set; }
         private readonly FlightAuthority[] solo = new FlightAuthority[1];
         private SectorDefinition layout;
+        private SpaceBody[] bodies = System.Array.Empty<SpaceBody>();
         public bool Protected => Docked || layout.Safe(Ship.Position);
         public float SectorTime => sector.Time;
         private MobDefinition startingMob;
@@ -42,8 +43,12 @@ namespace SpaceMMO
             startingMob = world.startingMob;
             SensorRange = world.SensorRange;
             layout = world.layout;
+            bodies = world.bodies;
             Combat.Bind(sector, ShipId, startingMob);
         }
+
+        /// <summary>Регистрирует космические тела сектора для столкновений и гравитации.</summary>
+        public void SetBodies(SpaceBody[] spaceBodies) => bodies = spaceBodies ?? System.Array.Empty<SpaceBody>();
 
         public void StepFleet(float dt, System.Collections.Generic.IReadOnlyList<FlightAuthority> fleet)
         {
@@ -410,10 +415,45 @@ namespace SpaceMMO
             Vector2? orbitVelocity = null;
             if (OrbitActive && sector.TryGetLiving(PilotTarget, out var tracked))
                 orbitVelocity = tracked.Orbit.Steer(Ship.Position, OrbitDistance);
+            Vector2 gravity = GravityPull();
+            Ship.AddGravity(gravity);
             if (OrbitActive || Ship.RouteActive || Ship.Speed <= 0f)
                 brakingAfterTargetLoss = false;
             Ship.Step(command, Pilot != NoPilot && !brakingAfterTargetLoss, deltaTime, orbitVelocity);
+            ResolveBodies();
             Combat.SetProtected(Protected);
+        }
+
+        private Vector2 GravityPull()
+        {
+            Vector2 pull = Vector2.zero;
+            for (int i = 0; i < bodies.Length; i++)
+            {
+                var accel = bodies[i].GravityAt(Ship.Position);
+                if (accel.HasValue) pull += accel.Value;
+            }
+            return pull;
+        }
+
+        /// <summary>
+        /// Столкновения с телами сектора. Твёрдые тела отталкивают корабль к поверхности,
+        /// слои фона («грубина») пропускают его насквозь.
+        /// </summary>
+        private void ResolveBodies()
+        {
+            for (int i = 0; i < bodies.Length; i++)
+            {
+                var body = bodies[i];
+                if (!body.IsSolid) continue;
+                float radius = body.Radius;
+                Vector2 offset = Ship.Position - body.Center;
+                float distance = offset.magnitude;
+                float limit = radius + 1.2f;
+                if (distance >= limit) continue;
+                if (distance < .0001f) offset = Vector2.up;
+                else offset /= distance;
+                Ship.Collide(body.Center + offset * limit, offset, body.Restitution);
+            }
         }
 
         private bool CanSelectTarget(uint target) => target == 0 ||

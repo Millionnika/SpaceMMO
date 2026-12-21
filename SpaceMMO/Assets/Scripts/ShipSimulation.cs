@@ -47,6 +47,11 @@ namespace SpaceMMO
         internal Vector2 SectorLimit { get; set; } = Vector2.positiveInfinity;
         public bool RouteActive { get; private set; }
 
+        // Инерция: 0 = мгновенная остановка, 1 = базовое торможение корпуса (выше инерция).
+        [Range(0f, 1f)] public float Inertia { get; set; } = .15f;
+        // Сила гравитации от тел, суммируется по всем телам в зоне.
+        private Vector2 gravityAccum;
+
         public ShipSimulation(Vector2 position, float heading, float maxSpeed,
             float acceleration, float braking, float turnRate, float arrivalRadius, float maxPitch = 45f, float maxBank = 12f)
         {
@@ -77,8 +82,26 @@ namespace SpaceMMO
             Position = position;
             Heading = heading;
             localVelocity = Vector2.zero;
+            gravityAccum = Vector2.zero;
             Pitch = Bank = 0f;
             CancelRoute();
+        }
+
+        /// <summary>Выталкивает корабль на поверхность тела и гасит/отражает нормальную скорость.</summary>
+        internal void Collide(Vector2 surfacePosition, Vector2 normal, float restitution)
+        {
+            Position = surfacePosition;
+            CancelRoute();
+            float radians = Heading * Mathf.Deg2Rad;
+            var forward = new Vector2(Mathf.Sin(radians), Mathf.Cos(radians));
+            var right = new Vector2(forward.y, -forward.x);
+            Vector2 worldVelocity = right * localVelocity.x + forward * localVelocity.y;
+            float inward = Vector2.Dot(worldVelocity, normal);
+            if (inward < 0f)
+            {
+                worldVelocity -= normal * (inward * (1f + Mathf.Clamp01(restitution)));
+                localVelocity = new Vector2(Vector2.Dot(worldVelocity, right), Vector2.Dot(worldVelocity, forward));
+            }
         }
 
         public void SetDestination(Vector2 destination)
@@ -103,6 +126,9 @@ namespace SpaceMMO
             WaypointCount = 0;
             PauseRoute();
         }
+
+        /// <summary>Добавляет ускорение от гравитации тел (вызывается из FlightAuthority).</summary>
+        public void AddGravity(Vector2 acceleration) => gravityAccum += acceleration;
 
         public void Step(PilotCommand command, bool hasPilot, float deltaTime, Vector2? orbitVelocity = null)
         {
@@ -159,11 +185,24 @@ namespace SpaceMMO
             float bankTarget = -maxBank * Mathf.Clamp(yawRate / turnRate, -1f, 1f);
             Bank = Mathf.Lerp(Bank, bankTarget, 1f - Mathf.Exp(-8f * deltaTime));
 
-            float rate = velocityTarget.sqrMagnitude > localVelocity.sqrMagnitude ? acceleration : braking;
+            // Инерция: низкое значение даёт быструю остановку без «скольжения как по маслу».
+            bool brakingNow = velocityTarget.sqrMagnitude < localVelocity.sqrMagnitude ||
+                              Vector2.Dot(localVelocity, velocityTarget) < 0f;
+            float stopRate = Inertia <= .001f ? 10000f : braking / Inertia;
+            float rate = brakingNow ? stopRate : acceleration;
             localVelocity = Vector2.MoveTowards(localVelocity, velocityTarget, rate * deltaTime);
+
             float radians = Heading * Mathf.Deg2Rad;
             var forward = new Vector2(Mathf.Sin(radians), Mathf.Cos(radians));
             var right = new Vector2(forward.y, -forward.x);
+
+            // Гравитация задаётся в мировых координатах — проецируем на локальные оси корабля.
+            if (gravityAccum.sqrMagnitude > 0f)
+            {
+                localVelocity += new Vector2(Vector2.Dot(gravityAccum, right), Vector2.Dot(gravityAccum, forward)) * deltaTime;
+                gravityAccum = Vector2.zero;
+            }
+
             Vector2 next = Position + (right * localVelocity.x + forward * localVelocity.y) * deltaTime;
             Position = Vector2.Min(SectorLimit, Vector2.Max(-SectorLimit, next));
         }

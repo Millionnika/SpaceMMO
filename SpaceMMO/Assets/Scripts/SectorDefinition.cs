@@ -53,12 +53,14 @@ namespace SpaceMMO
                 var p = points[j];
                 if (p == null || string.IsNullOrWhiteSpace(p.title)) return "Укажите название каждого объекта.";
                 if (p.kind == SectorKind.Object && !p.model && (!p.definition || (!p.IsDock && !p.definition.prefab))) return "Выберите карточку космического объекта.";
-                float r = p.IsSafe ? p.radius : p.IsDock ? p.dock : 0;
+                float def = p.definition ? p.definition.radius : 0;
+                float r = Mathf.Max(p.IsSafe ? p.radius : 0, def);
                 if (!float.IsFinite(p.position.sqrMagnitude + r + p.heading + p.dock) ||
                     Mathf.Abs(p.position.x)+r > size.x*.5f || Mathf.Abs(p.position.y)+r > size.y*.5f)
                     return $"«{p.title}» выходит за границы карты. Переместите объект или увеличьте сектор.";
                 if (p.kind == SectorKind.Entry) entries++;
-                else if ((p.IsSafe || p.IsDock) && r <= 0) return $"«{p.title}» — радиус должен быть положительным.";
+                else if ((p.IsSafe || p.IsDock) && p.radius <= 0) return $"«{p.title}» — радиус должен быть положительным.";
+                if (def > 0 && !float.IsFinite(def)) return $"«{p.title}» — проверьте радиус в карточке объекта.";
                 if (!p.IsDock) continue;
                 if (p.dock < 1 || p.dock > r) return $"«{p.title}» — док должен помещаться в безопасной зоне.";
                 for (int i = 0; i < j; i++)

@@ -43,7 +43,8 @@ namespace SpaceMMO
             foreach (var point in sector.points)
             {
                 if (!point.definition && !point.IsDock) continue;
-                float radius = point.definition ? point.definition.selectionRadius : point.dock*.5f;
+                if (point.definition && point.definition.backdrop) continue;
+                float radius = point.definition ? Mathf.Max(point.definition.selectionRadius, point.definition.radius) : point.dock*.5f;
                 if (!point.Contains(new Vector2(world.x,world.z),radius)) continue;
                 inspected = point;
                 objectPortrait.Set(point.Title,point.definition?.icon);

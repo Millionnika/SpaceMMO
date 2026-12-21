@@ -98,6 +98,48 @@ namespace SpaceMMO
             Field("icon","Портрет 2D","Sprite. Пустое поле использует общий прицел.");
             Field("selectionRadius","Радиус выбора, км","Область клика в тактическом виде");
             Field("showOnMap","Показывать на M","Значок на карте сектора");
+            EditorGUILayout.LabelField("Физика и гравитация",EditorStyles.boldLabel);
+            EditorGUILayout.HelpBox("Радиус задаёт размер тела в километрах и масштаб модели (модель в 1 ед = 1 км). Гравитация и столкновения работают на сервере симуляции.",MessageType.None);
+            Field("radius","Радиус тела, км","0 — тело без физики. Радиус также масштабирует 3D-модель: 1 ед = 1 км.");
+            Field("physics","Столкновения","Корабль упрётся в тело и не пролетит сквозь него.");
+            Field("isTrigger","Триггер","Помечает коллайдер как триггер — физика Unity пропустит корабль, останется симуляционная проверка.");
+            Field("collisionRestitution","Отскок","0 — мягкая остановка у поверхности, 1 — упругий отскок.");
+            EditorGUILayout.LabelField("Вращение",EditorStyles.boldLabel);
+            Field("spinSpeed","Скорость вращения, °/с","Градусов в секунду вокруг оси. 0 — тело неподвижно.");
+            Field("spinAxis","Ось вращения","Обычно Y (вертикаль) или X/Z для астероидов.");
+            Field("spinPhase","Начальный угол, °","Смещение стартового поворота, чтобы разнородить одинаковые тела.");
+            EditorGUILayout.LabelField("Гравитация",EditorStyles.boldLabel);
+            Field("gravity","Притягивать корабль","Включает зону притяжения: корабль тянет к телу внутри зоны действия.");
+            Field("gravityStrength","Сила притяжения","Ускорение у поверхности тела (км/с²). Больше — сильнее рывок.");
+            Field("gravityRadius","Зона действия, км","Дальность, на которой тело тянет корабль. За ней — не тянет.");
+            Field("gravityFalloff","Слабение с расстоянием","2 — обратные квадраты (реальность), больше — сила падает быстрее.");
+            Field("gravityMaxAccel","Макс. ускорение","Потолок рывка: гравитация не может разогнать корабль сильнее.");
+            Field("gravitySoftening","Сглаживание, км","Убирает бесконечный рост силы при подлёте вплотную к телу.");
+            EditorGUILayout.LabelField("Визуализация зон",EditorStyles.boldLabel);
+            EditorGUILayout.HelpBox("Полупрозрачные шары показывают зоны тел. Альфа канала — прозрачность: 0 — невидимый шар, меньше — еле заметный.",MessageType.None);
+            Field("gravityColor","Цвет зоны гравитации","RGB — цвет шара, A — прозрачность.");
+            Field("collisionColor","Цвет шара столкновений","RGB — цвет шара, A — прозрачность (0 — полностью прозрачный).");
+            EditorGUILayout.LabelField("Слои фона",EditorStyles.boldLabel);
+            EditorGUILayout.HelpBox("Грубина космоса: тело видно в тактическом виде, но корабль проходит сквозь него, и выбрать его целью нельзя.",MessageType.None);
+            Field("backdrop","Слой фона","Визуальное тело без взаимодействия: проходит насквозь, цель выбрать нельзя.");
+            EditorGUILayout.LabelField("Игровой слой",EditorStyles.boldLabel);
+            EditorGUILayout.HelpBox("Слой GameObject в рантайме. При включённой галочке «Слой фона» принудительно ставится Backdrop.",MessageType.None);
+            var layerProp = so.FindProperty("layer");
+            var backdropProp = so.FindProperty("backdrop");
+            layerProp.intValue = EditorGUILayout.LayerField(new GUIContent("Игровой слой","Слой объекта в рантайме (Default, Backdrop и др.)"),layerProp.intValue);
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                if (GUILayout.Button("Назначить Default"))
+                {
+                    layerProp.intValue = 0;
+                    backdropProp.boolValue = false;
+                }
+                if (GUILayout.Button("Назначить Backdrop"))
+                {
+                    int backdropLayer = LayerMask.NameToLayer(SpaceBody.BackdropLayer);
+                    if (backdropLayer >= 0) layerProp.intValue = backdropLayer;
+                }
+            }
             so.ApplyModifiedProperties();
             if (item.CanDock) EditorGUILayout.HelpBox(item.Protected ? "Док с безопасной зоной" : "Пиратский док без автоматической защиты",MessageType.Info);
             using (new EditorGUILayout.HorizontalScope())

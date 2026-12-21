@@ -86,6 +86,8 @@ namespace SpaceMMO
         [SerializeField] private SectorDefinition sector;
         [SerializeField] private Light sectorSun;
 
+        private SpaceBody[] sectorBodies = System.Array.Empty<SpaceBody>();
+
         private void ApplySector()
         {
             var entry = sector.Entry(0, out var start);
@@ -106,6 +108,7 @@ namespace SpaceMMO
                 cam.clearFlags = sector.skybox ? CameraClearFlags.Skybox : CameraClearFlags.SolidColor;
             }
             bool used = false;
+            var spawned = new System.Collections.Generic.List<SpaceBody>();
             foreach (var point in sector.points)
             {
                 if (point.kind is SectorKind.Entry or SectorKind.Sanctuary) continue;
@@ -117,9 +120,65 @@ namespace SpaceMMO
                 else { station = berth; used = true; }
                 station.position = new Vector3(point.position.x,berth.position.y,point.position.y);
                 station.name = point.Title;
+                var body = ApplyBodyPhysics(station, point);
+                if (body) spawned.Add(body);
             }
             berth.gameObject.SetActive(used);
+            sectorBodies = spawned.ToArray();
+            if (world != null) world.SetBodies(sectorBodies);
         }
+
+        private SpaceBody[] CreateDedicatedBodies()
+        {
+            var spawned = new System.Collections.Generic.List<SpaceBody>();
+            foreach (var point in sector.points)
+            {
+                if (point.kind is SectorKind.Entry or SectorKind.Sanctuary || !point.definition) continue;
+                var body = point.definition;
+                if (!body.physics && !body.gravity && !body.backdrop) continue;
+                var holder = new GameObject(point.Title);
+                holder.transform.position = new Vector3(point.position.x, 0f, point.position.y);
+                var spaceBody = holder.AddComponent<SpaceBody>();
+                spaceBody.Bind(body);
+                spawned.Add(spaceBody);
+            }
+            return spawned.ToArray();
+        }
+
+        private SpaceBody ApplyBodyPhysics(Transform station, SectorPoint point)
+        {
+            var body = point.definition;
+            if (!body) return null;
+            bool backdrop = body.backdrop;
+            if (!body.physics && !body.gravity && !backdrop) return null;
+            if (body.radius > 0)
+            {
+                float modelRadius = MeasureModelRadius(station);
+                station.localScale *= body.radius / modelRadius;
+            }
+            var spaceBody = station.GetComponent<SpaceBody>();
+            if (!spaceBody) spaceBody = station.gameObject.AddComponent<SpaceBody>();
+            spaceBody.Bind(body);
+            if (body.physics && body.radius > 0 && !backdrop)
+            {
+                var collider = station.GetComponentInChildren<Collider>(true);
+                if (!collider) collider = station.gameObject.AddComponent<SphereCollider>();
+                collider.isTrigger = body.isTrigger;
+            }
+            return spaceBody;
+        }
+
+        private static float MeasureModelRadius(Transform root)
+        {
+            var renderers = root.GetComponentsInChildren<Renderer>(true);
+            if (renderers.Length == 0) return .5f;
+            var bounds = renderers[0].bounds;
+            for (int i = 1; i < renderers.Length; i++)
+                bounds.Encapsulate(renderers[i].bounds);
+            float maxExtent = Mathf.Max(bounds.extents.x, Mathf.Max(bounds.extents.y, bounds.extents.z));
+            return maxExtent > .001f ? maxExtent : .5f;
+        }
+
         [SerializeField] private DefenseConfig escortDefense, heavyDefense;
         private readonly Vector2[] patrolCenters =
         {
@@ -354,6 +413,8 @@ namespace SpaceMMO
             authority.Yard = cargoConfig;
             authority.GeneratorSlots = Mathf.Clamp(hull.generalSlots, 0, byte.MaxValue);
             world = authority;
+            if (dedicated) sectorBodies = CreateDedicatedBodies();
+            world.SetBodies(sectorBodies);
             authority.HullIndex = (byte)System.Array.IndexOf(ownedHulls, hull);
             authority.Cargo.Initialize(goods, authority.HullIndex, railguns.Length);
             if (profile != null) authority.LoadProfile(profile);
