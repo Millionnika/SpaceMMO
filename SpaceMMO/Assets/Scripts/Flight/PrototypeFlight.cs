@@ -46,7 +46,9 @@ namespace SpaceMMO
         [SerializeField] private DefenseConfig droneDefense;
         [SerializeField, Tooltip("Стартовое оснащение прототипа: щит добавляется к базовому щиту корпуса.")]
         private DefenseConfig shipDefense;
-        private bool ownsShipDefense;
+        private bool resuming;
+        private Vector2[] originalCenters;
+        private DroneOrbit firstTemplate, secondTemplate;
         [SerializeField, Min(1)] private int shellDamage = 25;
         [SerializeField, Min(1f)] private float gunRange = 16f;
         [SerializeField, Min(0.1f)] private float fireInterval = 1.15f;
@@ -103,8 +105,7 @@ namespace SpaceMMO
         [SerializeField] private Transform berth;
         [SerializeField] private SectorDefinition sector;
         private static (SectorDefinition sector, Vector2 position, float heading, HullDefinition hull, SectorDefinition origin,
-            Vector3 localPosition, Quaternion localRotation, float pitch, bool captain, float zoom,
-            (int shield, int armor, float wait, float progress) defense) pendingJump;
+            Vector3 localPosition, Quaternion localRotation, float pitch, float zoom, PrototypeNetwork session) pendingJump;
         private SectorDefinition sectorCatalogRoot;
         private Vector2? arrivalPosition;
         private float arrivalHeading;
@@ -116,7 +117,7 @@ namespace SpaceMMO
         [SerializeField] private GameObject explosionPrefab;
         private Light rimLight;
 
-        private SpaceBody[] sectorBodies = System.Array.Empty<SpaceBody>();
+
 
         private void ApplySector()
         {
@@ -161,7 +162,6 @@ namespace SpaceMMO
                 cam.clearFlags = sector.skybox ? CameraClearFlags.Skybox : CameraClearFlags.SolidColor;
             }
             bool used = false;
-            var spawned = new System.Collections.Generic.List<SpaceBody>();
             foreach (var point in sector.points)
             {
                 if (point.kind is SectorKind.Entry or SectorKind.Sanctuary) continue;
@@ -174,12 +174,10 @@ namespace SpaceMMO
                 float yElevation = point.overrideElevation ? point.elevation : (point.definition ? point.definition.elevation : 0f);
                 station.position = new Vector3(point.position.x, prefab ? yElevation : berth.position.y + yElevation, point.position.y);
                 station.name = point.Title;
-                var body = ApplyBodyPhysics(station, point);
-                if (body) spawned.Add(body);
+                ApplyBodyPhysics(station, point);
             }
             berth.gameObject.SetActive(used);
-            sectorBodies = spawned.ToArray();
-            if (world != null) world.SetBodies(sectorBodies);
+
         }
 
         private void EnsureRimLight(float sunYaw)
@@ -196,29 +194,30 @@ namespace SpaceMMO
             rimLight.transform.rotation = Quaternion.Euler(16f, sunYaw + 155f, 0f);
         }
 
-        private SpaceBody[] CreateDedicatedBodies()
+        private SpaceBody[] CreateSimulationBodies(SectorDefinition sector)
         {
             var spawned = new System.Collections.Generic.List<SpaceBody>();
             foreach (var point in sector.points)
             {
                 if (point.kind is SectorKind.Entry or SectorKind.Sanctuary || !point.definition) continue;
                 var body = point.definition;
-                if (!body.physics && !body.gravity && !body.backdrop) continue;
+                if (body.backdrop || (!body.physics && !body.gravity)) continue;
                 var holder = new GameObject(point.Title);
                 holder.transform.position = new Vector3(point.position.x, 0f, point.position.y);
                 var spaceBody = holder.AddComponent<SpaceBody>();
-                spaceBody.Bind(body);
+                holder.transform.SetParent(network.transform,true);
+                spaceBody.Bind(body,true);
                 spawned.Add(spaceBody);
             }
             return spawned.ToArray();
         }
 
-        private SpaceBody ApplyBodyPhysics(Transform station, SectorPoint point)
+        private void ApplyBodyPhysics(Transform station, SectorPoint point)
         {
             var body = point.definition;
-            if (!body) return null;
+            if (!body) return;
             bool backdrop = body.backdrop;
-            if (!body.physics && !body.gravity && !backdrop) return null;
+            if (!body.physics && !body.gravity && !backdrop) return;
             if (body.radius > 0)
             {
                 float modelRadius = MeasureModelRadius(station);
@@ -255,7 +254,7 @@ namespace SpaceMMO
                     col.isTrigger = body.isTrigger;
                 spaceBody.RefreshColliders();
             }
-            return spaceBody;
+
         }
 
         private static float MeasureModelRadius(Transform root)
@@ -546,6 +545,11 @@ namespace SpaceMMO
             pendingJump = default;
             if (jump.sector)
             {
+                resuming = true;
+                var duplicate = network.gameObject;
+                network = jump.session;
+                duplicate.SetActive(false);
+                Destroy(duplicate);
                 sector = jump.sector;
                 arrivalPosition = jump.position;
                 arrivalHeading = jump.heading;
@@ -564,10 +568,16 @@ namespace SpaceMMO
                 enabled = false;
                 return;
             }
+            originalCenters = patrolCenters;
             spawnLayout = new SpawnLayout(sector.spawns, patrolCenters);
             patrolCenters = spawnLayout.Centers;
             goods = new Goods(cargoConfig, ownedHulls, startingMob, sectorCatalogRoot);
-            if (!dedicated) profile = PilotProfile.Load(PilotProfile.LocalKey(), goods);
+            if (resuming)
+            {
+                profile = network.LocalShip.Profile;
+                goods = network.LocalShip.Cargo.Goods;
+            }
+            else if (!dedicated) profile = PilotProfile.Load(PilotProfile.LocalKey(), goods);
             availableHulls = ownedHulls;
             int choice = System.Array.IndexOf(args, "-spaceHull");
             if (choice >= 0 && choice + 1 < args.Length)
@@ -587,11 +597,10 @@ namespace SpaceMMO
                     player.enabled = wasEnabled;
                     pitch = jump.pitch;
                     targetOrthoSize = flightCamera.orthographicSize = jump.zoom;
-                    world.Combat.ShipDefense.Resume(jump.defense);
+
                     network.LocalPosition = BridgePoint(player.transform.position);
                     network.LocalHeading = player.transform.localEulerAngles.y;
-                    if (jump.captain) network.RequestCaptain();
-                    else network.RequestSeat(false);
+
                     SetStation(network.HasLocalSeat, network.HasLocalGun);
                 }
             }
@@ -701,7 +710,7 @@ namespace SpaceMMO
         private FlightAuthority CreateShip(byte index, int ordinal)
         {
             var h = ownedHulls[index];
-            var entry = sector.Entry(ordinal + (dedicated ? 0 : 1), out var spawn);
+            var entry = sectorCatalogRoot.Entry(ordinal + (dedicated ? 0 : 1), out var spawn);
             var sim = new ShipSimulation(spawn, entry.heading, h.maxSpeed, h.acceleration, h.braking, h.turnRate,
                 h.arrivalRadius, h.pilotPitchLimit, h.pilotBank);
             var layout = h.interiorPrefab != null ? h.interiorPrefab.GetComponent<ShipInteriorLayout>() : null;
@@ -726,9 +735,46 @@ namespace SpaceMMO
             actor.Yard.ConfigureHold(h.cargoCapacity);
             actor.Cargo = new ShipCargo(actor.Yard);
             actor.GeneratorSlots = Mathf.Clamp(h.generalSlots, 0, byte.MaxValue);
-            actor.JoinSector(world);
+            actor.JoinSector(network.Sectors.Get(sectorCatalogRoot));
             actor.Cargo.Initialize(goods, index, guns.Length);
             return actor;
+        }
+
+        private DefenseConfig[] PatrolTypes(SpawnLayout data)
+        {
+            var types = new DefenseConfig[data.Centers.Length];
+            for (int i=0; i<types.Length; i++)
+            {
+                int tier = i*3 / Mathf.Max(1,data.Legacy/2);
+                types[i] = tier == 0 ? droneDefense : tier == 1 ? escortDefense : heavyDefense;
+            }
+            return types;
+        }
+
+        private DefenseConfig StartingStats(SpawnLayout data)
+        {
+            if (data.Legacy == 0 || !startingMob || !startingMobPoint || !startingMob.prefab) return null;
+            var first = Instantiate(droneDefense);
+            first.armor = startingMob.armor;
+            first.shield = startingMob.shield;
+            first.rechargeDelay = startingMob.rechargeDelay;
+            first.rechargePerSecond = startingMob.rechargePerSecond;
+            return first;
+        }
+
+        private SectorInstance BuildSector(SectorDefinition layout)
+        {
+            var data = new SpawnLayout(layout.spawns, originalCenters);
+            var types = PatrolTypes(data);
+            var first = StartingStats(data);
+            var patrols = new SectorPatrols(world.Ids,data.Centers,types,firstTemplate,secondTemplate,
+                droneRespawnDelay,first ? CreatePatrol(startingMobPoint) : null,first,first ? startingMob : null,
+                patrolMotion,droneGun,alertRange,patrolMobs,data,layout.size*.5f);
+            var bodies = CreateSimulationBodies(layout);
+            patrols.SetBodies(bodies);
+            patrols.Capture(world.Combat.FlightTime);
+            return new SectorInstance { Layout=layout, Patrols=patrols, Bodies=bodies, First=first ? startingMob : null,
+                SensorRange=sensorRange, Spawns=data, StartingDefense=first };
         }
 
         private void BeginFlight()
@@ -765,14 +811,14 @@ namespace SpaceMMO
                 shipDefense.armor = hull.armor;
                 shipDefense.shield = hull.shield;
             }
-            ownsShipDefense = true;
+
             Vector3 position = ship.position;
             var simulation = new ShipSimulation(new Vector2(position.x, position.z), ship.eulerAngles.y,
                 hull.maxSpeed, hull.acceleration, hull.braking, hull.turnRate, hull.arrivalRadius,
                 hull.pilotPitchLimit, hull.pilotBank);
             simulation.Inertia = Mathf.Clamp(0.24f + (1f - Mathf.Clamp01(hull.turnRate / 160f)) * 0.42f, 0.24f, 0.62f);
-            var firstPatrol = CreatePatrol(drone);
-            var secondPatrol = CreatePatrol(reserveDrone);
+            var firstPatrol = firstTemplate = CreatePatrol(drone);
+            var secondPatrol = secondTemplate = CreatePatrol(reserveDrone);
             var authority = new FlightAuthority(simulation, StationPoint(console),
                 consoleRange, sector.size * .5f, firstPatrol, secondPatrol);
             authority.CaptainConsole = StationPoint(captainConsole);
@@ -787,39 +833,36 @@ namespace SpaceMMO
                 shipDefense, manualDmg, manualRange, manualInterval, manualTravel, railguns, droneGun, alertRange));
             int count = patrolCenters.Length * 2;
             displayedContacts = new SectorContactsView(count);
-            patrolTypes = new DefenseConfig[patrolCenters.Length];
-            for (int i = 0; i < patrolCenters.Length; i++)
+            patrolTypes = PatrolTypes(spawnLayout);
+            startingDefense = StartingStats(spawnLayout);
+            if (resuming)
             {
-                int tier = i * 3 / Mathf.Max(1, spawnLayout.Legacy / 2);
-                patrolTypes[i] = tier == 0 ? droneDefense : tier == 1 ? escortDefense : heavyDefense;
+                Destroy(shipDefense);
+                world = authority = network.LocalShip;
+                cargoConfig = world.Yard;
+                shipDefense = world.Combat.Definition;
+                network.Rebind(CreateShip, BuildSector);
             }
-            if (spawnLayout.Legacy > 0 && startingMob != null && startingMobPoint != null && startingMob.prefab != null)
+            else
             {
-                startingDefense = Instantiate(droneDefense);
-                startingDefense.armor = startingMob.armor;
-                startingDefense.shield = startingMob.shield;
-                startingDefense.rechargeDelay = startingMob.rechargeDelay;
-                startingDefense.rechargePerSecond = startingMob.rechargePerSecond;
+                world = authority;
+                cargoConfig = Instantiate(cargoConfig);
+                cargoConfig.ConfigureHold(hull.cargoCapacity);
+                authority.Cargo = new ShipCargo(cargoConfig);
+                authority.Yard = cargoConfig;
+                authority.GeneratorSlots = Mathf.Clamp(hull.generalSlots, 0, byte.MaxValue);
+                authority.HullIndex = (byte)System.Array.IndexOf(ownedHulls, hull);
+                authority.Cargo.Initialize(goods, authority.HullIndex, railguns.Length);
+                var registry = new SectorRegistry(sectorCatalogRoot,originalCenters.Length) { Create = BuildSector };
+                authority.JoinSector(registry.Get(sector));
+                if (profile != null)
+                {
+                    authority.LoadProfile(profile);
+                    profile.RestoreLocation(authority,registry);
+                    profile.Flush(authority, true);
+                }
+                network.Initialize(authority, ownedHulls, CreateShip, dedicated, minimap.MaxViewRadius, registry);
             }
-            var startOrbit = startingDefense != null ? CreatePatrol(startingMobPoint) : null;
-            authority.ConfigureSector(patrolCenters, patrolTypes, sector, droneRespawnDelay,
-                sensorRange, patrolMotion, startOrbit, startingDefense, startingDefense != null ? startingMob : null, patrolMobs, spawnLayout);
-            cargoConfig = Instantiate(cargoConfig);
-            cargoConfig.ConfigureHold(hull.cargoCapacity);
-            authority.Cargo = new ShipCargo(cargoConfig);
-            authority.Yard = cargoConfig;
-            authority.GeneratorSlots = Mathf.Clamp(hull.generalSlots, 0, byte.MaxValue);
-            world = authority;
-            if (dedicated) sectorBodies = CreateDedicatedBodies();
-            world.SetBodies(sectorBodies);
-            authority.HullIndex = (byte)System.Array.IndexOf(ownedHulls, hull);
-            authority.Cargo.Initialize(goods, authority.HullIndex, railguns.Length);
-            if (profile != null)
-            {
-                authority.LoadProfile(profile);
-                profile.Flush(authority, true);
-            }
-            network.Initialize(authority, ownedHulls, CreateShip, dedicated, minimap.MaxViewRadius);
             if (dedicated)
             {
                 ready = true;
@@ -851,7 +894,7 @@ namespace SpaceMMO
             sectorFarClip = Mathf.Max(flightFarClip, sector.size.magnitude);
             OptimizeCockpitCameras();
             traffic = new SectorTraffic(ship, drone, shell, incomingMaterial);
-            if (startOrbit != null)
+            if (startingDefense != null)
             {
                 patrolPresentation.ReplaceFirst(startingMob.prefab, startingDefense != null ? startingDefense.shield : 40);
                 drone = patrolPresentation.First(0);
@@ -981,6 +1024,7 @@ namespace SpaceMMO
 
         private void Start()
         {
+            if (resuming) return;
             string[] args = System.Environment.GetCommandLineArgs();
             if (dedicated && System.Array.IndexOf(args, "-spaceBench") >= 0)
             {
@@ -1014,8 +1058,15 @@ namespace SpaceMMO
             }
         }
 
+        private bool ChangingSector => ready && !dedicated && (jumping || network.CurrentSector != sector);
+
         private void Update()
         {
+            if (ChangingSector)
+            {
+                if (!jumping) ChangePresentation();
+                return;
+            }
             if (!ready)
             {
                 mainMenu?.Tick(network != null ? network.MenuStatus : string.Empty);
@@ -1487,7 +1538,7 @@ namespace SpaceMMO
 
         private void FixedUpdate()
         {
-            if (!ready) return;
+            if (!ready || ChangingSector) return;
             var prev = network.Snapshot;
             if (!hasTickInterp)
             {
@@ -1509,7 +1560,7 @@ namespace SpaceMMO
 
         private void LateUpdate()
         {
-            if (!ready || dedicated) return;
+            if (!ready || dedicated || ChangingSector) return;
             var state = network.Snapshot;
             float tickAlpha = Time.fixedDeltaTime > 0f
                 ? Mathf.Clamp01((Time.time - Time.fixedTime) / Time.fixedDeltaTime)
@@ -1597,7 +1648,7 @@ namespace SpaceMMO
                 sector.StationAt(state.Position) != null);
             bool hudVisible = !state.Docked && !menu.Open && !inventory.Open && sectorMap?.Open != true;
             string prompt = sight && state.Protected ? "В безопасной зоне оружие отключено" : ConsolePrompt();
-            if (piloting && !sight && !state.Docked && !network.SessionActive && sector.GateAt(state.Position) is SectorPoint gate)
+            if (piloting && !sight && !state.Docked && sector.GateAt(state.Position) is SectorPoint gate)
                 prompt = $"Нажмите <color=#63ECD7>[F]</color> для перехода в «{gate.destinationSector.title}»";
             hintsHud?.Update(hudVisible, prompt, piloting, gunning, sight, tacticalView, minimap != null && minimap.IsMapVisible);
             if ((!network.IsRemoteClient || network.Synced) && state.Weapons != null && state.Revision != syncedWeaponRevision)
@@ -1706,13 +1757,10 @@ namespace SpaceMMO
 
         private void OnDestroy()
         {
-            network?.FlushProfiles();
+            if (!jumping) network?.FlushProfiles();
             mainMenu?.Dispose();
             hangar?.Dispose();
             if (startingDefense != null) Destroy(startingDefense);
-            if (ownsShipDefense && shipDefense != null)
-                Destroy(shipDefense);
-            if (world != null) Destroy(cargoConfig);
             inventory?.Dispose();
             sectorMap?.Dispose();
             traffic?.Dispose();
@@ -1724,17 +1772,20 @@ namespace SpaceMMO
 
         private bool TryJump()
         {
-            if (jumping || network.SessionActive || !network.HasLocalSeat || network.Snapshot.Docked) return false;
-            var gate = sector.GateAt(network.Snapshot.Position);
-            if (gate == null || !sector.TryGetArrival(gate, out var position, out var heading)) return false;
-
-            profile?.Flush(world, true);
-            pendingJump = (gate.destinationSector, position, heading, hull, sectorCatalogRoot,
-                player.transform.localPosition, player.transform.localRotation, pitch, network.Snapshot.Captain == network.LocalId,
-                targetOrthoSize, world.Combat.ShipDefense.Capture());
-            jumping = true;
-            ReloadFlightScene();
+            if (jumping || !network.HasLocalSeat || network.Snapshot.Docked ||
+                sector.GateAt(network.Snapshot.Position) == null) return false;
+            network.RequestJump();
             return true;
+        }
+
+        private void ChangePresentation()
+        {
+            var state = network.Snapshot;
+            pendingJump = (network.CurrentSector, state.Position, state.Heading, hull, sectorCatalogRoot,
+                player.transform.localPosition, player.transform.localRotation, pitch, targetOrthoSize, network);
+            jumping = true;
+            network.LocalCommand = default;
+            SceneManager.LoadScene(gameObject.scene.name);
         }
 
         private string ConsolePrompt()

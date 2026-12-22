@@ -13,6 +13,8 @@ namespace SpaceMMO
         internal sealed class Hold
         {
             public string hull;
+            public string sectorName;
+            public float x, z, heading;
             public string[] items = new string[CargoConfig.MaxSlots];
             public int[] counts = new int[CargoConfig.MaxSlots];
             public string[] guns;
@@ -27,6 +29,7 @@ namespace SpaceMMO
         [NonSerialized] public Guid Key;
         private string path;
         private Hold active;
+        private float nextLocationSave;
 
         private static string PathFor(Guid key) =>
             Path.Combine(Application.persistentDataPath, "Profiles", key.ToString("N") + ".json");
@@ -47,12 +50,15 @@ namespace SpaceMMO
             return key;
         }
 
-        public static PilotProfile Load(Guid key, Goods goods)
+        public static PilotProfile Load(Guid key, Goods goods, bool server = false)
         {
             var folder = Path.Combine(Application.persistentDataPath, "Profiles");
+            if (server) folder = Path.Combine(folder,"Server");
             Directory.CreateDirectory(folder);
             string file = Path.Combine(folder, key.ToString("N") + ".json");
-            var data = File.Exists(file) ? JsonUtility.FromJson<PilotProfile>(File.ReadAllText(file)) :
+            // Import the previous shared profile once. A local client must never overwrite server progress.
+            string input = server && !File.Exists(file) ? PathFor(key) : file;
+            var data = File.Exists(input) ? JsonUtility.FromJson<PilotProfile>(File.ReadAllText(input)) :
                 new PilotProfile { credits = goods.Config.initialCredits,
                     ships = new List<Hold> { new Hold { hull = goods.Hulls[0].id } } };
             if (data == null || data.version != 1 || data.ships == null || data.ships.Count == 0)
@@ -117,13 +123,30 @@ namespace SpaceMMO
             return active;
         }
 
+        internal void RestoreLocation(FlightAuthority actor, SectorRegistry registry)
+        {
+            if (string.IsNullOrEmpty(active?.sectorName)) return;
+            var layout = registry.Find(UnityEngine.Animator.StringToHash(active.sectorName));
+            if (!layout || layout.name != active.sectorName || !float.IsFinite(active.x+active.z+active.heading) ||
+                Math.Abs(active.x)>layout.size.x*.5f || Math.Abs(active.z)>layout.size.y*.5f) return;
+            var instance = registry.Get(layout);
+            if (instance != null) actor.Relocate(instance,new UnityEngine.Vector2(active.x,active.z),active.heading);
+        }
+
         public void Flush(FlightAuthority actor) => Flush(actor, false);
 
         public void Flush(FlightAuthority actor, bool force)
         {
             var cargo = actor?.Cargo;
             if (cargo == null || active == null) return;
-            if (!force && !cargo.Dirty) return;
+            var position = actor.Ship.Position;
+            if (!force && !cargo.Dirty && active.sectorName == actor.Layout.name &&
+                (UnityEngine.Time.unscaledTime < nextLocationSave ||
+                 (active.x == position.x && active.z == position.y && active.heading == actor.Ship.Heading))) return;
+            active.sectorName = actor.Layout.name;
+            active.x = position.x;
+            active.z = position.y;
+            active.heading = actor.Ship.Heading;
             lastHull = cargo.Goods.Hulls[actor.HullIndex].id;
             credits = cargo.Credits;
             experience = cargo.Experience;
@@ -150,6 +173,7 @@ namespace SpaceMMO
                 File.WriteAllText(temp, JsonUtility.ToJson(this, true));
                 if (File.Exists(path)) File.Replace(temp, path, path + ".bak");
                 else File.Move(temp, path);
+                nextLocationSave = UnityEngine.Time.unscaledTime + 15f;
                 cargo.Dirty = false;
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)

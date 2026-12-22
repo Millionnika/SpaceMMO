@@ -13,8 +13,8 @@ namespace SpaceMMO
         private const string SnapshotMessage = "space.snapshot";
         private const float SendInterval = 0.05f;
         private const int PointSize = 2 * sizeof(float);
-        private const int CrewPayloadSize = PointSize + 5 * sizeof(float);
-        private const int ActionPayloadSize = sizeof(byte) + PointSize + sizeof(uint);
+        private const int CrewPayloadSize = PointSize + 5 * sizeof(float) + sizeof(int);
+        private const int ActionPayloadSize = sizeof(byte) + PointSize + sizeof(uint) + sizeof(int);
         private SectorFleet fleet;
         private HullDefinition[] hulls;
         private bool dedicated, hasPartner;
@@ -32,6 +32,28 @@ namespace SpaceMMO
         private NetworkManager manager;
         private FlightAuthority authority;
         private FlightSnapshot received;
+        internal FlightAuthority LocalShip => authority;
+        internal SectorRegistry Sectors { get; private set; }
+        private SectorDefinition receivedSector;
+        private ulong sentSequence, lastSequence;
+        internal SectorDefinition CurrentSector => IsRemoteClient && hasSnapshot ? receivedSector : authority.Layout;
+        internal void Rebind(System.Func<byte,int,FlightAuthority> create,
+            System.Func<SectorDefinition,SectorInstance> build)
+        {
+            fleet.create = create;
+            Sectors.Create = build;
+            LocalCommand = default;
+        }
+
+        private void OnDestroy()
+        {
+            Sectors?.Dispose();
+            if (authority == null) return;
+            Destroy(authority.Yard);
+            Destroy(authority.Combat.Definition);
+        }
+
+        internal void RequestJump() => SendAction(ActionKind.Jump, default);
         private float nextSend, radarRadius, nextSave;
         private bool hasSnapshot;
 
@@ -128,12 +150,13 @@ namespace SpaceMMO
         private enum ActionKind : byte
         {
             ClaimSeat, ReleaseSeat, Route, Resume, SelectTarget, Orbit, OrbitPreset, ClaimGunner,
-            WeaponLock, AutoFire, AutoRetarget, FireManual, ToggleRail, RailRetarget, MoveCargo, Dock, Trade, ClaimCaptain, AppendRoute
+            WeaponLock, AutoFire, AutoRetarget, FireManual, ToggleRail, RailRetarget, MoveCargo, Dock, Trade, ClaimCaptain, AppendRoute, Jump
         }
 
         internal void Initialize(FlightAuthority flightAuthority, HullDefinition[] catalog,
-            System.Func<byte, int, FlightAuthority> create, bool server, float mapRadius)
+            System.Func<byte, int, FlightAuthority> create, bool server, float mapRadius, SectorRegistry sectors)
         {
+            Sectors = sectors;
             fleet = new SectorFleet(flightAuthority, create, maxShips);
             hulls = catalog;
             dedicated = server;
@@ -144,7 +167,7 @@ namespace SpaceMMO
             manager.NetworkConfig.NetworkTransport = GetComponent<UnityTransport>();
             manager.NetworkConfig.EnableSceneManagement = false;
             manager.NetworkConfig.ConnectionApproval = true;
-            manager.NetworkConfig.ProtocolVersion = 29;
+            manager.NetworkConfig.ProtocolVersion = 30;
             manager.ConnectionApprovalCallback = ApproveConnection;
             manager.OnClientConnectedCallback += Connected;
             manager.OnClientDisconnectCallback += Disconnected;
@@ -157,6 +180,8 @@ namespace SpaceMMO
                 return false;
 
             authority.Release(authority.HostPlayerId);
+            lastSequence = 0;
+            receivedSector = null;
             nextSend = Time.unscaledTime;
             hasSnapshot = false;
             received = new FlightSnapshot { Waypoints = new Vector2[ShipSimulation.MaxWaypoints], CargoSlots = new byte[CargoConfig.MaxSlots], Items = new ushort[CargoConfig.MaxSlots], Weapons = new ushort[authority.Combat.SlotCount], Owned = new bool[hulls.Length], Contacts = new SectorContacts(new MobState[authority.Contacts.Mobs.Length]), Rails = new RailState[authority.Combat.Rails.Length], Captain = FlightAuthority.NoPilot, Pilot = FlightAuthority.NoPilot, Gunner = FlightAuthority.NoPilot };
@@ -228,8 +253,8 @@ namespace SpaceMMO
         internal void FlushProfiles()
         {
             if (fleet == null) return;
-            foreach (var actor in fleet.Ships) actor.Profile?.Flush(actor);
-            authority?.Profile?.Flush(authority);
+            foreach (var actor in fleet.Ships) actor.Profile?.Flush(actor,true);
+            if (!IsRemoteClient && !manager.IsHost) authority?.Profile?.Flush(authority,true);
         }
 
         internal void StopSession()
@@ -263,9 +288,12 @@ namespace SpaceMMO
                 if (active.Profile?.Key == key) return false;
             try
             {
-                var profile = PilotProfile.Load(key, authority.Cargo.Goods);
+                var profile = PilotProfile.Load(key, authority.Cargo.Goods, server:true);
                 if (!profile.Owns(hulls[payload[0]]) || !fleet.Connect(id, payload[0], false)) return false;
-                fleet.Clients[id].Ship.LoadProfile(profile);
+                var actor = fleet.Clients[id].Ship;
+                actor.LoadProfile(profile);
+                profile.RestoreLocation(actor, Sectors);
+                profile.Flush(actor,true);
                 return true;
             }
             catch (System.Exception e)
@@ -322,6 +350,7 @@ namespace SpaceMMO
             }
             else if (!IsRemoteClient && !dedicated) authority.Step(deltaTime);
 
+            if (!IsRemoteClient) Sectors.TickIdle(deltaTime);
             if (Time.unscaledTime >= nextSave)
             {
                 nextSave = Time.unscaledTime + 1;
@@ -378,6 +407,7 @@ namespace SpaceMMO
             if (!manager.IsConnectedClient)
                 return;
             using var writer = new FastBufferWriter(ActionPayloadSize, Allocator.Temp);
+            writer.WriteValueSafe(Sectors.Key(CurrentSector));
             writer.WriteValueSafe((byte)kind);
             writer.WriteValueSafe(point);
             writer.WriteValueSafe(targetId);
@@ -389,6 +419,13 @@ namespace SpaceMMO
         {
             switch (kind)
             {
+                case ActionKind.Jump:
+                    if (authority.TryTransfer(sender, Sectors))
+                    {
+                        authority.Profile?.Flush(authority,true);
+                        if (authority == this.authority) PeerCount = 0;
+                    }
+                    break;
                 case ActionKind.Dock:
                     authority.ToggleDock(sender);
                     break;
@@ -452,6 +489,7 @@ namespace SpaceMMO
         private void SendCrew()
         {
             using var writer = new FastBufferWriter(32, Allocator.Temp);
+            writer.WriteValueSafe(Sectors.Key(CurrentSector));
             writer.WriteValueSafe(LocalPosition);
             writer.WriteValueSafe(LocalHeading);
             writer.WriteValueSafe(LocalCommand.Throttle);
@@ -466,6 +504,8 @@ namespace SpaceMMO
         {
             if (!fleet.Clients.TryGetValue(sender, out var member) || !HasPayload(reader, CrewPayloadSize))
                 return;
+            reader.ReadValueSafe(out int sectorId);
+            if (sectorId != Sectors.Key(member.Ship.Layout)) return;
             reader.ReadValueSafe(out Vector2 position);
             reader.ReadValueSafe(out float heading);
             reader.ReadValueSafe(out float throttle);
@@ -485,6 +525,8 @@ namespace SpaceMMO
         {
             if (!fleet.Clients.TryGetValue(sender, out var member) || !HasPayload(reader, ActionPayloadSize))
                 return;
+            reader.ReadValueSafe(out int sectorId);
+            if (sectorId != Sectors.Key(member.Ship.Layout)) return;
             reader.ReadValueSafe(out byte kind);
             reader.ReadValueSafe(out Vector2 point);
             reader.ReadValueSafe(out uint targetId);
@@ -551,6 +593,9 @@ namespace SpaceMMO
             var authority = member.Ship;
             var state = Capture(authority, member.Player);
             int nearby = Nearby(authority, ships, outgoing);
+            writer.WriteValueSafe(++sentSequence);
+            writer.WriteValueSafe(Sectors.Key(authority.Layout));
+            writer.WriteValueSafe((ushort)state.Contacts.Mobs.Length);
             writer.WriteValueSafe((byte)nearby);
             for (int i = 0; i < nearby; i++) writer.WriteValueSafe(outgoing[i]);
             writer.WriteValueSafe((ushort)authority.Combat.SlotCount);
@@ -686,6 +731,23 @@ namespace SpaceMMO
         private void ReadSnapshot(ulong sender, FastBufferReader reader)
         {
             if (sender != NetworkManager.ServerClientId || !IsRemoteClient) return;
+            reader.ReadValueSafe(out ulong snapshotNumber);
+            if (snapshotNumber <= lastSequence) return;
+            reader.ReadValueSafe(out int sectorId);
+            reader.ReadValueSafe(out ushort contacts);
+            var layout = Sectors.Find(sectorId);
+            if (!layout || (layout != receivedSector && Sectors.ContactCount(layout) != contacts) ||
+                (layout == receivedSector && received.Contacts.Mobs.Length != contacts))
+            {
+                Debug.LogError("SpaceMMO: несовместимая карта сектора у клиента и сервера.");
+                StopSession();
+                return;
+            }
+            if (received.Contacts.Mobs.Length != contacts)
+            {
+                received.Contacts = new SectorContacts(new MobState[contacts]);
+                received.Rails = new RailState[authority.Combat.SlotCount + contacts];
+            }
             reader.ReadValueSafe(out byte nearby);
             if (nearby > Peers.Length) return;
             for (int i = 0; i < nearby; i++) reader.ReadValueSafe(out Peers[i]);
@@ -815,6 +877,8 @@ namespace SpaceMMO
             OtherHeading = otherHeading;
             for (int i = 0; i < received.WaypointCount; i++)
                 reader.ReadValueSafe(out received.Waypoints[i]);
+            receivedSector = layout;
+            lastSequence = snapshotNumber;
             if (!hasSnapshot)
             {
                 hasSnapshot = true;

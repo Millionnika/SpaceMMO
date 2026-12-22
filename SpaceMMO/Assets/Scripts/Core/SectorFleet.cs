@@ -19,7 +19,7 @@ namespace SpaceMMO
         public readonly List<FlightAuthority> Ships = new();
         public readonly Dictionary<ulong, Member> Clients = new();
         public Member Host { get; private set; }
-        private readonly Func<byte, int, FlightAuthority> create;
+        internal Func<byte, int, FlightAuthority> create;
         private readonly FlightAuthority world;
         private readonly int maxShips;
         private int spawnIndex;
@@ -39,7 +39,7 @@ namespace SpaceMMO
                 group.Add(ship);
             }
 
-            // Пустые сектора заморожены до возвращения первого корабля.
+            // Таймеры пустых секторов обслуживает SectorRegistry.
             foreach (var group in bySector.Values)
                 if (group.Count > 0) group[0].StepFleet(dt, group);
         }
@@ -104,7 +104,7 @@ namespace SpaceMMO
 
         private void Release(FlightAuthority ship)
         {
-            ship.Profile?.Flush(ship);
+            ship.Profile?.Flush(ship,true);
             if (ship == world) return;
             UnityEngine.Object.Destroy(ship.Yard);
             UnityEngine.Object.Destroy(ship.Combat.Definition);

@@ -13,6 +13,8 @@ namespace SpaceMMO
         private SectorPatrols sector;
         private readonly SectorIdentity ids;
         public SectorPatrols Sector => sector;
+        internal SectorDefinition Layout => layout;
+        internal SectorIdentity Ids => ids;
         public byte HullIndex { get; set; }
         public uint ShipId { get; private set; }
         public uint HostPlayerId { get; }
@@ -39,27 +41,33 @@ namespace SpaceMMO
             sector.Capture(Combat.FlightTime);
         }
 
-        public void JoinSector(FlightAuthority world)
+        internal void JoinSector(SectorInstance destination)
         {
-            sector = world.sector;
-            startingMob = world.startingMob;
-            SensorRange = world.SensorRange;
-            layout = world.layout;
-            bodies = world.bodies;
+            sector = destination.Patrols;
+            startingMob = destination.First;
+            SensorRange = destination.SensorRange;
+            layout = destination.Layout;
+            bodies = destination.Bodies;
             Combat.Bind(sector, ShipId, startingMob);
         }
 
-        internal bool TryTransfer(ulong player, FlightAuthority destination)
+        internal bool TryTransfer(ulong player, SectorRegistry registry)
         {
-            if (player == NoPilot || Pilot != player || Docked || Combat.ShipDefense.Armor <= 0 ||
-                destination == null || destination.sector == null || destination.sector == sector)
+            if (player == NoPilot || Pilot != player || Docked || Combat.ShipDefense.Armor <= 0)
                 return false;
 
             var gate = layout.GateAt(Ship.Position);
-            if (gate == null || gate.destinationSector != destination.layout ||
+            if (gate == null || gate.destinationSector == layout ||
                 !layout.TryGetArrival(gate, out var position, out var heading))
                 return false;
+            var destination = registry.Get(gate.destinationSector);
+            if (destination == null) return false;
+            Relocate(destination,position,heading);
+            return true;
+        }
 
+        internal void Relocate(SectorInstance destination, Vector2 position, float heading)
+        {
             JoinSector(destination);
             Ship.SectorLimit = layout.size * .5f;
             Ship.SetRespawnPoint(position, heading);
@@ -69,7 +77,6 @@ namespace SpaceMMO
             brakingAfterTargetLoss = false;
             manual = default;
             Combat.SetProtected(Protected);
-            return true;
         }
 
         /// <summary>Регистрирует космические тела сектора для столкновений и гравитации.</summary>

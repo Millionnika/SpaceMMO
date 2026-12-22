@@ -1,0 +1,78 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace SpaceMMO
+{
+    // One instance per visited sector, independent of the ship hosting the session.
+    internal sealed class SectorInstance
+    {
+        public SectorDefinition Layout;
+        public SectorPatrols Patrols;
+        public SpaceBody[] Bodies;
+        public MobDefinition First;
+        public float SensorRange;
+        public SpawnLayout Spawns;
+        public DefenseConfig StartingDefense;
+    }
+
+    internal sealed class SectorRegistry : IDisposable
+    {
+        private readonly Dictionary<SectorDefinition,SectorInstance> worlds = new();
+        private readonly Dictionary<int,SectorDefinition> catalog = new();
+        private readonly Dictionary<SectorDefinition,int> keys = new();
+        public Func<SectorDefinition,SectorInstance> Create;
+
+        private readonly int originalCount;
+        public int ContactCount(SectorDefinition layout) => SpawnLayout.ContactCount(layout.spawns, originalCount);
+
+        public SectorRegistry(SectorDefinition root, int originalCount)
+        {
+            this.originalCount = originalCount;
+            Register(root);
+        }
+
+        public int Key(SectorDefinition sector) => keys[sector];
+
+        private void Register(SectorDefinition sector)
+        {
+            int id = Animator.StringToHash(sector.name);
+            if (catalog.TryGetValue(id,out var existing))
+            {
+                if (existing != sector) throw new InvalidOperationException($"Повтор имени файла сектора: {sector.name}");
+                return;
+            }
+            catalog.Add(id,sector);
+            keys.Add(sector,id);
+            foreach (var point in sector.points)
+                if (point.IsGate && point.destinationSector) Register(point.destinationSector);
+        }
+
+        public SectorDefinition Find(int id) => catalog.GetValueOrDefault(id);
+
+        public SectorInstance Get(SectorDefinition layout)
+        {
+            if (worlds.TryGetValue(layout,out var existing)) return existing;
+            if (!keys.ContainsKey(layout) || layout.Problem()!=null || layout.spawns.Problem(layout.size)!=null)
+                return null;
+            var instance = Create(layout);
+            worlds.Add(layout,instance);
+            return instance;
+        }
+
+        internal void TickIdle(float dt)
+        {
+            foreach (var instance in worlds.Values) instance.Patrols.TickIdle(dt);
+        }
+
+        public void Dispose()
+        {
+            foreach (var world in worlds.Values)
+            {
+                world.Spawns.Dispose();
+                if (world.StartingDefense) UnityEngine.Object.Destroy(world.StartingDefense);
+            }
+            worlds.Clear();
+        }
+    }
+}

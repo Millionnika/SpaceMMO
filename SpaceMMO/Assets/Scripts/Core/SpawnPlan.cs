@@ -92,12 +92,17 @@ namespace SpaceMMO
         public readonly SpawnGroup[] Groups;
         public readonly DefenseConfig[] Stats;
         public readonly Vector2[] Centers;
+        internal static int ContactCount(SpawnPlan plan, int originalCount)
+        {
+            int n = plan.keepPatrols ? originalCount * 2 : 0;
+            foreach (var group in plan.groups) n += group.Count;
+            return Mathf.Max(2, (n + 1) / 2 * 2);
+        }
+
         public SpawnLayout(SpawnPlan plan, Vector2[] original)
         {
             Legacy = plan.keepPatrols ? original.Length * 2 : 0;
-            int n = Legacy;
-            foreach (var group in plan.groups) n += group.Count;
-            int slots = Mathf.Max(2, (n + 1) / 2 * 2);
+            int slots = ContactCount(plan,original.Length);
             Cards = new MobDefinition[slots];
             Groups = new SpawnGroup[slots];
             Stats = new DefenseConfig[slots];

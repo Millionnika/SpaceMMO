@@ -25,10 +25,10 @@ namespace SpaceMMO
         /// <summary>Твердое тело: корабль не проходит сквозь него (в симуляции).</summary>
         public bool IsSolid => body && body.physics && body.radius > 0 && !body.backdrop;
 
-        public void Bind(SpaceObjectDefinition definition)
+        public void Bind(SpaceObjectDefinition definition, bool simulationOnly = false)
         {
             body = definition;
-            if (!body) return;
+            if (!body || simulationOnly) return;
             transform.localRotation = Quaternion.AngleAxis(body.spinPhase, body.spinAxis.sqrMagnitude > 0 ? body.spinAxis : Vector3.up);
             int targetLayer = body.backdrop ? LayerMask.NameToLayer(BackdropLayer) : body.layer;
             if (targetLayer >= 0)
