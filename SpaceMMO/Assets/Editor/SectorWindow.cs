@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace SpaceMMO
 {
-    public sealed class SectorWindow : EditorWindow
+    public sealed partial class SectorWindow : EditorWindow
     {
         private static readonly string[] Names = { "Станция", "Безопасная зона", "Вход в сектор", "Объект" };
         private static readonly Color[] Colors = { new(1,.72f,.28f), new(.21f,.9f,.77f), new(.48f,.73f,1), new(.85f,.63f,1) };
@@ -40,9 +40,13 @@ namespace SpaceMMO
         private void OnEnable()
         {
             wantsMouseMove = true;
+            labels = EditorPrefs.GetInt(Pref+"Labels",0);
+            radii = EditorPrefs.GetBool(Pref+"Radii",true);
+            sort = EditorPrefs.GetInt(Pref+"Sort",0);
+            ResetTree();
             if (draft) draft.hideFlags = HideFlags.DontSave | HideFlags.HideInHierarchy;
             saveChangesMessage = "Сохранить изменения сектора?";
-            Undo.undoRedoPerformed += Refresh;
+            Undo.undoRedoPerformed += UndoTree;
             EditorApplication.hierarchyChanged += ResolveScene;
             EditorApplication.playModeStateChanged += ModeChanged;
             EditorApplication.projectChanged += Refresh;
@@ -52,7 +56,7 @@ namespace SpaceMMO
 
         private void OnDisable()
         {
-            Undo.undoRedoPerformed -= Refresh;
+            Undo.undoRedoPerformed -= UndoTree;
             EditorApplication.hierarchyChanged -= ResolveScene;
             EditorApplication.playModeStateChanged -= ModeChanged;
             EditorApplication.projectChanged -= Refresh;
@@ -101,7 +105,7 @@ namespace SpaceMMO
             draft.name = asset ? asset.name : "Новый сектор";
             draft.hideFlags = HideFlags.DontSave | HideFlags.HideInHierarchy;
             if (!asset) { draft.title = draft.name; draft.description = ""; }
-            selected = -1;
+            ResetTree();
             EndPlacement();
             drag = 0;
             zoom = 1;
@@ -281,7 +285,7 @@ namespace SpaceMMO
                 Event.current.Use();
                 SaveChanges();
             }
-            if (selected >= draft.points.Count) selected = -1;
+            Keys(Event.current);
             string issue = draft.Problem();
             using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
             {
@@ -313,24 +317,10 @@ namespace SpaceMMO
             GUILayout.EndArea();
 
             GUILayout.BeginArea(new Rect(w-281,30,272,h-38));
-            bool sectorView = !picking && selected < 0;
-            if (GUILayout.Toggle(sectorView,"Сектор","Button",GUILayout.Height(28)) && !sectorView)
-            {
-                GUI.FocusControl(null);
-                EndPlacement();
-                selected = -1;
-                GUIUtility.ExitGUI();
-            }
-            if (picking) ObjectPicker();
-            else
-            {
-                inspectorScroll = EditorGUILayout.BeginScrollView(inspectorScroll);
-                Inspector();
-                EditorGUILayout.EndScrollView();
-            }
+            Panel();
             GUILayout.EndArea();
 
-            Rect area = new(196,66,w-489,h-130);
+            Rect area = new(196,66,w-489,h-183);
             GUILayout.BeginArea(new Rect(area.x,30,area.width,31));
             using (new EditorGUILayout.HorizontalScope())
             {
@@ -344,16 +334,25 @@ namespace SpaceMMO
                     resultsScroll = Vector2.zero;
                     Repaint();
                 }
+                int mode = EditorGUILayout.Popup(labels,new[]{"Имена: важные","Имена: все","При наведении","Выделенные","Без имён"},GUILayout.Width(119),GUILayout.Height(26));
+                if (mode!=labels) EditorPrefs.SetInt(Pref+"Labels",labels=mode);
+                bool show = GUILayout.Toggle(radii,"Радиусы","Button",GUILayout.Width(72),GUILayout.Height(26));
+                if (show!=radii) EditorPrefs.SetBool(Pref+"Radii",radii=show);
                 step = EditorGUILayout.IntPopup(step,new[]{"Без привязки","Шаг 1 км","Шаг 5 км","Шаг 10 км"},new[]{0,1,5,10},GUILayout.Width(104),GUILayout.Height(26));
             }
             GUILayout.EndArea();
             Map(area);
-            GUI.Label(new Rect(area.x,h-61,area.width,20),tool < 0 ?
-                "ЛКМ  ·  выбор и перенос     Колесо  ·  масштаб     ПКМ  ·  сдвиг" :
-                (pending ? pending.displayName : Names[tool])+"   /   Щёлкните на карте, Esc — отмена",EditorStyles.miniLabel);
+            var help = new Rect(area.x,h-112,area.width,68);
+            EditorGUI.DrawRect(help,new Color(.08f,.13f,.18f));
+            GUI.Label(new Rect(help.x+8,help.y+2,help.width-16,65),
+                "ЛКМ: выбор / перенос / рамка    ПКМ: сдвиг    Колесо: масштаб\n"+
+                "Ctrl + клик: ± объект    Shift + клик: диапазон в списке\n"+
+                "F / двойной клик: центр    Esc: снять выбор / отменить установку\n"+
+                "Ctrl+D: копия    Delete: удалить    Ctrl+Z: отменить    Ctrl+S: сохранить",EditorStyles.whiteMiniLabel);
             EditorGUI.HelpBox(new Rect(area.x,h-41,area.width,36),issue ??
-                (draft.size.x < 370 || draft.size.y < 230 ? "Часть старых патрулей может выйти за край карты." :
-                "Жёлтый круг — док. Бирюзовый — защита. Синяя стрелка — вход и направление."),
+                (tool>=0 ? (pending ? pending.displayName : Names[tool])+" · Щёлкните на карте" :
+                isolate ? "Показаны только выбранные объекты" :
+                "Жёлтый круг — док, бирюзовый — защита. Глаз и замок действуют только в редакторе."),
                 issue != null ? MessageType.Error : MessageType.Info);
         }
 
@@ -489,32 +488,15 @@ namespace SpaceMMO
                     else Field(point.FindPropertyRelative("model"),"Префаб","Модель без карточки");
                     if (GUILayout.Button("Каталог объектов")) SpaceObjectWindow.Open();
                 }
-                if (GUILayout.Button("Удалить объект") && EditorUtility.DisplayDialog("Удалить объект?",p.Title,"Удалить","Отмена"))
+                if (GUILayout.Button("Удалить объект"))
                 {
-                    Undo.RecordObject(draft,"Удаление объекта");
-                    draft.points.RemoveAt(selected);
-                    selected=-1;
-                    hasUnsavedChanges=true;
+                    EditorGUIUtility.labelWidth = old;
+                    DeleteSelection();
+                    GUIUtility.ExitGUI();
                 }
             }
             if (so.ApplyModifiedProperties()) hasUnsavedChanges=true;
             EditorGUIUtility.labelWidth = old;
-            GUILayout.Space(16);
-            GUILayout.Label("ОБЪЕКТЫ   /   "+draft.points.Count,EditorStyles.boldLabel);
-            for (int i=0;i<draft.points.Count;i++)
-            {
-                var p=draft.points[i];
-                GUI.contentColor=Colors[(int)p.kind];
-                if (GUILayout.Toggle(selected==i,new GUIContent(p.Title+"   ·   "+Names[(int)p.kind],p.position.ToString()),
-                    "Button",GUILayout.Height(24)) && selected!=i)
-                {
-                    selected=i;
-                    tool=-1;
-                    zoom=1;
-                    pan=Vector2.zero;
-                }
-                GUI.contentColor=Color.white;
-            }
         }
 
         private static Vector2 Coordinates(Vector2 v)
@@ -528,7 +510,7 @@ namespace SpaceMMO
         }
 
         internal static void DrawSector(SectorDefinition draft, Rect area, Rect bounds, float k, int selected,
-            System.Func<Vector2,Vector2> Screen)
+            System.Func<Vector2,Vector2> Screen, SectorWindow editor = null)
         {
             var e = Event.current;
             var size = draft.size;
@@ -554,7 +536,15 @@ namespace SpaceMMO
                 {
                     var p=draft.points[i];
                     Vector2 pt=Screen(p.position);
-                    if (p.IsSafe)
+                    if (editor && !editor.Visible(i)) continue;
+                    bool showRadius = !editor || editor.radii;
+                    if (editor && showRadius && p.definition && !p.definition.backdrop)
+                    {
+                        Handles.color = new Color(.6f,.75f,1f,.45f);
+                        if (p.definition.radius>0) Handles.DrawWireDisc(pt,Vector3.forward,p.definition.radius*k);
+                        if (p.definition.gravity) Handles.DrawWireDisc(pt,Vector3.forward,p.definition.gravityRadius*k);
+                    }
+                    if (p.IsSafe && showRadius)
                     {
                         Handles.color=new Color(.2f,.9f,.75f,.13f);
                         Handles.DrawSolidDisc(pt,Vector3.forward,p.radius*k);
@@ -574,9 +564,33 @@ namespace SpaceMMO
                         Handles.DrawAAPolyLine(2f, pt, tip);
                         Handles.DrawAAPolyLine(2f,tip+direction*new Vector3(-5,7),tip,tip+direction*new Vector3(5,7));
                     }
-                    Handles.color=i==selected ? Color.white : Colors[(int)p.kind];
-                    Handles.DrawSolidDisc(pt,Vector3.forward,i==selected?7:5);
-                    if (i==selected) Handles.DrawWireDisc(pt,Vector3.forward,10);
+                    var type = p.definition ? p.definition.type : SpaceObjectType.Custom;
+                    Handles.color = p.IsDock ? Colors[0] : type switch
+                    {
+                        SpaceObjectType.Planet => new Color(.28f,.65f,1f),
+                        SpaceObjectType.Star => Color.yellow,
+                        SpaceObjectType.Asteroid => new Color(.8f,.8f,.85f),
+                        SpaceObjectType.Decoration => Color.gray,
+                        _ => Colors[(int)p.kind]
+                    };
+                    Vector3 c = pt, x = Vector3.right*5, y = Vector3.up*5;
+                    if (p.IsDock) Handles.DrawAAConvexPolygon(c-x-y,c+x-y,c+x+y,c-x+y);
+                    else if (p.IsGate) Handles.DrawWireDisc(c,Vector3.forward,7,3);
+                    else if (type==SpaceObjectType.Asteroid) Handles.DrawAAConvexPolygon(c-x,c+y,c+x,c-y);
+                    else if (type==SpaceObjectType.Star)
+                    {
+                        for (int n=0;n<4;n++)
+                        {
+                            var ray=Quaternion.Euler(0,0,n*45)*x*1.6f;
+                            Handles.DrawAAPolyLine(2,c-ray,c+ray);
+                        }
+                    }
+                    else Handles.DrawSolidDisc(pt,Vector3.forward,type==SpaceObjectType.Decoration?3:5);
+                    if (editor ? editor.selection.Contains(i) : i==selected)
+                    {
+                        Handles.color=Color.white;
+                        Handles.DrawWireDisc(pt,Vector3.forward,10,2);
+                    }
                 }
                 Handles.color=old;
                 Handles.EndGUI();
@@ -585,11 +599,25 @@ namespace SpaceMMO
             {
                 var p=draft.points[i];
                 Vector2 pt=Screen(p.position);
-                float shift = p.kind==SectorKind.Entry ? 12 : Mathf.Min(50,p.radius*k+5);
+                if (editor)
+                {
+                    if (!editor.Visible(i)) continue;
+                    bool important = p.IsDock || p.IsGate || p.kind==SectorKind.Entry ||
+                        (p.definition && p.definition.type==SpaceObjectType.Planet);
+                    if (!(editor.labels switch
+                    {
+                        0 => important || editor.hover==i || editor.selection.Contains(i),
+                        1 => true, 2 => editor.hover==i, 3 => editor.selection.Contains(i), _ => false
+                    })) continue;
+                }
+                float shift = 13;
                 float x = pt.x+shift;
                 if (x + EditorStyles.whiteLabel.CalcSize(new GUIContent(p.Title)).x > area.width)
                     x = Mathf.Max(0, pt.x-shift-EditorStyles.whiteLabel.CalcSize(new GUIContent(p.Title)).x);
-                GUI.Label(new Rect(x,pt.y-11,160,22),p.Title,EditorStyles.whiteLabel);
+                float width = Mathf.Min(area.width,EditorStyles.whiteLabel.CalcSize(new GUIContent(p.Title)).x+8);
+                var label = new Rect(Mathf.Clamp(x,0,area.width-width),pt.y-10,width,20);
+                if (editor && editor.hover==i) EditorGUI.DrawRect(label,new Color(.03f,.08f,.13f,.96f));
+                GUI.Label(label,p.Title,EditorStyles.whiteLabel);
             }
         }
 
@@ -600,6 +628,13 @@ namespace SpaceMMO
             var e=Event.current;
             Vector2 mouse=e.mousePosition, size=Vector2.Max(draft.size,Vector2.one*40);
             float k = Mathf.Min((area.width-56)/size.x,(area.height-56)/size.y)*zoom;
+            if (focusNext && selected>=0)
+            {
+                var center=Vector2.zero;
+                foreach (int i in selection) center+=draft.points[i].position;
+                pan=-Flip(center/selection.Count)*k;
+                focusNext=false;
+            }
             Vector2 middle=area.size*.5f, origin=middle+pan;
             Vector2 Flip(Vector2 v)=>new(v.x,-v.y);
             Vector2 Screen(Vector2 v)=>origin+Flip(v)*k;
@@ -607,7 +642,18 @@ namespace SpaceMMO
             Vector2 Snap(Vector2 v)=>step > 0 ? new Vector2(Mathf.Round(v.x/step),Mathf.Round(v.y/step))*step : v;
             Rect bounds=new(origin-size*k*.5f,size*k);
             bool inside=new Rect(Vector2.zero,area.size).Contains(mouse);
-            DrawSector(draft, area, bounds, k, selected, Screen);
+            hover=-1;
+            float best=145;
+            if (inside)
+                for (int i=draft.points.Count-1;i>=0;i--)
+                {
+                    float d=(Screen(draft.points[i].position)-mouse).sqrMagnitude;
+                    if (d>=best || !Visible(i)) continue;
+                    best=d;
+                    hover=i;
+                }
+            DrawSector(draft, area, bounds, k, selected, Screen, this);
+            if (drag==3) EditorGUI.DrawRect(Box,new Color(.2f,.75f,1,.28f));
             GUI.Label(new Rect(8,4,area.width-16,22),$"{size.x:0.#} × {size.y:0.#} км     {zoom:0.0}×"+
                 (inside ? $"      X {world.x:0.#}    Z {world.y:0.#}" : ""),EditorStyles.whiteMiniLabel);
             if (inside && tool >= 0 && bounds.Contains(mouse) && e.type == EventType.Repaint)
@@ -634,37 +680,62 @@ namespace SpaceMMO
                     Undo.RecordObject(draft,"Добавить объект");
                     var p=new SectorPoint { kind=(SectorKind)tool, definition=pending, title=pending ? pending.displayName : Names[tool]+" "+(draft.points.Count+1),position=Snap(world) };
                     draft.points.Add(p);
-                    selected=draft.points.Count-1;
+                    isolate=false;
+                    SelectPoint(draft.points.Count-1);
+                    tab=2;
                     EndPlacement();
                     hasUnsavedChanges=true;
                 }
+                else if (hover>=0)
+                {
+                    EndPlacement();
+                    if (EditorGUI.actionKey || e.shift) SelectPoint(hover,true);
+                    else
+                    {
+                        if (!selection.Contains(hover)) SelectPoint(hover);
+                        Sync(hover);
+                        if (e.clickCount==2) focusNext=true;
+                        grab=draft.points[hover].position-world;
+                        moved=false;
+                        if (Editable) drag=1;
+                    }
+                    tab=selection.Count==1 && !EditorGUI.actionKey && !e.shift ? 2 : 1;
+                }
                 else
                 {
-                    selected=-1;
-                    for (int i=draft.points.Count-1;i>=0;i--)
-                        if ((Screen(draft.points[i].position)-mouse).sqrMagnitude<=144)
-                        {
-                            EndPlacement();
-                            selected=i;
-                            grab=draft.points[i].position-world;
-                            drag=1;
-                            break;
-                        }
+                    if (!EditorGUI.actionKey && !e.shift) SelectPoint(-1);
+                    boxStart=boxEnd=mouse;
+                    drag=3;
                 }
                 e.Use();
+                Repaint();
             }
             if (drag!=0 && e.type==EventType.MouseDrag)
             {
                 if (drag==2) pan+=e.delta;
-                else if (selected>=0)
+                else if (drag==3) boxEnd=mouse;
+                else if (Editable)
                 {
-                    Undo.RecordObject(draft,"Переместить объект");
-                    draft.points[selected].position=Vector2.Max(-size*.5f,Vector2.Min(size*.5f,Snap(world+grab)));
+                    if (!moved) Undo.RegisterCompleteObjectUndo(draft,"Перенести объекты");
+                    moved=true;
+                    MoveGroup(Snap(world+grab)-draft.points[selected].position);
                     hasUnsavedChanges=true;
                 }
                 e.Use();
+                Repaint();
             }
-            if (e.rawType==EventType.MouseUp) drag=0;
+            if (e.rawType==EventType.MouseUp)
+            {
+                if (drag==3 && Box.size.sqrMagnitude>9)
+                {
+                    for (int i=0;i<draft.points.Count;i++)
+                        if (Visible(i) && !locked.Contains(i) && Box.Contains(Screen(draft.points[i].position))) selection.Add(i);
+                    Sync(selected);
+                    tab=1;
+                    Repaint();
+                }
+                drag=0;
+            }
             GUI.EndGroup();
         }
     }

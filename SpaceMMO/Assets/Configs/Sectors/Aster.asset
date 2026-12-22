@@ -276,7 +276,7 @@ MonoBehaviour:
     destinationEntry: 0
   - kind: 3
     title: "\u041C\u0435\u0442\u0435\u043E\u0440\u0438\u0442 (\u0444\u043E\u043D)"
-    position: {x: 12, y: -18}
+    position: {x: 118, y: -34}
     radius: 19
     dock: 15
     heading: 0
@@ -310,7 +310,7 @@ MonoBehaviour:
     destinationEntry: 0
   - kind: 3
     title: "\u041C\u0435\u0442\u0435\u043E\u0440\u0438\u0442 (\u0444\u043E\u043D)"
-    position: {x: 48, y: -10}
+    position: {x: 154, y: -26}
     radius: 19
     dock: 15
     heading: 0
@@ -344,7 +344,7 @@ MonoBehaviour:
     destinationEntry: 0
   - kind: 3
     title: "\u0410\u0441\u0442\u0435\u0440\u043E\u0438\u0434 (\u043A\u0440\u0430\u0441\u043D\u044B\u0439)"
-    position: {x: 54, y: -22}
+    position: {x: 57, y: -28}
     radius: 19
     dock: 15
     heading: 0
@@ -395,7 +395,7 @@ MonoBehaviour:
     destinationEntry: 0
   - kind: 3
     title: "\u041C\u0435\u0442\u0435\u043E\u0440\u0438\u0442 \u043A\u0440\u0438\u0441\u0442\u0430\u043B\u043B\u0438\u0447\u0435\u0441\u043A\u0438\u0439"
-    position: {x: 16, y: -18}
+    position: {x: 19, y: -24}
     radius: 19
     dock: 15
     heading: 0
@@ -446,7 +446,7 @@ MonoBehaviour:
     destinationEntry: 0
   - kind: 3
     title: "\u0417\u0432\u0435\u0437\u0434\u0430 \u0441\u0435\u043A\u0442\u043E\u0440\u0430"
-    position: {x: -162, y: 92}
+    position: {x: -159, y: 91}
     radius: 19
     dock: 15
     heading: 0
