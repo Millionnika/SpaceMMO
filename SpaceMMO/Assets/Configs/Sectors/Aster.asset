@@ -478,3 +478,20 @@ MonoBehaviour:
     destinationGateId: 3993ff5319c543df8f0d8eb6b9d21b8c
     destinationSector: {fileID: 11400000, guid: 7dedca16f9191c9478d2591ac5ca7e66, type: 2}
     destinationEntry: 0
+  - kind: 3
+    title: "\u0412\u0440\u0430\u0442\u0430 \u0432 \u042F\u043D\u0442\u0430\u0440\u044C"
+    position: {x: -100, y: -85}
+    radius: 19
+    dock: 15
+    heading: 0
+    model: {fileID: 0}
+    definition: {fileID: 11400000, guid: 7bfb17d87a714534cb9e8df57daf238a, type: 2}
+    overrideName: 1
+    overrideElevation: 0
+    elevation: 0
+    category: "\u0414\u0435\u043A\u043E\u0440\u0430\u0446\u0438\u044F"
+    interactable: 0
+    gateId: 70c6241bb86745dab177fb494ff4992e
+    destinationGateId: aef4c9849cb3414badfa09a6baa5d0c2
+    destinationSector: {fileID: 11400000, guid: 16f776768af16004a9266490a56e7f56, type: 2}
+    destinationEntry: 0

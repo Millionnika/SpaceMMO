@@ -210,7 +210,9 @@ namespace SpaceMMO
             else
                 messages.RegisterNamedMessageHandler(SnapshotMessage, ReadSnapshot);
 #if DEVELOPMENT_BUILD
-            if (!host && Application.isBatchMode && System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-spaceProbe") >= 0)
+            if (Application.isBatchMode && !dedicated && System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-spaceRouteTest") >= 0)
+                StartCoroutine(SectorTravelCheck.Run(this,fleet,host,crew));
+            else if (!host && Application.isBatchMode && System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-spaceProbe") >= 0)
                 StartCoroutine(Probe(crew));
 #endif
             return true;

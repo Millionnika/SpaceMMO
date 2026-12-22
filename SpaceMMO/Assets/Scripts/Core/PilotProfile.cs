@@ -39,6 +39,9 @@ namespace SpaceMMO
         public static Guid LocalKey()
         {
             string[] args = Environment.GetCommandLineArgs();
+#if DEVELOPMENT_BUILD
+            if (Application.isBatchMode && Array.IndexOf(args,"-spaceRouteTest") >= 0) return Guid.NewGuid();
+#endif
             int index = Array.IndexOf(args, "-spaceProfile");
             if (index >= 0 && index + 1 < args.Length && Guid.TryParse(args[index+1], out var test)) return test;
             if (Application.isBatchMode && Array.IndexOf(args, "-spaceProbe") >= 0) return Guid.NewGuid();

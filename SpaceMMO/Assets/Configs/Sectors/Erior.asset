@@ -186,3 +186,20 @@ MonoBehaviour:
     destinationGateId: a8f47f5373b04c6d82f464069b88505b
     destinationSector: {fileID: 11400000, guid: 0236551e1fb1c4e4480eb1d8b9c869ae, type: 2}
     destinationEntry: 0
+  - kind: 3
+    title: "\u0412\u0440\u0430\u0442\u0430 \u0432 \u042F\u043D\u0442\u0430\u0440\u044C"
+    position: {x: 166, y: 60}
+    radius: 19
+    dock: 15
+    heading: 0
+    model: {fileID: 0}
+    definition: {fileID: 11400000, guid: 7bfb17d87a714534cb9e8df57daf238a, type: 2}
+    overrideName: 1
+    overrideElevation: 0
+    elevation: 0
+    category: "\u0414\u0435\u043A\u043E\u0440\u0430\u0446\u0438\u044F"
+    interactable: 0
+    gateId: 846ed53514f949c4b95490cdcd9fd93f
+    destinationGateId: 730e3cda8c3d4bb69b3757e674e57945
+    destinationSector: {fileID: 11400000, guid: 16f776768af16004a9266490a56e7f56, type: 2}
+    destinationEntry: 0
