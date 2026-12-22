@@ -12,6 +12,7 @@ namespace SpaceMMO
         private static readonly Color Grid = new(.13f,.23f,.31f);
         [SerializeField] private SectorDefinition source, draft;
         [SerializeField] private int selected = -1;
+        [SerializeField] private System.Collections.Generic.List<string> reverseRequests = new();
         private SectorDefinition[] catalog;
         private string query = "";
         private Vector2 listScroll, inspectorScroll, pan, grab;
@@ -94,6 +95,7 @@ namespace SpaceMMO
         {
             GUI.FocusControl(null);
             if (draft) DestroyImmediate(draft);
+            reverseRequests.Clear();
             source = asset;
             draft = asset ? Instantiate(asset) : CreateInstance<SectorDefinition>();
             draft.name = asset ? asset.name : "Новый сектор";
@@ -107,6 +109,110 @@ namespace SpaceMMO
             hasUnsavedChanges = !asset;
         }
 
+        private void EnsureGateIds()
+        {
+            foreach (var gate in draft.points)
+                if (gate.IsGate && string.IsNullOrEmpty(gate.gateId))
+                    gate.gateId = System.Guid.NewGuid().ToString("N");
+        }
+
+        private bool CanReturn(SectorPoint exit, string originId) =>
+            !exit.destinationSector || (exit.destinationSector == source &&
+                (string.IsNullOrEmpty(exit.destinationGateId) || exit.destinationGateId == originId));
+
+        private bool SaveReverseLinks()
+        {
+            var links = new System.Collections.Generic.Dictionary<SectorPoint, SectorPoint>();
+            foreach (var gate in draft.points)
+            {
+                if (!gate.IsGate || !reverseRequests.Contains(gate.gateId)) continue;
+                var target = gate.destinationSector;
+                var exit = target ? target.FindGate(gate.destinationGateId) : null;
+                if (target == source || exit == null || !CanReturn(exit, gate.gateId) ||
+                    links.ContainsKey(exit) || !AssetDatabase.IsOpenForEdit(target))
+                {
+                    ShowNotification(new GUIContent($"Проверьте обратную связь у «{gate.Title}»"));
+                    return false;
+                }
+                links.Add(exit, gate);
+            }
+            foreach (var pair in links)
+            {
+                var target = pair.Value.destinationSector;
+                Undo.RecordObject(target, "Обратная связь врат");
+                pair.Key.destinationSector = source;
+                pair.Key.destinationGateId = pair.Value.gateId;
+                EditorUtility.SetDirty(target);
+                AssetDatabase.SaveAssetIfDirty(target);
+            }
+            reverseRequests.Clear();
+            return true;
+        }
+
+        private static void Field(SerializedProperty p,string label,string tip)
+                => EditorGUILayout.PropertyField(p,new GUIContent(label,tip),true);
+
+        private void GateFields(SerializedProperty point, SectorPoint gate)
+        {
+            var sector = point.FindPropertyRelative("destinationSector");
+            var id = point.FindPropertyRelative("destinationGateId");
+            EditorGUI.BeginChangeCheck();
+            Field(sector, "Сектор назначения", "Выберите сохранённый сектор");
+            if (EditorGUI.EndChangeCheck())
+            {
+                id.stringValue = "";
+                reverseRequests.Remove(gate.gateId);
+            }
+            var target = sector.objectReferenceValue as SectorDefinition;
+            if (!target) return;
+            if (target == source)
+            {
+                EditorGUILayout.HelpBox("Выберите другой сектор.", MessageType.Warning);
+                return;
+            }
+            var gates = target.points.Where(g => g.IsGate && !string.IsNullOrEmpty(g.gateId))
+                .OrderBy(g => g.Title).ToList();
+            var labels = gates.Select(g => $"{g.Title}  (X {g.position.x:0.#}, Z {g.position.y:0.#})").ToList();
+            labels.Insert(0, "Авто · встречные врата");
+            int index = gates.FindIndex(g => g.gateId == id.stringValue) + 1;
+            if (index == 0 && !string.IsNullOrEmpty(id.stringValue))
+            {
+                index = labels.Count;
+                labels.Add("Врата удалены · запасной выход");
+            }
+            int next = EditorGUILayout.Popup("Портал назначения", index, labels.ToArray());
+            if (next != index)
+            {
+                id.stringValue = next == 0 ? "" : gates[next - 1].gateId;
+                reverseRequests.Remove(gate.gateId);
+            }
+            if (gates.Count == 0)
+                EditorGUILayout.HelpBox("Поставьте врата в секторе назначения и сохраните его.", MessageType.Info);
+            var exit = target.FindGate(id.stringValue);
+            if (exit != null)
+            {
+                var key = point.FindPropertyRelative("gateId");
+                if (!source)
+                    EditorGUILayout.HelpBox("Сначала сохраните новый сектор для обратной связи.", MessageType.Info);
+                else if (!string.IsNullOrEmpty(key.stringValue) && exit.destinationSector == source && exit.destinationGateId == key.stringValue)
+                    EditorGUILayout.LabelField("Обратная связь настроена");
+                else if (!CanReturn(exit, key.stringValue))
+                    EditorGUILayout.HelpBox("У выбранных врат уже есть другой маршрут.", MessageType.Warning);
+                else
+                {
+                    bool requested = reverseRequests.Contains(key.stringValue);
+                    if (EditorGUILayout.ToggleLeft("Создать обратную связь при сохранении", requested) != requested)
+                    {
+                        if (string.IsNullOrEmpty(key.stringValue)) key.stringValue = System.Guid.NewGuid().ToString("N");
+                        if (requested) reverseRequests.Remove(key.stringValue);
+                        else reverseRequests.Add(key.stringValue);
+                        hasUnsavedChanges = true;
+                    }
+                }
+            }
+            Field(point.FindPropertyRelative("destinationEntry"), "Запасной выход", "Номер точки входа, если врата удалены или автоопределение невозможно");
+        }
+
         public override void SaveChanges()
         {
             if (Application.isPlaying) { ShowNotification(new GUIContent("Остановите игру перед сохранением")); return; }
@@ -115,7 +221,14 @@ namespace SpaceMMO
                 ShowNotification(new GUIContent(error));
                 return;
             }
+            EnsureGateIds();
             if (!source) { SaveCopy(); return; }
+            if (draft.points.Any(g => g.IsGate && g.destinationSector == source))
+            {
+                ShowNotification(new GUIContent("Врата должны вести в другой сектор"));
+                return;
+            }
+            if (!SaveReverseLinks()) return;
             Undo.RecordObject(source,"Сохранить сектор");
             var flags = source.hideFlags;
             draft.spawns = source.spawns;
@@ -138,6 +251,7 @@ namespace SpaceMMO
                 return;
             }
             if (source) draft.spawns = source.spawns;
+            EnsureGateIds();
             var asset = Instantiate(draft);
             asset.hideFlags = HideFlags.None;
             asset.title = System.IO.Path.GetFileNameWithoutExtension(path);
@@ -303,8 +417,6 @@ namespace SpaceMMO
         private void Inspector()
         {
             using var so = new SerializedObject(draft);
-            void Field(SerializedProperty p,string label,string tip)
-                => EditorGUILayout.PropertyField(p,new GUIContent(label,tip),true);
             float old = EditorGUIUtility.labelWidth;
             EditorGUIUtility.labelWidth = 115;
             if (selected < 0)
@@ -335,8 +447,7 @@ namespace SpaceMMO
                     Field(point.FindPropertyRelative("heading"),"Курс, °","0 — вверх, 90 — вправо. Первый вход используется в одиночной игре.");
                 if (p.kind == SectorKind.Object && p.definition && p.definition.type == SpaceObjectType.Gate)
                 {
-                    Field(point.FindPropertyRelative("destinationSector"), "Сектор назначения", "Сектор, который загрузится после активации врат");
-                    Field(point.FindPropertyRelative("destinationEntry"), "Запасной выход", "Номер точки входа, если нет единственных встречных врат");
+                    GateFields(point, p);
                 }
                 else if (p.IsSafe)
                     Field(point.FindPropertyRelative("radius"),"Защита, км","Радиус запрета огня");

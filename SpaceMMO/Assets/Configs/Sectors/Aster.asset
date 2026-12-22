@@ -149,6 +149,8 @@ MonoBehaviour:
     elevation: 0
     category: "\u0414\u0435\u043A\u043E\u0440\u0430\u0446\u0438\u044F"
     interactable: 0
+    gateId: 
+    destinationGateId: 
     destinationSector: {fileID: 0}
     destinationEntry: 0
   - kind: 2
@@ -164,6 +166,8 @@ MonoBehaviour:
     elevation: 0
     category: "\u0414\u0435\u043A\u043E\u0440\u0430\u0446\u0438\u044F"
     interactable: 0
+    gateId: 
+    destinationGateId: 
     destinationSector: {fileID: 0}
     destinationEntry: 0
   - kind: 3
@@ -179,6 +183,8 @@ MonoBehaviour:
     elevation: 0
     category: "\u0414\u0435\u043A\u043E\u0440\u0430\u0446\u0438\u044F"
     interactable: 0
+    gateId: 
+    destinationGateId: 
     destinationSector: {fileID: 0}
     destinationEntry: 0
   - kind: 3
@@ -194,6 +200,8 @@ MonoBehaviour:
     elevation: -34
     category: "\u0414\u0435\u043A\u043E\u0440\u0430\u0446\u0438\u044F"
     interactable: 0
+    gateId: 
+    destinationGateId: 
     destinationSector: {fileID: 0}
     destinationEntry: 0
   - kind: 3
@@ -209,6 +217,8 @@ MonoBehaviour:
     elevation: -44
     category: "\u0414\u0435\u043A\u043E\u0440\u0430\u0446\u0438\u044F"
     interactable: 0
+    gateId: 
+    destinationGateId: 
     destinationSector: {fileID: 0}
     destinationEntry: 0
   - kind: 3
@@ -224,6 +234,8 @@ MonoBehaviour:
     elevation: -28
     category: "\u0414\u0435\u043A\u043E\u0440\u0430\u0446\u0438\u044F"
     interactable: 0
+    gateId: 
+    destinationGateId: 
     destinationSector: {fileID: 0}
     destinationEntry: 0
   - kind: 3
@@ -240,6 +252,8 @@ MonoBehaviour:
     elevation: -20
     category: "\u0414\u0435\u043A\u043E\u0440\u0430\u0446\u0438\u044F"
     interactable: 0
+    gateId: 
+    destinationGateId: 
     destinationSector: {fileID: 0}
     destinationEntry: 0
   - kind: 3
@@ -256,6 +270,8 @@ MonoBehaviour:
     elevation: -26
     category: "\u0414\u0435\u043A\u043E\u0440\u0430\u0446\u0438\u044F"
     interactable: 0
+    gateId: 
+    destinationGateId: 
     destinationSector: {fileID: 0}
     destinationEntry: 0
   - kind: 3
@@ -271,6 +287,8 @@ MonoBehaviour:
     elevation: -13
     category: "\u0414\u0435\u043A\u043E\u0440\u0430\u0446\u0438\u044F"
     interactable: 0
+    gateId: 
+    destinationGateId: 
     destinationSector: {fileID: 0}
     destinationEntry: 0
   - kind: 3
@@ -286,6 +304,8 @@ MonoBehaviour:
     elevation: -16
     category: "\u0414\u0435\u043A\u043E\u0440\u0430\u0446\u0438\u044F"
     interactable: 0
+    gateId: 
+    destinationGateId: 
     destinationSector: {fileID: 0}
     destinationEntry: 0
   - kind: 3
@@ -301,6 +321,8 @@ MonoBehaviour:
     elevation: -12
     category: "\u0414\u0435\u043A\u043E\u0440\u0430\u0446\u0438\u044F"
     interactable: 0
+    gateId: 
+    destinationGateId: 
     destinationSector: {fileID: 0}
     destinationEntry: 0
   - kind: 3
@@ -316,6 +338,8 @@ MonoBehaviour:
     elevation: 0
     category: "\u0414\u0435\u043A\u043E\u0440\u0430\u0446\u0438\u044F"
     interactable: 0
+    gateId: 
+    destinationGateId: 
     destinationSector: {fileID: 0}
     destinationEntry: 0
   - kind: 3
@@ -331,6 +355,8 @@ MonoBehaviour:
     elevation: 0
     category: "\u0414\u0435\u043A\u043E\u0440\u0430\u0446\u0438\u044F"
     interactable: 0
+    gateId: 
+    destinationGateId: 
     destinationSector: {fileID: 0}
     destinationEntry: 0
   - kind: 3
@@ -346,6 +372,8 @@ MonoBehaviour:
     elevation: 0
     category: "\u0414\u0435\u043A\u043E\u0440\u0430\u0446\u0438\u044F"
     interactable: 0
+    gateId: 
+    destinationGateId: 
     destinationSector: {fileID: 0}
     destinationEntry: 0
   - kind: 3
@@ -361,6 +389,8 @@ MonoBehaviour:
     elevation: 0
     category: "\u0414\u0435\u043A\u043E\u0440\u0430\u0446\u0438\u044F"
     interactable: 0
+    gateId: 
+    destinationGateId: 
     destinationSector: {fileID: 0}
     destinationEntry: 0
   - kind: 3
@@ -376,6 +406,8 @@ MonoBehaviour:
     elevation: 0
     category: "\u0414\u0435\u043A\u043E\u0440\u0430\u0446\u0438\u044F"
     interactable: 0
+    gateId: 
+    destinationGateId: 
     destinationSector: {fileID: 0}
     destinationEntry: 0
   - kind: 3
@@ -391,6 +423,8 @@ MonoBehaviour:
     elevation: 0
     category: "\u0414\u0435\u043A\u043E\u0440\u0430\u0446\u0438\u044F"
     interactable: 0
+    gateId: 
+    destinationGateId: 
     destinationSector: {fileID: 0}
     destinationEntry: 0
   - kind: 3
@@ -406,6 +440,8 @@ MonoBehaviour:
     elevation: 0
     category: "\u0414\u0435\u043A\u043E\u0440\u0430\u0446\u0438\u044F"
     interactable: 0
+    gateId: 
+    destinationGateId: 
     destinationSector: {fileID: 0}
     destinationEntry: 0
   - kind: 3
@@ -421,11 +457,13 @@ MonoBehaviour:
     elevation: -10
     category: "\u0414\u0435\u043A\u043E\u0440\u0430\u0446\u0438\u044F"
     interactable: 0
+    gateId: 
+    destinationGateId: 
     destinationSector: {fileID: 0}
     destinationEntry: 0
   - kind: 3
     title: "\u0412\u0440\u0430\u0442\u0430 \u0432 Erior"
-    position: {x: 32, y: -3}
+    position: {x: -9, y: 93}
     radius: 19
     dock: 15
     heading: 0
@@ -436,6 +474,7 @@ MonoBehaviour:
     elevation: 0
     category: "\u0414\u0435\u043A\u043E\u0440\u0430\u0446\u0438\u044F"
     interactable: 0
+    gateId: a8f47f5373b04c6d82f464069b88505b
+    destinationGateId: 3993ff5319c543df8f0d8eb6b9d21b8c
     destinationSector: {fileID: 11400000, guid: 7dedca16f9191c9478d2591ac5ca7e66, type: 2}
     destinationEntry: 0
-

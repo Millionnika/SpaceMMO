@@ -24,6 +24,8 @@ namespace SpaceMMO
         public float elevation;
         public string category = "Декорация";
         public bool interactable;
+        [HideInInspector] public string gateId, destinationGateId;
+        public bool IsGate => kind == SectorKind.Object && definition && definition.type == SpaceObjectType.Gate;
         public SectorDefinition destinationSector;
         [Min(0)] public int destinationEntry;
         public bool Contains(Vector2 p, float distance) => (position - p).sqrMagnitude <= distance * distance;
@@ -80,6 +82,19 @@ namespace SpaceMMO
             return entries == 0 ? "Добавьте точку входа." : null;
         }
 
+        public SectorPoint FindGate(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return null;
+            SectorPoint found = null;
+            foreach (var point in points)
+            {
+                if (!point.IsGate || point.gateId != id) continue;
+                if (found != null) return null;
+                found = point;
+            }
+            return found;
+        }
+
         public bool IsValidEntry(int index) =>
             index >= 0 && index < points.FindAll(point => point.kind == SectorKind.Entry).Count;
 
@@ -91,10 +106,12 @@ namespace SpaceMMO
             if (!target || target.Problem() != null || target.spawns.Problem(target.size) != null)
                 return false;
 
-            SectorPoint reciprocal = null;
+            SectorPoint reciprocal = target.FindGate(gate.destinationGateId);
+            if (string.IsNullOrEmpty(gate.destinationGateId))
             foreach (var point in target.points)
             {
-                if (point.destinationSector != this || !point.definition || point.definition.type != SpaceObjectType.Gate)
+                if (point.destinationSector != this || !point.IsGate ||
+                    (!string.IsNullOrEmpty(point.destinationGateId) && point.destinationGateId != gate.gateId))
                     continue;
                 if (reciprocal != null)
                 {
@@ -122,7 +139,7 @@ namespace SpaceMMO
         public SectorPoint GateAt(Vector2 position)
         {
             foreach (var point in points)
-                if (point.definition && point.definition.type == SpaceObjectType.Gate &&
+                if (point.IsGate &&
                     point.destinationSector && point.Contains(position, Mathf.Max(1f, point.definition.selectionRadius)))
                     return point;
             return null;

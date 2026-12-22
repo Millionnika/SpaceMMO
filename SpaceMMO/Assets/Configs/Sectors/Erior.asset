@@ -148,6 +148,8 @@ MonoBehaviour:
     elevation: 0
     category: "\u0414\u0435\u043A\u043E\u0440\u0430\u0446\u0438\u044F"
     interactable: 0
+    gateId: 
+    destinationGateId: 
     destinationSector: {fileID: 0}
     destinationEntry: 0
   - kind: 2
@@ -163,6 +165,8 @@ MonoBehaviour:
     elevation: 0
     category: "\u0414\u0435\u043A\u043E\u0440\u0430\u0446\u0438\u044F"
     interactable: 0
+    gateId: 
+    destinationGateId: 
     destinationSector: {fileID: 0}
     destinationEntry: 0
   - kind: 3
@@ -178,5 +182,7 @@ MonoBehaviour:
     elevation: 0
     category: "\u0414\u0435\u043A\u043E\u0440\u0430\u0446\u0438\u044F"
     interactable: 0
+    gateId: 3993ff5319c543df8f0d8eb6b9d21b8c
+    destinationGateId: a8f47f5373b04c6d82f464069b88505b
     destinationSector: {fileID: 11400000, guid: 0236551e1fb1c4e4480eb1d8b9c869ae, type: 2}
     destinationEntry: 0

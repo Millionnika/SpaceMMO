@@ -73,6 +73,7 @@ namespace SpaceMMO
         private bool piloting;
         private bool gunning;
         private bool sight;
+        private const string TacticalViewKey = "SpaceMMO.TacticalView";
         private bool tacticalView;
         private bool followingPointer;
         private bool hidePointerRoute;
@@ -101,7 +102,9 @@ namespace SpaceMMO
         [SerializeField] private TMPro.TMP_FontAsset inventoryFont;
         [SerializeField] private Transform berth;
         [SerializeField] private SectorDefinition sector;
-        private static (SectorDefinition sector, Vector2 position, float heading, HullDefinition hull, SectorDefinition origin) pendingJump;
+        private static (SectorDefinition sector, Vector2 position, float heading, HullDefinition hull, SectorDefinition origin,
+            Vector3 localPosition, Quaternion localRotation, float pitch, bool captain, float zoom,
+            (int shield, int armor, float wait, float progress) defense) pendingJump;
         private SectorDefinition sectorCatalogRoot;
         private Vector2? arrivalPosition;
         private float arrivalHeading;
@@ -574,7 +577,24 @@ namespace SpaceMMO
             if (jump.hull && System.Array.IndexOf(availableHulls, jump.hull) >= 0) hull = jump.hull;
             if (jump.sector || dedicated || Application.isBatchMode || choice >= 0 ||
                 System.Array.IndexOf(args, "-spaceHost") >= 0 || System.Array.IndexOf(args, "-spaceClient") >= 0)
+            {
                 BeginFlight();
+                if (jump.sector && ready && !dedicated)
+                {
+                    bool wasEnabled = player.enabled;
+                    player.enabled = false;
+                    player.transform.SetLocalPositionAndRotation(jump.localPosition, jump.localRotation);
+                    player.enabled = wasEnabled;
+                    pitch = jump.pitch;
+                    targetOrthoSize = flightCamera.orthographicSize = jump.zoom;
+                    world.Combat.ShipDefense.Resume(jump.defense);
+                    network.LocalPosition = BridgePoint(player.transform.position);
+                    network.LocalHeading = player.transform.localEulerAngles.y;
+                    if (jump.captain) network.RequestCaptain();
+                    else network.RequestSeat(false);
+                    SetStation(network.HasLocalSeat, network.HasLocalGun);
+                }
+            }
             else
             {
                 SetCursorCaptured(false);
@@ -1169,7 +1189,11 @@ namespace SpaceMMO
             {
                 if (piloting)
                 {
-                    if (!sight) tacticalView = !tacticalView;
+                    if (!sight)
+                    {
+                        tacticalView = !tacticalView;
+                        PlayerPrefs.SetInt(TacticalViewKey, tacticalView ? 1 : 0);
+                    }
                     SetSight(false);
                 }
                 else if (gunning)
@@ -1705,9 +1729,11 @@ namespace SpaceMMO
             if (gate == null || !sector.TryGetArrival(gate, out var position, out var heading)) return false;
 
             profile?.Flush(world, true);
-            pendingJump = (gate.destinationSector, position, heading, hull, sectorCatalogRoot);
+            pendingJump = (gate.destinationSector, position, heading, hull, sectorCatalogRoot,
+                player.transform.localPosition, player.transform.localRotation, pitch, network.Snapshot.Captain == network.LocalId,
+                targetOrthoSize, world.Combat.ShipDefense.Capture());
             jumping = true;
-            SceneManager.LoadScene(gameObject.scene.name);
+            ReloadFlightScene();
             return true;
         }
 
@@ -1744,7 +1770,7 @@ namespace SpaceMMO
         {
             piloting = atHelm;
             gunning = atGun;
-            tacticalView = false;
+            tacticalView = atHelm && PlayerPrefs.GetInt(TacticalViewKey, 0) != 0;
             SetSight(false);
         }
 
@@ -1829,13 +1855,22 @@ namespace SpaceMMO
             SetCursorCaptured(menuCursorCaptured);
         }
 
+        private void ReloadFlightScene()
+        {
+            // Netcode keeps its root alive by default. This scene owns its own manager.
+            var scene = gameObject.scene;
+            if (network && network.gameObject.scene != scene)
+                SceneManager.MoveGameObjectToScene(network.gameObject, scene);
+            SceneManager.LoadScene(scene.name);
+        }
+
         private void ReturnToMainMenu()
         {
             if (profile != null && world != null) profile.Flush(world, true);
             network?.FlushProfiles();
             network?.StopSession();
             SetCursorCaptured(false);
-            SceneManager.LoadScene(gameObject.scene.name);
+            ReloadFlightScene();
         }
 
         private void QuitGame()

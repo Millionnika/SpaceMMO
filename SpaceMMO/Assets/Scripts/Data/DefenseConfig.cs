@@ -41,6 +41,17 @@ namespace SpaceMMO
             delay = accumulated = 0f;
         }
 
+        internal (int shield, int armor, float wait, float progress) Capture() =>
+            (Shield, Armor, delay, accumulated);
+
+        internal void Resume((int shield, int armor, float wait, float progress) state)
+        {
+            Shield = Mathf.Clamp(state.shield, 0, MaxShield);
+            Armor = Mathf.Clamp(state.armor, 0, config.armor);
+            delay = state.wait;
+            accumulated = state.progress;
+        }
+
         public int MissingArmor => config.armor - Armor;
         public void Repair() => Armor = config.armor;
 
