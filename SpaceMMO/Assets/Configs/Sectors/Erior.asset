@@ -22,7 +22,7 @@ MonoBehaviour:
   intensity: 1.4
   sunAngles: {x: 46, y: -35}
   spawns:
-    keepPatrols: 1
+    keepPatrols: 0
     groups:
     - title: "\u041D\u043E\u0432\u0430\u044F \u0433\u0440\u0443\u043F\u043F\u04301"
       center: {x: 11, y: 81}
@@ -131,6 +131,366 @@ MonoBehaviour:
         wait: 0
       - point: {x: -158, y: -73}
         wait: 0
+      effect: 0
+      visual: {fileID: 0}
+      duration: 2
+    - title: "\u041F\u0430\u0442\u0440\u0443\u043B\u044C 01 \xB7 Fox + Raider"
+      center: {x: -3, y: 14}
+      radius: 4
+      delay: 30
+      chance: 10
+      intervalMinutes: 30
+      together: 0
+      periodic: 0
+      members:
+      - mob: {fileID: 11400000, guid: 5cb584ad18f60fe4f94a72f4c412710f, type: 2}
+        count: 1
+      - mob: {fileID: 11400000, guid: 6080929fc0f22284cb1ad3038e90a793, type: 2}
+        count: 1
+      leader: -1
+      formation: 0
+      spacing: 5
+      wander: 10
+      leash: 45
+      motion: 1
+      mode: 0
+      route: []
+      effect: 0
+      visual: {fileID: 0}
+      duration: 2
+    - title: "\u041F\u0430\u0442\u0440\u0443\u043B\u044C 02 \xB7 Fox + Raider"
+      center: {x: 63, y: 22}
+      radius: 4
+      delay: 30
+      chance: 10
+      intervalMinutes: 30
+      together: 0
+      periodic: 0
+      members:
+      - mob: {fileID: 11400000, guid: 5cb584ad18f60fe4f94a72f4c412710f, type: 2}
+        count: 1
+      - mob: {fileID: 11400000, guid: 6080929fc0f22284cb1ad3038e90a793, type: 2}
+        count: 1
+      leader: -1
+      formation: 0
+      spacing: 5
+      wander: 10
+      leash: 45
+      motion: 1
+      mode: 0
+      route: []
+      effect: 0
+      visual: {fileID: 0}
+      duration: 2
+    - title: "\u041F\u0430\u0442\u0440\u0443\u043B\u044C 03 \xB7 Fox + Raider"
+      center: {x: 26, y: -28}
+      radius: 4
+      delay: 30
+      chance: 10
+      intervalMinutes: 30
+      together: 0
+      periodic: 0
+      members:
+      - mob: {fileID: 11400000, guid: 5cb584ad18f60fe4f94a72f4c412710f, type: 2}
+        count: 1
+      - mob: {fileID: 11400000, guid: 6080929fc0f22284cb1ad3038e90a793, type: 2}
+        count: 1
+      leader: -1
+      formation: 0
+      spacing: 5
+      wander: 10
+      leash: 45
+      motion: 1
+      mode: 0
+      route: []
+      effect: 0
+      visual: {fileID: 0}
+      duration: 2
+    - title: "\u041F\u0430\u0442\u0440\u0443\u043B\u044C 04 \xB7 Fox + Raider"
+      center: {x: -36, y: 46}
+      radius: 4
+      delay: 30
+      chance: 10
+      intervalMinutes: 30
+      together: 0
+      periodic: 0
+      members:
+      - mob: {fileID: 11400000, guid: 5cb584ad18f60fe4f94a72f4c412710f, type: 2}
+        count: 1
+      - mob: {fileID: 11400000, guid: 6080929fc0f22284cb1ad3038e90a793, type: 2}
+        count: 1
+      leader: -1
+      formation: 0
+      spacing: 5
+      wander: 10
+      leash: 45
+      motion: 1
+      mode: 0
+      route: []
+      effect: 0
+      visual: {fileID: 0}
+      duration: 2
+    - title: "\u041F\u0430\u0442\u0440\u0443\u043B\u044C 05 \xB7 Fox + Raider"
+      center: {x: 10, y: 58}
+      radius: 4
+      delay: 30
+      chance: 10
+      intervalMinutes: 30
+      together: 0
+      periodic: 0
+      members:
+      - mob: {fileID: 11400000, guid: 5cb584ad18f60fe4f94a72f4c412710f, type: 2}
+        count: 1
+      - mob: {fileID: 11400000, guid: 6080929fc0f22284cb1ad3038e90a793, type: 2}
+        count: 1
+      leader: -1
+      formation: 0
+      spacing: 5
+      wander: 10
+      leash: 45
+      motion: 1
+      mode: 0
+      route: []
+      effect: 0
+      visual: {fileID: 0}
+      duration: 2
+    - title: "\u041F\u0430\u0442\u0440\u0443\u043B\u044C 06 \xB7 Raider + Viper"
+      center: {x: -70, y: -32}
+      radius: 4
+      delay: 30
+      chance: 10
+      intervalMinutes: 30
+      together: 0
+      periodic: 0
+      members:
+      - mob: {fileID: 11400000, guid: 6080929fc0f22284cb1ad3038e90a793, type: 2}
+        count: 1
+      - mob: {fileID: 11400000, guid: dbef137fea3951b4c9b1483c99904213, type: 2}
+        count: 1
+      leader: -1
+      formation: 0
+      spacing: 5
+      wander: 10
+      leash: 45
+      motion: 1
+      mode: 0
+      route: []
+      effect: 0
+      visual: {fileID: 0}
+      duration: 2
+    - title: "\u041F\u0430\u0442\u0440\u0443\u043B\u044C 07 \xB7 Raider + Viper"
+      center: {x: 94, y: -60}
+      radius: 4
+      delay: 30
+      chance: 10
+      intervalMinutes: 30
+      together: 0
+      periodic: 0
+      members:
+      - mob: {fileID: 11400000, guid: 6080929fc0f22284cb1ad3038e90a793, type: 2}
+        count: 1
+      - mob: {fileID: 11400000, guid: dbef137fea3951b4c9b1483c99904213, type: 2}
+        count: 1
+      leader: -1
+      formation: 0
+      spacing: 5
+      wander: 10
+      leash: 45
+      motion: 1
+      mode: 0
+      route: []
+      effect: 0
+      visual: {fileID: 0}
+      duration: 2
+    - title: "\u041F\u0430\u0442\u0440\u0443\u043B\u044C 08 \xB7 Raider + Viper"
+      center: {x: -96, y: 69}
+      radius: 4
+      delay: 30
+      chance: 10
+      intervalMinutes: 30
+      together: 0
+      periodic: 0
+      members:
+      - mob: {fileID: 11400000, guid: 6080929fc0f22284cb1ad3038e90a793, type: 2}
+        count: 1
+      - mob: {fileID: 11400000, guid: dbef137fea3951b4c9b1483c99904213, type: 2}
+        count: 1
+      leader: -1
+      formation: 0
+      spacing: 5
+      wander: 10
+      leash: 45
+      motion: 1
+      mode: 0
+      route: []
+      effect: 0
+      visual: {fileID: 0}
+      duration: 2
+    - title: "\u041F\u0430\u0442\u0440\u0443\u043B\u044C 09 \xB7 Raider + Viper"
+      center: {x: -54, y: -8}
+      radius: 4
+      delay: 30
+      chance: 10
+      intervalMinutes: 30
+      together: 0
+      periodic: 0
+      members:
+      - mob: {fileID: 11400000, guid: 6080929fc0f22284cb1ad3038e90a793, type: 2}
+        count: 1
+      - mob: {fileID: 11400000, guid: dbef137fea3951b4c9b1483c99904213, type: 2}
+        count: 1
+      leader: -1
+      formation: 0
+      spacing: 5
+      wander: 10
+      leash: 45
+      motion: 1
+      mode: 0
+      route: []
+      effect: 0
+      visual: {fileID: 0}
+      duration: 2
+    - title: "\u041F\u0430\u0442\u0440\u0443\u043B\u044C 10 \xB7 Raider + Viper"
+      center: {x: 58, y: 62}
+      radius: 4
+      delay: 30
+      chance: 10
+      intervalMinutes: 30
+      together: 0
+      periodic: 0
+      members:
+      - mob: {fileID: 11400000, guid: 6080929fc0f22284cb1ad3038e90a793, type: 2}
+        count: 1
+      - mob: {fileID: 11400000, guid: dbef137fea3951b4c9b1483c99904213, type: 2}
+        count: 1
+      leader: -1
+      formation: 0
+      spacing: 5
+      wander: 10
+      leash: 45
+      motion: 1
+      mode: 0
+      route: []
+      effect: 0
+      visual: {fileID: 0}
+      duration: 2
+    - title: "\u041F\u0430\u0442\u0440\u0443\u043B\u044C 11 \xB7 Viper + Bastion"
+      center: {x: 155, y: 76}
+      radius: 4
+      delay: 30
+      chance: 10
+      intervalMinutes: 30
+      together: 0
+      periodic: 0
+      members:
+      - mob: {fileID: 11400000, guid: dbef137fea3951b4c9b1483c99904213, type: 2}
+        count: 1
+      - mob: {fileID: 11400000, guid: 341e8a2a29adeeb489eb33da62589146, type: 2}
+        count: 1
+      leader: -1
+      formation: 0
+      spacing: 5
+      wander: 10
+      leash: 45
+      motion: 1
+      mode: 0
+      route: []
+      effect: 0
+      visual: {fileID: 0}
+      duration: 2
+    - title: "\u041F\u0430\u0442\u0440\u0443\u043B\u044C 12 \xB7 Viper + Bastion"
+      center: {x: -162, y: -78}
+      radius: 4
+      delay: 30
+      chance: 10
+      intervalMinutes: 30
+      together: 0
+      periodic: 0
+      members:
+      - mob: {fileID: 11400000, guid: dbef137fea3951b4c9b1483c99904213, type: 2}
+        count: 1
+      - mob: {fileID: 11400000, guid: 341e8a2a29adeeb489eb33da62589146, type: 2}
+        count: 1
+      leader: -1
+      formation: 0
+      spacing: 5
+      wander: 10
+      leash: 45
+      motion: 1
+      mode: 0
+      route: []
+      effect: 0
+      visual: {fileID: 0}
+      duration: 2
+    - title: "\u041F\u0430\u0442\u0440\u0443\u043B\u044C 13 \xB7 Viper + Bastion"
+      center: {x: 163, y: -94}
+      radius: 4
+      delay: 30
+      chance: 10
+      intervalMinutes: 30
+      together: 0
+      periodic: 0
+      members:
+      - mob: {fileID: 11400000, guid: dbef137fea3951b4c9b1483c99904213, type: 2}
+        count: 1
+      - mob: {fileID: 11400000, guid: 341e8a2a29adeeb489eb33da62589146, type: 2}
+        count: 1
+      leader: -1
+      formation: 0
+      spacing: 5
+      wander: 10
+      leash: 45
+      motion: 1
+      mode: 0
+      route: []
+      effect: 0
+      visual: {fileID: 0}
+      duration: 2
+    - title: "\u041F\u0430\u0442\u0440\u0443\u043B\u044C 14 \xB7 Viper + Bastion"
+      center: {x: 118, y: 22}
+      radius: 4
+      delay: 30
+      chance: 10
+      intervalMinutes: 30
+      together: 0
+      periodic: 0
+      members:
+      - mob: {fileID: 11400000, guid: dbef137fea3951b4c9b1483c99904213, type: 2}
+        count: 1
+      - mob: {fileID: 11400000, guid: 341e8a2a29adeeb489eb33da62589146, type: 2}
+        count: 1
+      leader: -1
+      formation: 0
+      spacing: 5
+      wander: 10
+      leash: 45
+      motion: 1
+      mode: 0
+      route: []
+      effect: 0
+      visual: {fileID: 0}
+      duration: 2
+    - title: "\u041F\u0430\u0442\u0440\u0443\u043B\u044C 15 \xB7 Viper + Bastion"
+      center: {x: -124, y: 18}
+      radius: 4
+      delay: 30
+      chance: 10
+      intervalMinutes: 30
+      together: 0
+      periodic: 0
+      members:
+      - mob: {fileID: 11400000, guid: dbef137fea3951b4c9b1483c99904213, type: 2}
+        count: 1
+      - mob: {fileID: 11400000, guid: 341e8a2a29adeeb489eb33da62589146, type: 2}
+        count: 1
+      leader: -1
+      formation: 0
+      spacing: 5
+      wander: 10
+      leash: 45
+      motion: 1
+      mode: 0
+      route: []
       effect: 0
       visual: {fileID: 0}
       duration: 2

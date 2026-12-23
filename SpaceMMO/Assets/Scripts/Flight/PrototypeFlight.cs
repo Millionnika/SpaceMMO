@@ -18,6 +18,9 @@ namespace SpaceMMO
         private ShipInteriorLayout interiorLayout;
         private ShipExteriorLayout exteriorLayout;
         [SerializeField, Range(0f, 20f)] private float pilotLookDown = 7f;
+        [SerializeField, Range(40f, 100f)] private float windowFieldOfView = 75f;
+        [SerializeField, Tooltip("Начало и конец затухания щитов мобов, км")]
+        private Vector2 mobShieldFade = new Vector2(18f, 55f);
         [SerializeField] private Transform bridgeInterior;
         [SerializeField] private Vector3 bridgeOffsetOnShip = new Vector3(0f, 0f, -3.4f);
         [SerializeField] private CharacterController player;
@@ -527,6 +530,7 @@ namespace SpaceMMO
         private void Awake()
         {
             GameSettings.LoadAndApply();
+            if (windowCamera) windowCamera.fieldOfView = windowFieldOfView;
             EnsureEventSystem();
             var args = System.Environment.GetCommandLineArgs();
             dedicated = System.Array.IndexOf(args, "-spaceServer") >= 0;
@@ -896,7 +900,7 @@ namespace SpaceMMO
             traffic = new SectorTraffic(ship, drone, shell, incomingMaterial);
             if (startingDefense != null)
             {
-                patrolPresentation.ReplaceFirst(startingMob.prefab, startingDefense != null ? startingDefense.shield : 40);
+                patrolPresentation.ReplaceFirst(startingMob, startingDefense != null ? startingDefense.shield : 40);
                 drone = patrolPresentation.First(0);
             }
             minimap.SetPort(sector, inventoryFont);
@@ -1631,7 +1635,7 @@ namespace SpaceMMO
             fleetView.Draw(network, blend);
             traffic.Draw(state.SectorTime);
             displayedContacts.Update(state);
-            patrolPresentation.Draw(state, network.IsRemoteClient ? blend : 1f, tickAlpha);
+            patrolPresentation.Draw(state, network.IsRemoteClient ? blend : 1f, tickAlpha, mobShieldFade);
             int target = sight || gunning ? state.WeaponTarget : piloting ? state.PilotTarget : 0;
             if (target == 0 && (piloting || gunning) && state.Rails != null)
             {

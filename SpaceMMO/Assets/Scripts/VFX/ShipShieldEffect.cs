@@ -71,12 +71,25 @@ namespace SpaceMMO
                 size.y / Mathf.Max(0.05f, Mathf.Abs(invScale.y)),
                 size.z / Mathf.Max(0.05f, Mathf.Abs(invScale.z)));
             // Компактный, пропорциональный эллипсоид щита вокруг корпуса (без избыточного растяжения).
-            float maxCross = Mathf.Max(size.x, size.y, 1.2f);
-            float clampedZ = Mathf.Min(size.z, maxCross * 2.35f);
-            Vector3 shieldScale = new Vector3(
-                Mathf.Max(size.x * 1.24f, 1.4f),
-                Mathf.Max(size.y * 1.38f, 1.15f),
-                Mathf.Max(clampedZ * 1.18f, 1.8f));
+            // Размер префаба до масштабирования у разных мобов произвольный.
+            Vector3 shieldScale;
+            if (hostile)
+            {
+                float minimum = Mathf.Max(size.x, size.y, size.z) * .55f;
+                shieldScale = new Vector3(
+                    Mathf.Max(size.x * 1.24f, minimum),
+                    Mathf.Max(size.y * 1.38f, minimum),
+                    Mathf.Max(size.z * 1.18f, minimum));
+            }
+            else
+            {
+                float maxCross = Mathf.Max(size.x, size.y, 1.2f);
+                float clampedZ = Mathf.Min(size.z, maxCross * 2.35f);
+                shieldScale = new Vector3(
+                    Mathf.Max(size.x * 1.24f, 1.4f),
+                    Mathf.Max(size.y * 1.38f, 1.15f),
+                    Mathf.Max(clampedZ * 1.18f, 1.8f));
+            }
 
             var go = new GameObject("Energy Shield");
             go.layer = shipRoot.gameObject.layer;
@@ -169,7 +182,7 @@ namespace SpaceMMO
 
         public void SetCockpitHidden(bool hidden) => cockpitHidden = hidden;
 
-        public void Sync(int shield, int maxShield, Vector3? incomingWorldPoint = null)
+        public void Sync(int shield, int maxShield, Vector3? incomingWorldPoint = null, float opacity = 1f)
         {
             if (shieldRenderer == null) return;
             if (lastShield >= 0 && shield < lastShield)
@@ -200,7 +213,7 @@ namespace SpaceMMO
             if (hitAge1 < 1f) hitAge1 = Mathf.Min(1f, hitAge1 + dt / ImpactDuration);
             if (breakTimer > 0f) breakTimer = Mathf.Max(0f, breakTimer - dt);
 
-            bool show = !cockpitHidden && (up || breakTimer > 0f || hitAge0 < 1f || hitAge1 < 1f);
+            bool show = opacity > 0f && !cockpitHidden && (up || breakTimer > 0f || hitAge0 < 1f || hitAge1 < 1f);
             if (shieldRenderer.enabled != show) shieldRenderer.enabled = show;
             if (!show) return;
 
@@ -208,7 +221,9 @@ namespace SpaceMMO
             transform.localScale = baseScale * (1f + (1f - (breakTimer > 0f ? breakFrac : 1f)) * 0.18f);
 
             props ??= new MaterialPropertyBlock();
-            props.SetColor(ColorId, baseColor);
+            Color tint = baseColor;
+            tint.a *= opacity;
+            props.SetColor(ColorId, tint);
             props.SetColor(HitColorId, hitColor);
             props.SetFloat(ShieldFractionId, maxShield > 0 ? Mathf.Clamp01((float)shield / maxShield) : 0f);
             props.SetFloat(BreakFlashId, breakFrac);

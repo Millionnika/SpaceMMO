@@ -102,7 +102,7 @@ namespace SpaceMMO
             for (int i = layout?.Legacy ?? total; i < total; i++)
             {
                 var card = layout.Cards[i];
-                var model = card ? InstantiateNormalizedVariant(card.prefab, Vector3.zero, root, 1.55f)
+                var model = card ? InstantiateMob(card, Vector3.zero, root)
                     : new GameObject("Unused contact").transform;
                 model.SetParent(root, true);
                 model.gameObject.SetActive(false);
@@ -135,14 +135,20 @@ namespace SpaceMMO
                 if (!hasBounds) { bounds = r.bounds; hasBounds = true; }
                 else bounds.Encapsulate(r.bounds);
             }
-            return hasBounds ? Mathf.Max(bounds.extents.x, bounds.extents.z, 1.35f) : 1.55f;
+            return hasBounds ? Mathf.Max(bounds.extents.x, bounds.extents.y, bounds.extents.z) : 1.55f;
         }
 
         /// <summary>Масштаб кольца выделения (локальный радиус Target Lock = 1.25) с запасом поверх корпуса и щита.</summary>
         public float IndicatorScale(int index)
         {
             float r = index >= 0 && index < modelRadii.Length ? modelRadii[index] : 1.55f;
-            return Mathf.Max(2.35f, r * 1.48f) / 1.25f;
+            return r * 1.48f / 1.25f;
+        }
+
+        private static Transform InstantiateMob(MobDefinition card, Vector3 position, Transform parent)
+        {
+            float radius = card.visualRadius > 0f ? card.visualRadius : 1.55f;
+            return InstantiateNormalizedVariant(card.prefab, position, parent, radius);
         }
 
         private static Transform InstantiateNormalizedVariant(GameObject prefab, Vector3 position, Transform parent, float targetRadius)
@@ -151,30 +157,17 @@ namespace SpaceMMO
             foreach (var col in model.GetComponentsInChildren<Collider>(true))
                 Object.Destroy(col);
 
-            Bounds bounds = new Bounds(model.position, Vector3.zero);
-            bool hasBounds = false;
-            foreach (var r in model.GetComponentsInChildren<Renderer>(true))
-            {
-                if (r is ParticleSystemRenderer) continue;
-                if (!hasBounds) { bounds = r.bounds; hasBounds = true; }
-                else bounds.Encapsulate(r.bounds);
-            }
-            if (hasBounds)
-            {
-                float extent = Mathf.Max(bounds.extents.x, bounds.extents.y, bounds.extents.z);
-                if (extent > 0.01f)
-                    model.localScale *= targetRadius / extent;
-            }
+            SpaceScaleCatalog.FitToRadius(model, targetRadius);
             return model;
         }
 
         public int Count => firstModels.Length;
 
-        public void ReplaceFirst(GameObject prefab, int shield = 40)
+        public void ReplaceFirst(MobDefinition card, int shield = 40)
         {
             var template = firstModels[0];
             template.gameObject.SetActive(false);
-            firstModels[0] = InstantiateNormalizedVariant(prefab, template.position, root, 1.55f);
+            firstModels[0] = InstantiateMob(card, template.position, root);
             maxShields[0] = Mathf.Max(1, shield);
             modelRadii[0] = ComputeVisualRadius(firstModels[0]);
             shields[0] = ShipShieldEffect.Attach(firstModels[0], hostile: true, shield);
@@ -212,13 +205,15 @@ namespace SpaceMMO
             hasTickInterp = true;
         }
 
-        public void Draw(in FlightSnapshot state, float blend, float tickAlpha = 1f)
+        public void Draw(in FlightSnapshot state, float blend, float tickAlpha, Vector2 shieldFade)
         {
             var mobs = state.Contacts.Mobs;
             float dt = Mathf.Max(Time.deltaTime, .001f);
             float rateBlend = 1f - Mathf.Exp(-5.5f * dt);
             float rotBlend = 1f - Mathf.Exp(-8.5f * dt);
             Vector3 playerPos = new Vector3(state.Position.x, state.Altitude, state.Position.y);
+            float fadeStart = Mathf.Max(0f, shieldFade.x);
+            float fadeEnd = Mathf.Max(fadeStart + .01f, shieldFade.y);
 
             for (int i = 0; i < mobs.Length; i++)
             {
@@ -281,7 +276,9 @@ namespace SpaceMMO
                     if (mob.Shield > maxShields[i]) maxShields[i] = mob.Shield;
                     Vector3 hitDir = (playerPos - point);
                     Vector3 hitPoint = hitDir.sqrMagnitude > .01f ? point + hitDir.normalized * 1.4f : point + Vector3.forward;
-                    shields[i].Sync(mob.Shield, maxShields[i], hitPoint);
+                    float distance = Vector3.Distance(playerPos, point);
+                    float opacity = Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(fadeStart, fadeEnd, distance));
+                    shields[i].Sync(mob.Shield, maxShields[i], hitPoint, opacity);
                 }
             }
         }
