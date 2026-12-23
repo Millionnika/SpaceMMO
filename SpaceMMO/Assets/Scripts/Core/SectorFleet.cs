@@ -39,7 +39,7 @@ namespace SpaceMMO
                 group.Add(ship);
             }
 
-            // Таймеры пустых секторов обслуживает SectorRegistry.
+            // Патрули пустых секторов обновляет SectorRegistry.
             foreach (var group in bySector.Values)
                 if (group.Count > 0) group[0].StepFleet(dt, group);
         }

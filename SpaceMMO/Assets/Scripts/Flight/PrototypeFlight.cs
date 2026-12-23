@@ -21,6 +21,8 @@ namespace SpaceMMO
         [SerializeField, Range(40f, 100f)] private float windowFieldOfView = 75f;
         [SerializeField, Tooltip("Начало и конец затухания щитов мобов, км")]
         private Vector2 mobShieldFade = new Vector2(18f, 55f);
+        [SerializeField, Min(1f), Tooltip("Размер корабля на экране в пикселях для полной детализации")]
+        private float fullDetailPixels = 64f;
         [SerializeField] private Transform bridgeInterior;
         [SerializeField] private Vector3 bridgeOffsetOnShip = new Vector3(0f, 0f, -3.4f);
         [SerializeField] private CharacterController player;
@@ -588,6 +590,10 @@ namespace SpaceMMO
                 hull = System.Array.Find(availableHulls, h => h.id == args[choice + 1]) ?? availableHulls[0];
             else
                 hull = availableHulls[0];
+#if DEVELOPMENT_BUILD
+            if (!resuming && Application.isBatchMode && System.Array.IndexOf(args, "-spaceProbeAccount") >= 0)
+                profile = null;
+#endif
             if (jump.hull && System.Array.IndexOf(availableHulls, jump.hull) >= 0) hull = jump.hull;
             if (jump.sector || dedicated || Application.isBatchMode || choice >= 0 ||
                 System.Array.IndexOf(args, "-spaceHost") >= 0 || System.Array.IndexOf(args, "-spaceClient") >= 0)
@@ -687,12 +693,19 @@ namespace SpaceMMO
                 onHost: () => LaunchWithNetwork(() => StartNetwork(true)),
                 onJoin: () => LaunchWithNetwork(() => StartNetwork(false)),
                 onCrew: () => LaunchWithNetwork(() => StartNetwork(false, true)),
-                onQuit: QuitGame);
+                onQuit: QuitGame, network: network);
             if (profile != null && !string.IsNullOrEmpty(profile.lastHull))
             {
                 var savedHull = System.Array.Find(availableHulls, h => h != null && h.id == profile.lastHull);
                 if (savedHull != null) hull = savedHull;
             }
+            mainMenu.ConfigureOnline(inventoryFont, ownedHulls, sh, (chosen, ticket) =>
+            {
+                hull = chosen;
+                profile = null;
+                network.Ticket = ticket;
+                LaunchWithNetwork(() => StartNetwork(false));
+            });
             mainMenu.SetContinueAvailable(profile != null && PilotProfile.HasSavedFile(profile.Key));
             mainMenu.SetShip(hull, sh);
             mainMenu.SetVisible(true, network != null ? network.MenuStatus : null);
@@ -859,6 +872,7 @@ namespace SpaceMMO
                 authority.Cargo.Initialize(goods, authority.HullIndex, railguns.Length);
                 var registry = new SectorRegistry(sectorCatalogRoot,originalCenters.Length) { Create = BuildSector };
                 authority.JoinSector(registry.Get(sector));
+                registry.StartSimulation();
                 if (profile != null)
                 {
                     authority.LoadProfile(profile);
@@ -920,7 +934,7 @@ namespace SpaceMMO
             hintsHud = new ControlHintsHud(transform, inventoryFont, OpenGameMenu, OpenInventoryFromHud);
             menu = new GameMenu(transform, inventoryFont, CloseGameMenu, OpenInventoryFromHud,
                 () => StartNetwork(true), () => StartNetwork(false), () => StartNetwork(false, true),
-                network.StopSession, ReturnToMainMenu, QuitGame);
+                network.StopSession, ReturnToMainMenu, QuitGame, network);
             cameraOffset = flightCamera.transform.position - position;
             pilotCameraRotation = flightCamera.transform.rotation;
             targetIndicator.layer = LayerMask.NameToLayer("UI");
@@ -1043,11 +1057,33 @@ namespace SpaceMMO
                 if (network.StartSession(true)) Debug.Log("SpaceMMO: Dedicated server ready");
                 else Application.Quit(1);
             }
+#if DEVELOPMENT_BUILD
+            else if (Application.isBatchMode && System.Array.IndexOf(args, "-spaceProbeAccount") >= 0)
+                StartAccountProbe();
+#endif
             else if (System.Array.IndexOf(args, "-spaceHost") >= 0)
                 StartNetwork(true);
             else if (System.Array.IndexOf(args, "-spaceClient") >= 0)
                 StartNetwork(false, System.Array.IndexOf(args, "-spaceCrew") >= 0);
         }
+
+#if DEVELOPMENT_BUILD
+        private async void StartAccountProbe()
+        {
+            try
+            {
+                var response = await PilotService.Authenticate("probe_" + System.Guid.NewGuid().ToString("N").Substring(0, 20),
+                    System.Guid.NewGuid().ToString("N"), true);
+                network.Ticket = System.Guid.Parse(response.ticket);
+                if (!network.StartSession(false)) Application.Quit(1);
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogError("Account probe failed " + e.GetType().Name);
+                Application.Quit(1);
+            }
+        }
+#endif
 
         private void StartNetwork(bool host, bool crew = false)
         {
@@ -1100,6 +1136,12 @@ namespace SpaceMMO
             var mouse = Mouse.current;
             if (mouse?.leftButton.isPressed != true || mouse.leftButton.wasPressedThisFrame)
                 followingPointer = false;
+            if (network.ShowConnectionError && !Application.isBatchMode)
+            {
+                network.ShowConnectionError = false;
+                if (!menu.Open) OpenGameMenu();
+                menu.ShowNetwork();
+            }
             bool escape = keyboard?.escapeKey.wasPressedThisFrame == true;
             if (menu.Open)
             {
@@ -1632,10 +1674,13 @@ namespace SpaceMMO
                     rangeRing.transform.SetPositionAndRotation(shipCenter, Quaternion.identity);
                 }
             }
-            fleetView.Draw(network, blend);
-            traffic.Draw(state.SectorTime);
+            bool exteriorActive = gunning || sight || (piloting && tacticalView);
+            if (!exteriorActive) UpdateWindowView();
+            var projection = new ShipProjection(exteriorActive || !windowCamera ? flightCamera : windowCamera, fullDetailPixels);
+            fleetView.Draw(network, blend, projection);
+            traffic.Draw(state.SectorTime, projection);
             displayedContacts.Update(state);
-            patrolPresentation.Draw(state, network.IsRemoteClient ? blend : 1f, tickAlpha, mobShieldFade);
+            patrolPresentation.Draw(state, network.IsRemoteClient ? blend : 1f, tickAlpha, mobShieldFade, projection);
             int target = sight || gunning ? state.WeaponTarget : piloting ? state.PilotTarget : 0;
             if (target == 0 && (piloting || gunning) && state.Rails != null)
             {
@@ -1696,9 +1741,6 @@ namespace SpaceMMO
                 minimap.ShowQueue(state, showRoute);
                 minimap.ShowRoute(point, showRoute && state.HasDestination ? state.Destination : (Vector2?)null);
             }
-            if (!gunning && !sight && !tacticalView)
-                UpdateWindowView();
-            bool exteriorActive = gunning || sight || (piloting && tacticalView);
             SyncBackdropCamera(exteriorActive ? flightCamera : windowCamera);
             UpdateCrew(blend);
         }

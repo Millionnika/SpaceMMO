@@ -140,6 +140,7 @@ namespace SpaceMMO
 
         internal void Display(int target, Transform model, string title, TMP_FontAsset font, bool blocked)
         {
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
             bool visible = target != 0 && model != null && !blocked && gameObject.activeInHierarchy;
             if (view != null) view.enabled = false;
             if (!visible)

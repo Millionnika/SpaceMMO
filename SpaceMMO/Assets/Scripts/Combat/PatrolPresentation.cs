@@ -9,6 +9,7 @@ namespace SpaceMMO
         private readonly Transform[] firstModels, secondModels;
         private readonly ShipShieldEffect[] shields;
         private readonly int[] maxShields;
+        private readonly ShipLod[] lods;
         private readonly float[] modelRadii;
         private readonly uint[] lastIds;
         private readonly float[] prevYaw, prevY, smoothYawRate, smoothClimbRate;
@@ -31,6 +32,7 @@ namespace SpaceMMO
             shields = new ShipShieldEffect[total];
             maxShields = new int[total];
             modelRadii = new float[total];
+            lods = new ShipLod[total];
             lastIds = new uint[total];
             prevYaw = new float[total];
             prevY = new float[total];
@@ -119,6 +121,7 @@ namespace SpaceMMO
                 maxShields[i] = Mathf.Max(1, sh);
                 var mdl = Model(i);
                 modelRadii[i] = ComputeVisualRadius(mdl);
+                lods[i] = new ShipLod(mdl);
                 shields[i] = ShipShieldEffect.Attach(mdl, hostile: true, sh);
             }
         }
@@ -170,6 +173,7 @@ namespace SpaceMMO
             firstModels[0] = InstantiateMob(card, template.position, root);
             maxShields[0] = Mathf.Max(1, shield);
             modelRadii[0] = ComputeVisualRadius(firstModels[0]);
+            lods[0] = new ShipLod(firstModels[0]);
             shields[0] = ShipShieldEffect.Attach(firstModels[0], hostile: true, shield);
         }
 
@@ -205,7 +209,7 @@ namespace SpaceMMO
             hasTickInterp = true;
         }
 
-        public void Draw(in FlightSnapshot state, float blend, float tickAlpha, Vector2 shieldFade)
+        public void Draw(in FlightSnapshot state, float blend, float tickAlpha, Vector2 shieldFade, in ShipProjection projection)
         {
             var mobs = state.Contacts.Mobs;
             float dt = Mathf.Max(Time.deltaTime, .001f);
@@ -271,6 +275,7 @@ namespace SpaceMMO
                 model.SetPositionAndRotation(Vector3.Lerp(model.position, point, t),
                     Quaternion.Slerp(model.rotation, Quaternion.Euler(pitch, yaw, bank), sameId ? rotBlend : 1f));
 
+                lods[i].Update(projection, model.position);
                 if (shields[i] != null)
                 {
                     if (mob.Shield > maxShields[i]) maxShields[i] = mob.Shield;

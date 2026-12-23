@@ -7,12 +7,15 @@ namespace SpaceMMO
     {
         private readonly Transform root, courier, pursuer, outgoing, incoming;
         private float clock;
+        private readonly ShipLod courierLod, pursuerLod;
 
         public SectorTraffic(Transform ship, Transform drone, Transform shell, Material red)
         {
             root = new GameObject("Courier patrol").transform;
             courier = Clone(ship, .45f);
             pursuer = Clone(drone, .8f);
+            courierLod = new ShipLod(courier);
+            pursuerLod = new ShipLod(pursuer);
             outgoing = Object.Instantiate(shell, root);
             incoming = Object.Instantiate(shell, root);
             incoming.GetComponent<Renderer>().sharedMaterial = red;
@@ -36,12 +39,14 @@ namespace SpaceMMO
             return copy;
         }
 
-        public void Draw(float time)
+        public void Draw(float time, in ShipProjection projection)
         {
             clock = Mathf.Abs(time - clock) > .3f ? time : Mathf.Lerp(clock + Time.deltaTime, time, .15f);
             float phase = clock * .12f;
             Fly(courier, phase, 0f);
             Fly(pursuer, phase - .55f, 4f);
+            courierLod.Update(projection, courier.position);
+            pursuerLod.Update(projection, pursuer.position);
             float cycle = Mathf.Repeat(clock, 4f);
             Shot(outgoing, courier.position, pursuer.position, cycle);
             Shot(incoming, pursuer.position, courier.position, cycle - 1.4f);

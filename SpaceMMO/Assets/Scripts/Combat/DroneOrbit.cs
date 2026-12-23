@@ -71,6 +71,13 @@ namespace SpaceMMO
             hitCooldown = maneuverTimer = 0;
         }
 
+        internal void Resume(Vector2 position, float heading, float altitude)
+        {
+            Deploy(position);
+            Heading = heading;
+            Altitude = altitude;
+        }
+
         public void ReactToHit()
         {
             if (hitCooldown > 0f) return;

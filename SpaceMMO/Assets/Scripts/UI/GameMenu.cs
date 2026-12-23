@@ -10,6 +10,7 @@ namespace SpaceMMO
     {
         private enum Page { Main, Multiplayer, Settings }
 
+        private readonly ServerFields serverFields;
         private readonly GameObject root, main, multiplayer, settings;
         private readonly RectTransform panel;
         private readonly CanvasGroup panelGroup;
@@ -20,11 +21,11 @@ namespace SpaceMMO
 
         public bool Open => root.activeSelf;
 
-        public GameMenu(Transform parent, TMP_FontAsset font, Action resume, Action openInventory, Action host, Action join, Action crew, Action disconnect, Action toMainMenu, Action quit)
+        public GameMenu(Transform parent, TMP_FontAsset font, Action resume, Action openInventory, Action host, Action join, Action crew, Action disconnect, Action toMainMenu, Action quit, PrototypeNetwork network)
         {
             var existing = parent.Find("Game menu")?.gameObject;
             if (existing != null) UnityEngine.Object.Destroy(existing);
-            root = new GameObject("Game menu", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(Image));
+            root = new GameObject("Game menu", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster), typeof(Image));
             root.transform.SetParent(parent, false);
             var canvas = root.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
@@ -82,14 +83,15 @@ namespace SpaceMMO
                 new MenuRow(main.transform, font, "ВЫХОД", -138, quit, danger: true)
             };
 
-            status = EveUi.Text(multiplayer.transform, font, "", new Vector2(0, 130), new Vector2(250, 24), 13, EveUi.Accent);
+            serverFields = new ServerFields(multiplayer.transform, font, network, 91);
+            status = EveUi.Text(multiplayer.transform, font, "", new Vector2(0, 143), new Vector2(250, 24), 13, EveUi.Accent);
             multiplayerRows = new[]
             {
-                new MenuRow(multiplayer.transform, font, "ЗАПУСТИТЬ ХОСТ", 84, host),
-                new MenuRow(multiplayer.transform, font, "ВОЙТИ (СВОЙ КОРАБЛЬ)", 30, join),
-                new MenuRow(multiplayer.transform, font, "ВОЙТИ В ЭКИПАЖ", -24, crew),
-                new MenuRow(multiplayer.transform, font, "ОТКЛЮЧИТЬСЯ", -78, disconnect),
-                new MenuRow(multiplayer.transform, font, "НАЗАД", -136, () => SelectPage(Page.Main))
+                new MenuRow(multiplayer.transform, font, "ЗАПУСТИТЬ ХОСТ", 46, () => serverFields.Start(host, true)),
+                new MenuRow(multiplayer.transform, font, "ВОЙТИ (СВОЙ КОРАБЛЬ)", 0, () => serverFields.Start(join)),
+                new MenuRow(multiplayer.transform, font, "ВОЙТИ В ЭКИПАЖ", -46, () => serverFields.Start(crew)),
+                new MenuRow(multiplayer.transform, font, "ОТКЛЮЧИТЬСЯ", -92, disconnect),
+                new MenuRow(multiplayer.transform, font, "НАЗАД", -140, () => SelectPage(Page.Main))
             };
 
             vsyncValue = EveUi.Text(settings.transform, font, "", new Vector2(0, 118), new Vector2(246, 22), 13, EveUi.Accent);
@@ -98,7 +100,7 @@ namespace SpaceMMO
             {
                 new MenuRow(settings.transform, font, "ВЕРТ. СИНХР. (VSYNC)", 84, () => { GameSettings.SetVSync(!GameSettings.VSync); RefreshSettingsLabels(); }),
                 new MenuRow(settings.transform, font, "ЛИМИТ FPS", 0, () => { GameSettings.CycleFps(); RefreshSettingsLabels(); }),
-                new MenuRow(settings.transform, font, "НАЗАД", -136, () => SelectPage(Page.Main))
+                new MenuRow(settings.transform, font, "НАЗАД", -140, () => SelectPage(Page.Main))
             };
             RefreshSettingsLabels();
             root.SetActive(false);
@@ -122,6 +124,8 @@ namespace SpaceMMO
             panel.localScale = Vector3.one * .95f;
             root.SetActive(true);
         }
+
+        public void ShowNetwork() => SelectPage(Page.Multiplayer);
 
         public void Hide() => root.SetActive(false);
 
@@ -149,6 +153,8 @@ namespace SpaceMMO
 
             if (page == Page.Multiplayer)
             {
+                serverFields.SetEnabled(!sessionActive);
+                networkStatus = serverFields.Status(networkStatus);
                 if (status.text != networkStatus) status.text = networkStatus;
                 multiplayerRows[0].Enabled = !sessionActive;
                 multiplayerRows[1].Enabled = !sessionActive;

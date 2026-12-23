@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace SpaceMMO
 {
-    // One instance per visited sector, independent of the ship hosting the session.
+    // One simulation per connected sector, independent of the local view.
     internal sealed class SectorInstance
     {
         public SectorDefinition Layout;
@@ -16,7 +16,7 @@ namespace SpaceMMO
         public DefenseConfig StartingDefense;
     }
 
-    internal sealed class SectorRegistry : IDisposable
+    internal sealed partial class SectorRegistry : IDisposable
     {
         private readonly Dictionary<SectorDefinition,SectorInstance> worlds = new();
         private readonly Dictionary<int,SectorDefinition> catalog = new();
@@ -58,6 +58,13 @@ namespace SpaceMMO
             var instance = Create(layout);
             worlds.Add(layout,instance);
             return instance;
+        }
+
+        internal void StartSimulation()
+        {
+            foreach (var layout in catalog.Values)
+                if (Get(layout) == null)
+                    Debug.LogError($"Сектор {layout.name} не запущен. {layout.Problem() ?? layout.spawns.Problem(layout.size)}", layout);
         }
 
         internal void TickIdle(float dt)

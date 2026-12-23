@@ -49,6 +49,8 @@ namespace SpaceMMO
             layout = destination.Layout;
             bodies = destination.Bodies;
             Combat.Bind(sector, ShipId, startingMob);
+            sector.FlushIdle();
+            sector.Capture(Combat.FlightTime);
         }
 
         internal bool TryTransfer(ulong player, SectorRegistry registry)

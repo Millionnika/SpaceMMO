@@ -34,7 +34,7 @@ namespace SpaceMMO
             foreach (var wave in waves) wave.Tick(this);
         }
 
-        internal sealed class Wave
+        internal sealed partial class Wave
         {
             public readonly SpawnGroup Config;
             public int Leader { get; private set; } = -1;
@@ -73,7 +73,7 @@ namespace SpaceMMO
                     (radius * Mathf.Sqrt((float)random.NextDouble())));
             }
 
-            public void Tick(SectorPatrols sector, IReadOnlyList<FlightAuthority> fleet = null, bool timersOnly = false)
+            public void Tick(SectorPatrols sector, IReadOnlyList<FlightAuthority> fleet = null)
             {
                 var mobs = sector.mobs;
                 float time = sector.Time;
@@ -112,7 +112,7 @@ namespace SpaceMMO
                     }
                     if (Leader < 0 || i == first + Config.leader) Leader = i;
                 }
-                if (timersOnly || Leader < 0) return;
+                if (Leader < 0) return;
                 var pilot = mobs[Leader].Orbit;
                 if (fleet != null && AcquireTargets(sector, fleet))
                 {

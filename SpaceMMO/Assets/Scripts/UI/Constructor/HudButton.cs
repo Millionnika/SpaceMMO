@@ -53,7 +53,7 @@ namespace SpaceMMO
             ApplyStyle();
         }
 
-        private void OnValidate() => ApplyStyle();
+        private void OnValidate() { if (!Application.isPlaying) ApplyStyle(); }
 
         [ContextMenu("Применить стиль кнопки")]
         public void ApplyStyle()

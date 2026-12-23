@@ -21,7 +21,8 @@ namespace SpaceMMO
 
         public void SetBodies(SpaceBody[] spaceBodies) => bodies = spaceBodies ?? System.Array.Empty<SpaceBody>();
 
-        public float Time { get; private set; }
+        private double elapsed;
+        public float Time => (float)elapsed;
         public MobState[] States { get; }
 
         public SectorPatrols(SectorIdentity ids, Vector2[] centers, DefenseConfig[] types, DroneOrbit first, DroneOrbit second,
@@ -100,35 +101,39 @@ namespace SpaceMMO
             }
         }
 
+        private const float IdleInterval = .2f;
         private bool stepped;
         private float idle;
-        // Run after all occupied sectors. Empty sectors need timers but no AI or movement.
+
+        // Called once after all occupied fleets. A sector must never advance twice.
         internal void TickIdle(float dt)
         {
             if (stepped) { stepped = false; return; }
             idle += dt;
-            if (idle < 1f) return;
-            Time += idle;
-            foreach (var group in waves) group.Tick(this, timersOnly:true);
-            for (int i=0; i<mobs.Length; i++)
+            while (idle >= IdleInterval)
             {
-                var mob=mobs[i];
-                if (mob.Defense.Armor > 0) mob.Defense.Step(idle);
-                else if (i<customStart && Time>=mob.RespawnAt)
-                {
-                    mob.Respawn(ids.Allocate());
-                    living.Add(mob.Id,mob);
-                }
+                Simulate(IdleInterval, Array.Empty<FlightAuthority>());
+                idle -= IdleInterval;
             }
-            idle = 0;
+        }
+
+        internal void FlushIdle()
+        {
+            if (idle <= 0f) return;
+            Simulate(idle, Array.Empty<FlightAuthority>());
+            idle = 0f;
         }
 
         public void Step(float dt, IReadOnlyList<FlightAuthority> fleet)
         {
             stepped = true;
-            Time += idle;
-            idle = 0;
-            Time += dt;
+            FlushIdle();
+            Simulate(dt, fleet);
+        }
+
+        private void Simulate(float dt, IReadOnlyList<FlightAuthority> fleet)
+        {
+            elapsed += dt;
             foreach (var group in waves) group.Tick(this, fleet);
             for (int index = 0; index < mobs.Length; index++)
             {

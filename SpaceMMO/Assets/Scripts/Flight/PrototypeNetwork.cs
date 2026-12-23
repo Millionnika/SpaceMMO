@@ -14,7 +14,7 @@ namespace SpaceMMO
         private const float SendInterval = 0.05f;
         private const int PointSize = 2 * sizeof(float);
         private const int CrewPayloadSize = PointSize + 5 * sizeof(float) + sizeof(int);
-        private const int ActionPayloadSize = sizeof(byte) + PointSize + sizeof(uint) + sizeof(int);
+        private const int ActionPayloadSize = sizeof(byte) + PointSize + sizeof(uint) + 2 * sizeof(int);
         private SectorFleet fleet;
         private HullDefinition[] hulls;
         private bool dedicated, hasPartner;
@@ -27,6 +27,67 @@ namespace SpaceMMO
 
         [SerializeField] private string address = "127.0.0.1";
         [SerializeField] private ushort port = 7777;
+        [SerializeField] private string listenAddress = "127.0.0.1";
+        private const string AddressKey = "SpaceMMO.ServerIP", PortKey = "SpaceMMO.ServerPort";
+        internal string ServerAddress => PlayerPrefs.GetString(AddressKey, address);
+        internal int ServerPort => PlayerPrefs.GetInt(PortKey, port);
+        private string failure;
+        internal bool ShowConnectionError { get; set; }
+        internal System.Guid Ticket;
+        private bool requireLogin;
+
+        private static bool ValidAddress(string ip, bool listen)
+        {
+            if (!System.Net.IPAddress.TryParse(ip, out var parsed) ||
+                parsed.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork || parsed.ToString() != ip)
+                return false;
+            int first = parsed.GetAddressBytes()[0];
+            return (first > 0 && first < 224) || (listen && ip == "0.0.0.0");
+        }
+
+        internal string ConfigureEndpoint(string ip, string number, bool host)
+        {
+            if (!host && !ValidAddress(ip, false)) return "Введите IPv4, например 192.168.1.5";
+            if (!ushort.TryParse(number, out var value) || value == 0) return "Порт от 1 до 65535";
+            if (!host) PlayerPrefs.SetString(AddressKey, ip);
+            PlayerPrefs.SetInt(PortKey, value);
+            PlayerPrefs.Save();
+            return null;
+        }
+
+        private bool ConfigureTransport(bool host)
+        {
+            var args = System.Environment.GetCommandLineArgs();
+            string Option(string name, string fallback)
+            {
+                int i = System.Array.IndexOf(args, name);
+                return i < 0 ? fallback : i + 1 < args.Length ? args[i + 1] : "";
+            }
+            bool useDefaults = dedicated || Application.isBatchMode;
+            string ip = host ? "127.0.0.1" : Option("-spaceAddress", useDefaults ? address : ServerAddress);
+            string bind = host ? Option("-spaceListen", listenAddress) : "127.0.0.1";
+            string number = Option("-spacePort", (useDefaults ? port : ServerPort).ToString());
+            if (!ValidAddress(ip, false) || !ValidAddress(bind, true) ||
+                !ushort.TryParse(number, out var value) || value == 0)
+            {
+                Debug.LogError("SpaceMMO: invalid IPv4 address or port");
+                return false;
+            }
+            GetComponent<UnityTransport>().SetConnectionData(ip, value, bind);
+            if (host)
+            {
+                bool localTest = System.Array.IndexOf(args, "-spaceLocalTest") >= 0;
+                requireLogin = dedicated && !localTest;
+                if (!requireLogin && !bind.StartsWith("127.")) return false;
+                if (requireLogin && !PilotService.Configured)
+                {
+                    Debug.LogError("SpaceMMO: set SPACE_SERVER_KEY or use -spaceLocalTest on loopback.");
+                    return false;
+                }
+            }
+            Debug.Log($"SpaceMMO: {(host ? "Listen " + bind : "Connect " + ip)}:{value}");
+            return true;
+        }
         [SerializeField] private Vector2 bridgeHalfSize = new Vector2(4.4f, 4.9f);
 
         private NetworkManager manager;
@@ -45,6 +106,14 @@ namespace SpaceMMO
             LocalCommand = default;
         }
 
+        private void OnApplicationQuit()
+        {
+            if (!dedicated) return;
+            FlushProfiles();
+            Sectors?.SaveWorld(true);
+            PilotService.Drain();
+        }
+
         private void OnDestroy()
         {
             Sectors?.Dispose();
@@ -55,6 +124,7 @@ namespace SpaceMMO
 
         internal void RequestJump() => SendAction(ActionKind.Jump, default);
         private float nextSend, radarRadius, nextSave;
+        private string stopSignal;
         private bool hasSnapshot;
 
         internal Vector2 LocalPosition { private get; set; }
@@ -78,7 +148,7 @@ namespace SpaceMMO
             "Connecting..." => "Подключение…",
             "Connected - syncing" => "Синхронизация…",
             "Connected" => "Подключено",
-            "Disconnected" => "Соединение прервано",
+            "Disconnected" => failure ?? "Соединение прервано",
             "Connection failed" => "Не удалось подключиться",
             _ => "Одиночная игра"
         };
@@ -167,7 +237,7 @@ namespace SpaceMMO
             manager.NetworkConfig.NetworkTransport = GetComponent<UnityTransport>();
             manager.NetworkConfig.EnableSceneManagement = false;
             manager.NetworkConfig.ConnectionApproval = true;
-            manager.NetworkConfig.ProtocolVersion = 30;
+            manager.NetworkConfig.ProtocolVersion = 31;
             manager.ConnectionApprovalCallback = ApproveConnection;
             manager.OnClientConnectedCallback += Connected;
             manager.OnClientDisconnectCallback += Disconnected;
@@ -179,24 +249,49 @@ namespace SpaceMMO
             if (manager.IsListening || manager.ShutdownInProgress)
                 return false;
 
+            failure = null;
+            ShowConnectionError = false;
+            if (!ConfigureTransport(host))
+            {
+                Status = "Connection failed";
+                ShowConnectionError = true;
+                return false;
+            }
+            if (dedicated)
+            {
+                var path = System.Environment.GetEnvironmentVariable("SPACE_WORLD_FILE");
+                if (string.IsNullOrEmpty(path) && requireLogin)
+                    path = System.IO.Path.Combine(Application.persistentDataPath, "Server", "world.json");
+                if (!string.IsNullOrEmpty(path))
+                {
+                    Sectors.OpenWorld(path);
+                    stopSignal = path + ".stop";
+                }
+            }
             authority.Release(authority.HostPlayerId);
             lastSequence = 0;
             receivedSector = null;
             nextSend = Time.unscaledTime;
             hasSnapshot = false;
             received = new FlightSnapshot { Waypoints = new Vector2[ShipSimulation.MaxWaypoints], CargoSlots = new byte[CargoConfig.MaxSlots], Items = new ushort[CargoConfig.MaxSlots], Weapons = new ushort[authority.Combat.SlotCount], Owned = new bool[hulls.Length], Contacts = new SectorContacts(new MobState[authority.Contacts.Mobs.Length]), Rails = new RailState[authority.Combat.Rails.Length], Captain = FlightAuthority.NoPilot, Pilot = FlightAuthority.NoPilot, Gunner = FlightAuthority.NoPilot };
-            GetComponent<UnityTransport>().SetConnectionData(address, port, address);
             authority.Profile?.Flush(authority);
-            var payload = new byte[18];
+            var payload = new byte[Ticket == System.Guid.Empty ? 18 : 19];
             payload[0] = authority.HullIndex;
             payload[1] = (byte)(crew ? 1 : 0);
-            authority.Profile?.Key.ToByteArray().CopyTo(payload, 2);
+            if (Ticket == System.Guid.Empty) authority.Profile?.Key.ToByteArray().CopyTo(payload, 2);
+            else
+            {
+                Ticket.ToByteArray().CopyTo(payload, 2);
+                payload[18] = 1;
+                Ticket = System.Guid.Empty;
+            }
             manager.NetworkConfig.ConnectionData = payload;
             if (host && !dedicated) fleet.AddHost(authority.HullIndex);
             if (!(host ? (dedicated ? manager.StartServer() : manager.StartHost()) : manager.StartClient()))
             {
                 fleet.Clear();
                 Status = "Connection failed";
+                ShowConnectionError = true;
                 return false;
             }
 
@@ -221,13 +316,32 @@ namespace SpaceMMO
 #if DEVELOPMENT_BUILD
         private System.Collections.IEnumerator Probe(bool crew)
         {
-            while (SessionActive && !hasSnapshot) yield return null;
-            if (!hasSnapshot) yield break;
+            float deadline = Time.realtimeSinceStartup + 25f;
+            while (SessionActive && !hasSnapshot && Time.realtimeSinceStartup < deadline) yield return null;
+            if (!hasSnapshot) { Debug.LogError(MenuStatus); Application.Quit(1); yield break; }
+            var args = System.Environment.GetCommandLineArgs();
+            int jump = System.Array.IndexOf(args, "-spaceJumpTo");
+            string destination = jump >= 0 && jump + 1 < args.Length ? args[jump + 1] : null;
+            var gate = destination == null ? null : CurrentSector.points.Find(p =>
+                p.IsGate && p.destinationSector && p.destinationSector.name == destination);
+            if (destination != null && gate == null) { Debug.LogError("No matching gate"); Application.Quit(1); yield break; }
             LocalPosition = crew ? authority.GunConsole : authority.CaptainConsole;
             if (crew) RequestGun(); else RequestCaptain();
             for (int i = 0; i < 80 && SessionActive; i++)
             {
                 yield return new WaitForSecondsRealtime(.25f);
+                if (gate != null)
+                {
+                    if (CurrentSector.name == destination)
+                    {
+                        Debug.Log($"JUMP PASS {destination} id={received.ShipId} peers={PeerCount} t={received.SectorTime:F2}");
+                        break;
+                    }
+                    if (!HasLocalSeat) RequestCaptain();
+                    else if (CurrentSector.GateAt(received.Position) == gate) RequestJump();
+                    else if (i % 4 == 0) SetDestination(gate.position, false);
+                    continue;
+                }
                 if (i == 0 && !crew) { SelectTarget(received.Contacts.Mobs[0].Id); SetAutoFire(true); }
                 if (i == 0 && crew) { SetWeaponLock(received.Contacts.Mobs[1].Id); SetDestination(new Vector2(-190, 90), false); }
                 if (i == 20 && !crew)
@@ -241,9 +355,10 @@ namespace SpaceMMO
                 var mob = received.Contacts.Mobs[0];
                 Debug.Log($"PROBE t={received.SectorTime:F2} id={received.ShipId} player={LocalId} seat={HasLocalSeat} gun={HasLocalGun} crew={HasOther} peers={PeerCount} position={received.Position} target={received.PilotTargetId} weapon={received.WeaponTargetId} mob={mob.Id}/{mob.Armor}/{mob.Shield} shots={received.Rails[0].Sequence} kills={received.DronesDestroyed} credits={received.Credits} xp={received.Experience} cargo={received.CargoUsed} guns={received.Weapons.Length}");
             }
+            bool passed = hasSnapshot && (gate == null || CurrentSector.name == destination);
             StopSession();
             yield return new WaitForSecondsRealtime(.5f);
-            Application.Quit();
+            Application.Quit(passed ? 0 : 1);
         }
 #endif
 
@@ -274,24 +389,76 @@ namespace SpaceMMO
             NetworkManager.ConnectionApprovalResponse response)
         {
             var data = request.Payload;
+            if (requireLogin)
+            {
+                response.CreatePlayerObject = false;
+                response.Approved = false;
+                if (data == null || data.Length != 19 || data[18] != 1 || data[0] >= hulls.Length || data[1] != 0)
+                {
+                    response.Reason = "Войдите через аккаунт";
+                    return;
+                }
+                response.Pending = true;
+                StartCoroutine(ApproveTicket(request.ClientNetworkId, data, response));
+                return;
+            }
             response.Approved = request.ClientNetworkId == NetworkManager.ServerClientId ||
                 (data != null && data.Length == 18 && data[0] < hulls.Length && data[1] <= 1 &&
-                 Join(request.ClientNetworkId, data));
+                 Join(request.ClientNetworkId, data, response));
             response.CreatePlayerObject = false;
-            response.Reason = response.Approved ? string.Empty : "No free ship or compatible crew seat.";
+            if (!response.Approved && string.IsNullOrEmpty(response.Reason))
+                response.Reason = "Нет места или несовместимая версия";
         }
 
-        private bool Join(ulong id, byte[] payload)
+        private System.Collections.IEnumerator ApproveTicket(ulong id, byte[] payload, NetworkManager.ConnectionApprovalResponse response)
         {
-            if (payload[1] == 1) return fleet.Connect(id, payload[0], true);
-            var key = new System.Guid(new System.ReadOnlySpan<byte>(payload, 2, 16));
-            if (key == System.Guid.Empty) return false;
-            foreach (var active in fleet.Ships)
-                if (active.Profile?.Key == key) return false;
+            var job = PilotService.Redeem(new System.Guid(new System.ReadOnlySpan<byte>(payload, 2, 16)));
+            while (!job.IsCompleted) yield return null;
             try
             {
-                var profile = PilotProfile.Load(key, authority.Cargo.Goods, server:true);
-                if (!profile.Owns(hulls[payload[0]]) || !fleet.Connect(id, payload[0], false)) return false;
+                if (!manager.IsServer) response.Reason = "Сервер остановлен";
+                else if (job.IsFaulted || job.IsCanceled)
+                {
+                    response.Reason = job.Exception?.GetBaseException() is PilotService.ServiceException
+                        ? "Войдите в аккаунт заново" : "Сервис аккаунтов недоступен";
+                }
+                else
+                {
+                    response.Approved = Join(id, payload, response, job.Result);
+                    if (!response.Approved && string.IsNullOrEmpty(response.Reason)) response.Reason = "Сервер заполнен";
+                }
+            }
+            finally { response.Pending = false; }
+
+        }
+
+        private bool Join(ulong id, byte[] payload, NetworkManager.ConnectionApprovalResponse response,
+            PilotService.Record record = null)
+        {
+            if (payload[1] == 1) return fleet.Connect(id, payload[0], true);
+            var key = record == null ? new System.Guid(new System.ReadOnlySpan<byte>(payload, 2, 16)) : System.Guid.Parse(record.id);
+            if (key == System.Guid.Empty) return false;
+            foreach (var active in fleet.Ships)
+                if (active.Profile?.Key == key)
+                {
+                    response.Reason = "Этот профиль уже в игре";
+                    return false;
+                }
+            try
+            {
+                if (record != null && PilotService.Saving(key))
+                {
+                    response.Reason = "Идёт сохранение. Повторите вход";
+                    return false;
+                }
+                var profile = record == null ? PilotProfile.Load(key, authority.Cargo.Goods, server:true)
+                    : PilotProfile.FromServer(record, authority.Cargo.Goods);
+                if (!profile.Owns(hulls[payload[0]]))
+                {
+                    response.Reason = "Корабль не куплен на сервере";
+                    return false;
+                }
+                if (!fleet.Connect(id, payload[0], false)) return false;
                 var actor = fleet.Clients[id].Ship;
                 actor.LoadProfile(profile);
                 profile.RestoreLocation(actor, Sectors);
@@ -310,6 +477,7 @@ namespace SpaceMMO
         {
             if (id == NetworkManager.ServerClientId) return;
             Status = manager.IsServer ? (HasOther ? "Host - crew aboard" : "Host - waiting for crew") : (hasSnapshot ? "Connected" : "Connected - syncing");
+            if (dedicated) Debug.Log($"SpaceMMO: ships={fleet.Ships.Count} sector={fleet.Clients[id].Ship.Layout.name}");
             Debug.Log($"SpaceMMO: {Status} ({id})");
         }
 
@@ -327,7 +495,14 @@ namespace SpaceMMO
                 PeerCount = 0;
                 hasSnapshot = false;
                 received.Pilot = FlightAuthority.NoPilot;
-                if (Status != "Solo") Status = "Disconnected";
+                if (Status != "Solo")
+                {
+                    failure = !string.IsNullOrEmpty(manager.DisconnectReason) ? manager.DisconnectReason :
+                        Status == "Connecting..." ? "Нет ответа. Проверьте IP и порт" : "Соединение прервано";
+                    Status = "Disconnected";
+                    ShowConnectionError = true;
+                    Debug.LogWarning($"SpaceMMO: {failure}");
+                }
             }
         }
 
@@ -353,9 +528,15 @@ namespace SpaceMMO
             else if (!IsRemoteClient && !dedicated) authority.Step(deltaTime);
 
             if (!IsRemoteClient) Sectors.TickIdle(deltaTime);
+            if (dedicated) Sectors.SaveWorld(false);
             if (Time.unscaledTime >= nextSave)
             {
                 nextSave = Time.unscaledTime + 1;
+                if (dedicated && stopSignal != null && System.IO.File.Exists(stopSignal))
+                {
+                    Debug.Log("SpaceMMO: stopping dedicated server");
+                    Application.Quit();
+                }
                 if (manager.IsServer)
                 {
                     foreach (var actor in fleet.Ships) actor.Profile?.Flush(actor);
@@ -413,6 +594,7 @@ namespace SpaceMMO
             writer.WriteValueSafe((byte)kind);
             writer.WriteValueSafe(point);
             writer.WriteValueSafe(targetId);
+            writer.WriteValueSafe(received.Revision);
             manager.CustomMessagingManager.SendNamedMessage(ActionMessage, NetworkManager.ServerClientId, writer,
                 NetworkDelivery.ReliableSequenced);
         }
@@ -532,6 +714,8 @@ namespace SpaceMMO
             reader.ReadValueSafe(out byte kind);
             reader.ReadValueSafe(out Vector2 point);
             reader.ReadValueSafe(out uint targetId);
+            reader.ReadValueSafe(out int revision);
+            if ((ActionKind)kind == ActionKind.Trade && member.Ship.Cargo.Revision != revision) return;
             if (float.IsFinite(point.x) && float.IsFinite(point.y))
                 ApplyAction(member.Ship, member.Player, (ActionKind)kind, point, targetId);
         }

@@ -14,6 +14,7 @@ namespace SpaceMMO
         private enum Page { Root, Multiplayer, Settings }
 
         private readonly GameObject root;
+        private readonly ServerFields serverFields;
         private readonly GameObject rootPage, mpPage, settingsPage;
         private readonly HudButton continueBtn, playBtn, hangarBtn, mpBtn, settingsBtn, quitBtn;
         private readonly HudButton hostBtn, joinBtn, crewBtn, mpBackBtn;
@@ -31,7 +32,7 @@ namespace SpaceMMO
         public bool Open => root != null && root.activeSelf;
 
         public MainMenuUi(Transform parent, TMP_FontAsset font, Transform fallbackShip,
-            Action onContinue, Action onPlay, Action onHangar, Action onHost, Action onJoin, Action onCrew, Action onQuit)
+            Action onContinue, Action onPlay, Action onHangar, Action onHost, Action onJoin, Action onCrew, Action onQuit, PrototypeNetwork network = null)
         {
             fallbackModel = fallbackShip;
 
@@ -171,9 +172,17 @@ namespace SpaceMMO
             settingsBtn.SetClickHandler(() => { RefreshSettings(); ShowPage(Page.Settings); });
             quitBtn.SetClickHandler(onQuit);
 
-            hostBtn.SetClickHandler(onHost);
-            joinBtn.SetClickHandler(onJoin);
-            crewBtn.SetClickHandler(onCrew);
+            if (network != null)
+            {
+                serverFields = new ServerFields(mpPage.transform, font, network, 94);
+                mpStatus.rectTransform.anchoredPosition = new Vector2(0, 149);
+
+
+
+                hostBtn.SetClickHandler(() => serverFields.Start(onHost, true));
+                joinBtn.SetClickHandler(() => serverFields.Start(onJoin));
+                crewBtn.SetClickHandler(() => serverFields.Start(onCrew));
+            }
             mpBackBtn.SetClickHandler(() => ShowPage(Page.Root));
 
             vsyncBtn.SetClickHandler(() => { GameSettings.SetVSync(!GameSettings.VSync); RefreshSettings(); });
@@ -182,6 +191,100 @@ namespace SpaceMMO
 
             ShowPage(Page.Root);
             RefreshSettings();
+        }
+
+        internal void ConfigureOnline(TMP_FontAsset font, HullDefinition[] hulls, int shield,
+            Action<HullDefinition,Guid> launch)
+        {
+            var account = EveUi.Rect(mpPage.transform.parent, "Account", Vector2.zero, new Vector2(310, 412));
+            var credentials = EveUi.Rect(account, "Credentials", Vector2.zero, account.sizeDelta);
+            var selection = EveUi.Rect(account, "Hangar", Vector2.zero, account.sizeDelta);
+            var message = EveUi.Text(account, font, "", new Vector2(0, 144), new Vector2(284, 48), 13, EveUi.Accent);
+            var login = ServerFields.Create(credentials, font, 73, "Логин · латиница, цифры и _", 0, 262, "", 32);
+            var password = ServerFields.Create(credentials, font, 10, "Пароль · от 10 символов", 0, 262, "", 128);
+            password.contentType = TMP_InputField.ContentType.Password;
+            password.asteriskChar = '*';
+            var shipName = EveUi.Text(selection, font, "", new Vector2(0, 75), new Vector2(270, 44), 18, Color.white);
+            PilotService.Login session = null;
+            HullDefinition[] choices = null;
+            int index = 0;
+            bool busy = false;
+
+            void Button(Transform parent, string title, float y, Action click, bool accent = false)
+            {
+                CreateBtn(parent, title, new Vector2(0, y), new Vector2(266, 42), title,
+                    accent ? HudButtonVariant.Accent : HudButtonVariant.Standard, font).SetClickHandler(click);
+            }
+            void Pick(int delta)
+            {
+                index = (index + delta) % choices.Length;
+                shipName.text = $"{choices[index].displayName}   {index+1}/{choices.Length}";
+                SetShip(choices[index], shield);
+            }
+            async void SignIn(bool register)
+            {
+                if (busy) return;
+                busy = true;
+                message.text = "Подключение…";
+                try
+                {
+                    var job = PilotService.Authenticate(login.text.Trim(), password.text, register);
+                    password.text = "";
+                    session = await job;
+                    if (!account) return;
+                    choices = session.hulls.Length == 0 ? new[] { hulls[0] } :
+                        Array.FindAll(hulls, h => Array.IndexOf(session.hulls, h.id) >= 0);
+                    if (choices.Length == 0) { message.text = "Обновите клиент игры"; return; }
+                    message.text = "СЕРВЕРНЫЙ АНГАР";
+                    credentials.gameObject.SetActive(false);
+                    selection.gameObject.SetActive(true);
+                    index = 0;
+                    Pick(0);
+                }
+                catch (Exception e)
+                {
+                    if (message) message.text = (e as PilotService.ServiceException)?.Code switch
+                    {
+                        System.Net.HttpStatusCode.Conflict => "Логин занят",
+                        System.Net.HttpStatusCode.Unauthorized => "Неверный логин или пароль",
+                        System.Net.HttpStatusCode.BadRequest => "Логин от 3 символов, пароль от 10",
+                        (System.Net.HttpStatusCode)429 => "Слишком много попыток. Подождите",
+                        _ => "Сервис аккаунтов недоступен"
+                    };
+                }
+                finally { busy = false; }
+            }
+            Button(credentials, "ВОЙТИ", -42, () => SignIn(false), true);
+            Button(credentials, "РЕГИСТРАЦИЯ", -94, () => SignIn(true));
+            Button(selection, "СЛЕДУЮЩИЙ КОРАБЛЬ", 12, () => Pick(1));
+            Button(selection, "ВЫЛЕТЕТЬ", -46, () => launch(choices[index], Guid.Parse(session.ticket)), true);
+            Button(account, "НАЗАД / ВЫЙТИ", -150, async () =>
+            {
+                if (busy) return;
+                password.text = "";
+                account.gameObject.SetActive(false);
+                mpPage.SetActive(true);
+                if (session == null) return;
+                string ticket = session.ticket;
+                session = null;
+                try { await PilotService.Logout(ticket); }
+                catch (Exception) { Debug.LogWarning("Билет входа истечёт автоматически."); }
+            });
+            account.gameObject.SetActive(false);
+            ((RectTransform)hostBtn.transform).anchoredPosition = new Vector2(0, -4);
+            ((RectTransform)joinBtn.transform).anchoredPosition = new Vector2(0, -52);
+            ((RectTransform)crewBtn.transform).anchoredPosition = new Vector2(0, -100);
+            ((RectTransform)mpBackBtn.transform).anchoredPosition = new Vector2(0, -148);
+            joinBtn.SetText("ВОЙТИ НА ЛОКАЛЬНЫЙ ХОСТ");
+            joinBtn.ApplyStyle();
+            Button(mpPage.transform, "СЕРВЕР · ВХОД / РЕГИСТРАЦИЯ", 44, () => serverFields.Start(() =>
+            {
+                mpPage.SetActive(false);
+                account.gameObject.SetActive(true);
+                selection.gameObject.SetActive(false);
+                credentials.gameObject.SetActive(true);
+                message.text = "АККАУНТ ПИЛОТА";
+            }), true);
         }
 
         private static RectTransform CreatePanel(Transform parent, string name, Vector2 pos, Vector2 size, string title, float hdrH, TMP_FontAsset font)
@@ -289,6 +392,7 @@ namespace SpaceMMO
         public void Tick(string status)
         {
             if (!Open) return;
+            if (serverFields != null) status = serverFields.Status(status);
             if (mpStatus != null && mpStatus.text != status) mpStatus.text = status;
             if (previewModel != null) previewModel.Rotate(0f, 18f * Time.unscaledDeltaTime, 0f, Space.World);
             if (previewCamera != null)

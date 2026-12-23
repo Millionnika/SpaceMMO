@@ -28,6 +28,21 @@ namespace SpaceMMO
         public List<Hold> ships = new();
         [NonSerialized] public Guid Key;
         private string path;
+        private bool database;
+        private long revision;
+
+        internal static PilotProfile FromServer(PilotService.Record record, Goods goods)
+        {
+            var data = string.IsNullOrEmpty(record.profile)
+                ? new PilotProfile { credits = goods.Config.initialCredits, ships = new() { new Hold { hull = goods.Hulls[0].id } } }
+                : JsonUtility.FromJson<PilotProfile>(record.profile);
+            if (data == null || data.version != 1 || data.ships == null || data.ships.Count == 0)
+                throw new InvalidDataException("Invalid server profile");
+            data.Key = Guid.Parse(record.id);
+            data.database = true;
+            data.revision = record.revision;
+            return data;
+        }
         private Hold active;
         private float nextLocationSave;
 
@@ -172,10 +187,14 @@ namespace SpaceMMO
             }
             try
             {
-                string temp = path + ".tmp";
-                File.WriteAllText(temp, JsonUtility.ToJson(this, true));
-                if (File.Exists(path)) File.Replace(temp, path, path + ".bak");
-                else File.Move(temp, path);
+                if (database) PilotService.Queue(Key, revision++, JsonUtility.ToJson(this));
+                else
+                {
+                    string temp = path + ".tmp";
+                    File.WriteAllText(temp, JsonUtility.ToJson(this, true));
+                    if (File.Exists(path)) File.Replace(temp, path, path + ".bak");
+                    else File.Move(temp, path);
+                }
                 nextLocationSave = UnityEngine.Time.unscaledTime + 15f;
                 cargo.Dirty = false;
             }
