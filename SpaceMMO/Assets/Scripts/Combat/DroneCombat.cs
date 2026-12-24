@@ -143,6 +143,7 @@ namespace SpaceMMO
                     continue;
 
                 rail.Sequence++;
+                rail.Travel = config.travel;
                 rail.Age = 0;
                 rail.Origin = ship + right * ((i - (SlotCount - 1) * .5f) * .48f);
                 rail.ClearExtraTargets();

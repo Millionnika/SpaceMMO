@@ -29,7 +29,7 @@ namespace SpaceMMO
         [SerializeField] private ushort port = 7777;
         [SerializeField] private string listenAddress = "127.0.0.1";
         private const string AddressKey = "SpaceMMO.ServerIP", PortKey = "SpaceMMO.ServerPort";
-        internal string ServerAddress => PlayerPrefs.GetString(AddressKey, address);
+        internal string ServerAddress => PlayerPrefs.GetString("SpaceMMO.ServerName", PlayerPrefs.GetString(AddressKey, address));
         internal int ServerPort => PlayerPrefs.GetInt(PortKey, port);
         private string failure;
         internal bool ShowConnectionError { get; set; }
@@ -49,7 +49,11 @@ namespace SpaceMMO
         {
             if (!host && !ValidAddress(ip, false)) return "Введите IPv4, например 192.168.1.5";
             if (!ushort.TryParse(number, out var value) || value == 0) return "Порт от 1 до 65535";
-            if (!host) PlayerPrefs.SetString(AddressKey, ip);
+            if (!host)
+            {
+                PlayerPrefs.DeleteKey("SpaceMMO.ServerName");
+                PlayerPrefs.SetString(AddressKey, ip);
+            }
             PlayerPrefs.SetInt(PortKey, value);
             PlayerPrefs.Save();
             return null;
@@ -64,7 +68,7 @@ namespace SpaceMMO
                 return i < 0 ? fallback : i + 1 < args.Length ? args[i + 1] : "";
             }
             bool useDefaults = dedicated || Application.isBatchMode;
-            string ip = host ? "127.0.0.1" : Option("-spaceAddress", useDefaults ? address : ServerAddress);
+            string ip = host ? "127.0.0.1" : Option("-spaceAddress", useDefaults ? address : PlayerPrefs.GetString(AddressKey, address));
             string bind = host ? Option("-spaceListen", listenAddress) : "127.0.0.1";
             string number = Option("-spacePort", (useDefaults ? port : ServerPort).ToString());
             if (!ValidAddress(ip, false) || !ValidAddress(bind, true) ||
@@ -73,7 +77,22 @@ namespace SpaceMMO
                 Debug.LogError("SpaceMMO: invalid IPv4 address or port");
                 return false;
             }
-            GetComponent<UnityTransport>().SetConnectionData(ip, value, bind);
+            var transport = GetComponent<UnityTransport>();
+            transport.SetConnectionData(ip, value, bind);
+            transport.UseEncryption = false;
+            if (dedicated && !string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("SPACE_INTERNET_IP")))
+            {
+                var pem = System.Environment.GetEnvironmentVariable("SPACE_TRANSPORT_PEM");
+                int split = pem?.IndexOf("-----BEGIN RSA PRIVATE KEY-----", System.StringComparison.Ordinal) ?? -1;
+                if (split <= 0) return false;
+                transport.SetServerSecrets(pem.Substring(0, split), pem.Substring(split));
+                transport.UseEncryption = true;
+            }
+            else if (!host && !string.IsNullOrEmpty(PilotService.Certificate))
+            {
+                transport.SetClientSecrets("space.local", PilotService.Certificate);
+                transport.UseEncryption = true;
+            }
             if (host)
             {
                 bool localTest = System.Array.IndexOf(args, "-spaceLocalTest") >= 0;
@@ -237,7 +256,7 @@ namespace SpaceMMO
             manager.NetworkConfig.NetworkTransport = GetComponent<UnityTransport>();
             manager.NetworkConfig.EnableSceneManagement = false;
             manager.NetworkConfig.ConnectionApproval = true;
-            manager.NetworkConfig.ProtocolVersion = 31;
+            manager.NetworkConfig.ProtocolVersion = 32;
             manager.ConnectionApprovalCallback = ApproveConnection;
             manager.OnClientConnectedCallback += Connected;
             manager.OnClientDisconnectCallback += Disconnected;
@@ -353,6 +372,8 @@ namespace SpaceMMO
                 }
                 if (i == 40 && !crew && authority.HullIndex == 0) SetDestination(new Vector2(115,-60), false);
                 var mob = received.Contacts.Mobs[0];
+                if (PeerShotCount > 0 && PeerCount > 0)
+                    Debug.Log($"PROBE peerShots={PeerShotCount} source={PeerShots[0].Source} nameBytes={Peers[0].Nickname.Length}");
                 Debug.Log($"PROBE t={received.SectorTime:F2} id={received.ShipId} player={LocalId} seat={HasLocalSeat} gun={HasLocalGun} crew={HasOther} peers={PeerCount} position={received.Position} target={received.PilotTargetId} weapon={received.WeaponTargetId} mob={mob.Id}/{mob.Armor}/{mob.Shield} shots={received.Rails[0].Sequence} kills={received.DronesDestroyed} credits={received.Credits} xp={received.Experience} cargo={received.CargoUsed} guns={received.Weapons.Length}");
             }
             bool passed = hasSnapshot && (gate == null || CurrentSector.name == destination);
@@ -461,6 +482,7 @@ namespace SpaceMMO
                 if (!fleet.Connect(id, payload[0], false)) return false;
                 var actor = fleet.Clients[id].Ship;
                 actor.LoadProfile(profile);
+                actor.Nickname = record?.nickname ?? $"Pilot {actor.ShipId}";
                 profile.RestoreLocation(actor, Sectors);
                 profile.Flush(actor,true);
                 return true;
@@ -521,7 +543,7 @@ namespace SpaceMMO
                         OtherPosition = partner.Position;
                         OtherHeading = partner.Heading;
                     }
-                    PeerCount = Nearby(authority, fleet.Ships, Peers);
+                    PeerCount = Nearby(authority, fleet.Ships, Peers, PeerShots, out PeerShotCount);
                 }
                 fleet.Step(deltaTime);
             }
@@ -737,21 +759,58 @@ namespace SpaceMMO
         internal struct PeerShip : INetworkSerializeByMemcpy
         {
             public uint Id;
+            public FixedString64Bytes Nickname;
             public byte Hull;
             public Vector2 Position;
-            public float Heading, Pitch, Bank;
+            public float Heading, Pitch, Bank, Altitude, Shield, Armor;
         }
 
-        private int Nearby(FlightAuthority own, System.Collections.Generic.List<FlightAuthority> ships, PeerShip[] output)
+        internal struct PeerShot : INetworkSerializeByMemcpy
+        {
+            public uint Source;
+            public int Slot, Sequence;
+            public Vector3 Start, End;
+            public float Age, Duration;
+        }
+
+        internal readonly PeerShot[] PeerShots = new PeerShot[256];
+        private readonly PeerShot[] outgoingShots = new PeerShot[256];
+        internal int PeerShotCount;
+
+        private int Nearby(FlightAuthority own, System.Collections.Generic.List<FlightAuthority> ships,
+            PeerShip[] output, PeerShot[] shots, out int shotCount)
         {
             int count = 0;
+            shotCount = 0;
             float radius = own.SensorRange + visibilityMargin;
             foreach (var actor in ships)
             {
                 var sim = actor.Ship;
                 if (actor == own || actor.Sector != own.Sector || (sim.Position - own.Ship.Position).sqrMagnitude > radius * radius) continue;
+                if (count == output.Length) break;
+                var combat = actor.Combat;
+                var hp = combat.ShipDefense;
                 output[count++] = new PeerShip { Id = actor.ShipId, Hull = actor.HullIndex, Position = sim.Position,
+                    Nickname = actor.Nickname, Altitude = sim.Altitude,
+                    Shield = hp.Shield / (float)Mathf.Max(1, hp.MaxShield),
+                    Armor = hp.Armor / (float)Mathf.Max(1, hp.Armor + hp.MissingArmor),
                     Heading = sim.Heading, Pitch = sim.Pitch, Bank = sim.Bank };
+                for (int slot = -1; slot < combat.SlotCount && shotCount < shots.Length; slot++)
+                {
+                    bool manual = slot < 0;
+                    var rail = manual ? default : combat.Rails[slot];
+                    float age = manual ? combat.ShotAge : rail.Age;
+                    float duration = manual ? combat.FlightTime : rail.Travel;
+                    int sequence = manual ? combat.ShotId : rail.Sequence;
+                    if (sequence <= 0 || age >= duration) continue;
+                    var start = manual ? combat.ShotOrigin : rail.Origin;
+                    var end = manual ? combat.ShotEnd : rail.End;
+                    shots[shotCount++] = new PeerShot {
+                        Source = actor.ShipId, Slot = slot, Sequence = sequence, Age = age, Duration = duration,
+                        Start = new Vector3(start.x,sim.Altitude,start.y),
+                        End = new Vector3(end.x,manual ? combat.ShotEndY : 0,end.y)
+                    };
+                }
             }
             return count;
         }
@@ -778,12 +837,14 @@ namespace SpaceMMO
         {
             var authority = member.Ship;
             var state = Capture(authority, member.Player);
-            int nearby = Nearby(authority, ships, outgoing);
+            int nearby = Nearby(authority, ships, outgoing, outgoingShots, out int shotCount);
             writer.WriteValueSafe(++sentSequence);
             writer.WriteValueSafe(Sectors.Key(authority.Layout));
             writer.WriteValueSafe((ushort)state.Contacts.Mobs.Length);
             writer.WriteValueSafe((byte)nearby);
             for (int i = 0; i < nearby; i++) writer.WriteValueSafe(outgoing[i]);
+            writer.WriteValueSafe((ushort)shotCount);
+            for (int i = 0; i < shotCount; i++) writer.WriteValueSafe(outgoingShots[i]);
             writer.WriteValueSafe((ushort)authority.Combat.SlotCount);
             writer.WriteValueSafe((byte)state.WaypointCount);
             writer.WriteValueSafe(state.Position);
@@ -938,6 +999,10 @@ namespace SpaceMMO
             if (nearby > Peers.Length) return;
             for (int i = 0; i < nearby; i++) reader.ReadValueSafe(out Peers[i]);
             PeerCount = nearby;
+            reader.ReadValueSafe(out ushort shotCount);
+            if (shotCount > PeerShots.Length) return;
+            PeerShotCount = shotCount;
+            for (int i = 0; i < shotCount; i++) reader.ReadValueSafe(out PeerShots[i]);
             reader.ReadValueSafe(out ushort slots);
             reader.ReadValueSafe(out byte points);
             if (slots != authority.Combat.SlotCount || points > ShipSimulation.MaxWaypoints) return;

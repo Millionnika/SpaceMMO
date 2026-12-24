@@ -380,7 +380,7 @@ namespace SpaceMMO
             {
                 Transform previous = ship;
                 ship = Instantiate(hull.hullModel, previous.position, previous.rotation, previous.parent).transform;
-                if (hull.visualRadius > 0) SpaceScaleCatalog.FitToRadius(ship, hull.visualRadius);
+                ship.localScale *= SpaceScaleCatalog.ScaleForRadius(hull.hullModel.transform, hull.visualRadius);
                 exteriorLayout = ship.GetComponent<ShipExteriorLayout>();
                 if (windowCamera != null && windowCamera.transform.IsChildOf(previous))
                     windowCamera.transform.SetParent(ship, true);
@@ -1468,10 +1468,15 @@ namespace SpaceMMO
                 Vector2 cursor = mouse.position.ReadValue();
                 if (overview.Preview.Contains(cursor) || hintsHud?.Contains(cursor) == true || overview.ContainsModules(cursor))
                     return;
+                if (overview.OnPeerCard(cursor))
+                {
+                    fleetView.SelectedId = 0;
+                    return;
+                }
                 int slot = overview.PickRail(cursor);
                 if (slot >= 0)
                 {
-                    network.ToggleRail(slot);
+                    if (fleetView.SelectedId == 0 || state.Rails[slot].Armed) network.ToggleRail(slot);
                     return;
                 }
                 int contact = overview.Pick(cursor);
@@ -1493,11 +1498,16 @@ namespace SpaceMMO
                 }
                 else
                 {
+                    var view = piloting && !sight && !tacticalView ? windowCamera : flightCamera;
+                    if (fleetView.Pick(view, cursor)) return;
                     int target = DroneOnScreen(cursor);
                     if (target != 0)
                         SelectContact(displayedContacts.At(target));
                     else if ((tacticalView || gunning) && overview.Inspect(sector,flightCamera,cursor))
+                    {
+                        fleetView.SelectedId = 0;
                         return;
+                    }
                     else if (piloting && tacticalView && !state.Docked)
                     {
                         followingPointer = SetPointerCourse(cursor, true);
@@ -1539,6 +1549,7 @@ namespace SpaceMMO
 
             if (keyboard.rKey.wasPressedThisFrame)
                 network.ResumeRoute();
+            if (fleetView.SelectedId != 0) return;
             if (keyboard.oKey.wasPressedThisFrame)
                 network.SetOrbit(!state.OrbitActive);
             if (keyboard.digit1Key.wasPressedThisFrame)
@@ -1569,6 +1580,7 @@ namespace SpaceMMO
         private void SelectContact(uint target)
         {
             if (target == 0) return;
+            fleetView.SelectedId = 0;
             if (gunning)
                 network.SetWeaponLock(target);
             else
@@ -1577,6 +1589,7 @@ namespace SpaceMMO
 
         private void ToggleFire(FlightSnapshot state)
         {
+            if (fleetView.SelectedId != 0 && !state.AutoFire) return;
             if (!gunning && state.Gunner != FlightAuthority.NoPilot)
                 return;
             network.SetAutoFire(!state.AutoFire);
@@ -1677,7 +1690,9 @@ namespace SpaceMMO
             bool exteriorActive = gunning || sight || (piloting && tacticalView);
             if (!exteriorActive) UpdateWindowView();
             var projection = new ShipProjection(exteriorActive || !windowCamera ? flightCamera : windowCamera, fullDetailPixels);
-            fleetView.Draw(network, blend, projection);
+            fleetView.Draw(network, blend, projection, exteriorActive || !windowCamera ? flightCamera : windowCamera,
+                overview, inventoryFont, (piloting || gunning) && !sight);
+            projectiles.DrawPeers(network);
             traffic.Draw(state.SectorTime, projection);
             displayedContacts.Update(state);
             patrolPresentation.Draw(state, network.IsRemoteClient ? blend : 1f, tickAlpha, mobShieldFade, projection);
@@ -1702,10 +1717,12 @@ namespace SpaceMMO
             hintsHud?.Update(hudVisible, prompt, piloting, gunning, sight, tacticalView, minimap != null && minimap.IsMapVisible);
             if ((!network.IsRemoteClient || network.Synced) && state.Weapons != null && state.Revision != syncedWeaponRevision)
                 SyncEquippedWeaponsVisuals(state.Weapons, state.Revision);
-            overview.Render(state, target, piloting || gunning, sight, gunning, displayedContacts, railguns);
+            bool peerSelected = fleetView.SelectedModel != null;
+            overview.Render(state, peerSelected ? 0 : target, piloting || gunning, sight, gunning, displayedContacts, railguns);
             minimap.ShowDefense(state, shipDefense);
             if (!network.IsRemoteClient || network.Synced) minimap.ShowLoot(state, inventoryFont);
-            Transform targetModel = target == 0 ? null : patrolPresentation.Model(target - 1);
+            Transform targetModel = peerSelected ? fleetView.SelectedModel : target == 0 ? null : patrolPresentation.Model(target - 1);
+            if (peerSelected) target = -1;
             targetIndicator.SetActive(target != 0 && targetModel != null);
             if (target != 0 && targetModel != null)
             {
@@ -1716,10 +1733,10 @@ namespace SpaceMMO
                     ? viewCam.transform.rotation * Quaternion.Euler(90f, 0f, 0f)
                     : Quaternion.identity;
                 targetIndicator.transform.SetPositionAndRotation(targetModel.position, ringRot);
-                targetIndicator.transform.localScale = Vector3.one * patrolPresentation.IndicatorScale(target - 1);
+                targetIndicator.transform.localScale = Vector3.one * (peerSelected ? fleetView.SelectedHull.visualRadius : patrolPresentation.IndicatorScale(target - 1));
             }
             bool expanded = overview.Preview.Expanded;
-            overview.Preview.Display(target, targetModel, overview.ContactName(target), inventoryFont, atStore || inventory.Open || menu.Open || sight || sectorMap?.Open == true);
+            overview.Preview.Display(target, targetModel, peerSelected ? fleetView.SelectedName : overview.ContactName(target), inventoryFont, atStore || inventory.Open || menu.Open || sight || sectorMap?.Open == true);
             if (gunning && expanded != overview.Preview.Expanded)
                 minimap.Layout(overview.Preview.Expanded && !sight, sight);
             for (int i = 0; i < leadMarkers.Length; i++)
@@ -1735,7 +1752,7 @@ namespace SpaceMMO
             if (piloting || gunning)
             {
                 Vector2 point = new Vector2(position.x, position.z);
-                minimap.ShowTarget(point, state, displayedContacts, gunning || sight, gunRange);
+                minimap.ShowTarget(point, state, displayedContacts, gunning || sight, gunRange, peerSelected);
                 minimap.ShowPatrolMarkers(patrolPresentation, state, gunning || sight);
                 bool showRoute = piloting && !state.OrbitActive && !hidePointerRoute;
                 minimap.ShowQueue(state, showRoute);

@@ -200,7 +200,7 @@ namespace SpaceMMO
             var credentials = EveUi.Rect(account, "Credentials", Vector2.zero, account.sizeDelta);
             var selection = EveUi.Rect(account, "Hangar", Vector2.zero, account.sizeDelta);
             var message = EveUi.Text(account, font, "", new Vector2(0, 144), new Vector2(284, 48), 13, EveUi.Accent);
-            var login = ServerFields.Create(credentials, font, 73, "Логин · латиница, цифры и _", 0, 262, "", 32);
+            var login = ServerFields.Create(credentials, font, 73, "Логин и ник · латиница, цифры и _", 0, 262, "", 32);
             var password = ServerFields.Create(credentials, font, 10, "Пароль · от 10 символов", 0, 262, "", 128);
             password.contentType = TMP_InputField.ContentType.Password;
             password.asteriskChar = '*';
@@ -249,6 +249,8 @@ namespace SpaceMMO
                         System.Net.HttpStatusCode.Unauthorized => "Неверный логин или пароль",
                         System.Net.HttpStatusCode.BadRequest => "Логин от 3 символов, пароль от 10",
                         (System.Net.HttpStatusCode)429 => "Слишком много попыток. Подождите",
+                        _ when e is System.OperationCanceledException => "Сервер не ответил. Проверьте VPN и адрес",
+                        _ when e is System.Net.Http.HttpRequestException => "Проверьте сеть и свежий код сервера",
                         _ => "Сервис аккаунтов недоступен"
                     };
                 }

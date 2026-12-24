@@ -45,6 +45,47 @@ namespace SpaceMMO
         private readonly AudioClip fallbackShotClip, missileClip;
         private readonly CombatAudio audio;
         private readonly ImpactVfx impacts;
+        private struct RemoteBolt
+        {
+            public Transform Model;
+            public PrototypeNetwork.PeerShot Shot;
+        }
+        private readonly RemoteBolt[] remote = new RemoteBolt[256];
+        private readonly Material remoteMaterial;
+        private int remoteCount;
+        private static readonly Color PeerColor = new Color(.3f, .95f, 1f);
+
+        public void DrawPeers(PrototypeNetwork network)
+        {
+            int count = network.PeerCount == 0 ? 0 : network.PeerShotCount;
+            for (int i = 0; i < Mathf.Max(count, remoteCount); i++)
+            {
+                ref var bolt = ref remote[i];
+                var previous = bolt.Shot;
+                var shot = i < count ? network.PeerShots[i] : default;
+                bool same = shot.Source == previous.Source && shot.Slot == previous.Slot && shot.Sequence == previous.Sequence;
+                if (!same && previous.Source != 0 && previous.Age + .08f >= previous.Duration && network.PeerCount > 0)
+                    impacts.Spawn(previous.End, .8f, PeerColor);
+                if (same) shot.Age = Mathf.Max(previous.Age + Time.deltaTime, shot.Age);
+                bolt.Shot = shot;
+                if (shot.Source == 0 || shot.Age >= shot.Duration)
+                {
+                    if (bolt.Model && bolt.Model.gameObject.activeSelf) bolt.Model.gameObject.SetActive(false);
+                    continue;
+                }
+                if (!bolt.Model)
+                {
+                    bolt.Model = Object.Instantiate(shell, shell.parent);
+                    ConfigureBolt(bolt.Model, remoteMaterial);
+                    ApplyBoltStyle(bolt.Model.GetComponentsInChildren<Renderer>(true),bolt.Model,PeerColor,1f);
+                }
+                if (!bolt.Model.gameObject.activeSelf) bolt.Model.gameObject.SetActive(true);
+                Vector3 delta = shot.End - shot.Start;
+                bolt.Model.SetPositionAndRotation(Vector3.Lerp(shot.Start,shot.End,shot.Age / shot.Duration),
+                    delta.sqrMagnitude > .0001f ? Quaternion.LookRotation(delta) : Quaternion.identity);
+            }
+            remoteCount = count;
+        }
         private readonly SmokePuff[] smokePool;
         private readonly Color enemyColor = new Color(1.0f, 0.42f, 0.18f, 1.0f);
         private int smokeCursor;
@@ -68,6 +109,7 @@ namespace SpaceMMO
             impacts = new ImpactVfx(parent, 28);
 
             var boltMat = CreateUnlitMaterial(Color.white);
+            remoteMaterial = boltMat;
             ConfigureBolt(shell, boltMat);
             shellRenderers = shell.GetComponentsInChildren<Renderer>(true);
 

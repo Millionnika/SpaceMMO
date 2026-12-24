@@ -1,6 +1,6 @@
 param([string]$PgBin = 'D:\PostgreSQL\18\bin',
       [string]$State = "$env:LOCALAPPDATA\SpaceMMO\Dev70",
-      [ValidateSet('Start','Stop','Backup','Restore','Server','StopServer','Import')][string]$Action='Start',
+      [ValidateSet('Start','Stop','Backup','Restore','Server','StopServer','Import','Api')][string]$Action='Start',
       [string]$Login,[string]$Profile,
       [string]$Backup, [string]$Listen='127.0.0.1', [int]$Port=7777,
       [string]$Player="$PSScriptRoot\..\SpaceMMO\Builds\Network70\SpaceMMO.exe")
@@ -29,7 +29,7 @@ if($Action -eq 'Server'){
     if($Listen -notmatch '^[0-9.]+$' -or $Port -lt 1 -or $Port -gt 65535){throw 'Invalid endpoint'}
     Invoke-RestMethod http://127.0.0.1:5087/health | Out-Null
     $argsServer="-batchmode -nographics -spaceServer -spaceListen $Listen -spacePort $Port -logFile `"$State\server.log`""
-    Start-Process -FilePath $Player -ArgumentList $argsServer -WindowStyle Hidden -PassThru | Select-Object Id,Path
+    Start-Process -FilePath $Player -ArgumentList $argsServer -WindowStyle Hidden -PassThru
     return
 }
 if($Action -eq 'Stop'){
@@ -46,8 +46,10 @@ if(!(Test-Path "$data\PG_VERSION")){
 }
 & $bin -D $data status *> $null
 if($LASTEXITCODE){
-    & $bin -D $data -l "$State\db.log" -o "-h 127.0.0.1 -p 55470" -w start
-    if($LASTEXITCODE){throw 'Database start failed'}
+    $startArgs='-D "{0}" -l "{1}\db.log" -o "-h 127.0.0.1 -p 55470" -w start' -f $data,$State
+    $control=Start-Process -FilePath $bin -ArgumentList $startArgs -WindowStyle Hidden -PassThru
+    $control.WaitForExit()
+    if($control.ExitCode){throw 'Database start failed'}
 }
 if($Action -in 'Backup','Restore'){
     $env:PGPASSWORD=$dbPassword
@@ -75,4 +77,9 @@ if($Action -eq 'Import'){
     exit $LASTEXITCODE
 }
 Set-Location $PSScriptRoot
+if($Action -eq 'Api'){
+    $app=Join-Path $PSScriptRoot 'bin\Debug\net10.0\GameService.exe'
+    Start-Process -FilePath $app -ArgumentList '--urls "http://127.0.0.1:5087;http://127.0.0.1:5088"' -WindowStyle Hidden -PassThru -RedirectStandardOutput "$State\api.log" -RedirectStandardError "$State\api-errors.log"
+    return
+}
 dotnet run --no-launch-profile --no-restore --urls http://127.0.0.1:5087

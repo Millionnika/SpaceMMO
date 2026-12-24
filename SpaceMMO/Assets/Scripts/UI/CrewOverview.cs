@@ -33,6 +33,21 @@ namespace SpaceMMO
         private TargetPortrait objectPortrait;
         private Image objectCard;
         private SectorPoint inspected;
+        private TargetPortrait peerPortrait;
+        private Image peerCard;
+        private PrototypeNetwork.PeerShip peer;
+
+        internal bool OnPeerCard(Vector2 cursor) => peerCard && peerCard.gameObject.activeSelf && Contains(peerCard,cursor);
+
+        internal void ShowPeer(PrototypeNetwork.PeerShip value, string nickname, Sprite icon)
+        {
+            if (value.Id != 0 && value.Id != peer.Id)
+            {
+                inspected = null;
+                peerPortrait.Set(nickname,icon);
+            }
+            peer = value;
+        }
         private RectTransform modulesStrip;
         private Image modulesBg;
         private Image[] modulesBorders;
@@ -158,6 +173,12 @@ namespace SpaceMMO
             objectCard.rectTransform.localScale = Vector3.one * .64f;
             objectPortrait = new TargetPortrait(objectCard,font,null);
             objectCard.gameObject.SetActive(false);
+            peerCard = new GameObject("Pilot portrait",typeof(RectTransform),typeof(Image)).GetComponent<Image>();
+            peerCard.transform.SetParent(objectCard.transform.parent,false);
+            peerPortrait = new TargetPortrait(peerCard,font,null,true);
+            peerCard.rectTransform.anchorMin = peerCard.rectTransform.anchorMax = Vector2.one;
+            peerCard.rectTransform.anchoredPosition = new Vector2(-292f,-64f);
+            peerCard.gameObject.SetActive(false);
         }
 
         private static void SetName(Image panel, string title, TMP_FontAsset font)
@@ -316,7 +337,7 @@ namespace SpaceMMO
 
             if (overviewPanel != null)
             {
-                bool showOverview = contacts.Count > 0 || inspected != null;
+                bool showOverview = contacts.Count > 0 || inspected != null || peer.Id != 0;
                 if (overviewPanel.gameObject.activeSelf != showOverview)
                     overviewPanel.gameObject.SetActive(showOverview);
             }
@@ -378,6 +399,13 @@ namespace SpaceMMO
             // Цели по горизонту (как в EVE): максимум 8 целей (4 верхний ряд + 4 нижний ряд).
             const int MaxLockedCards = 8;
             int card = 0;
+            peerCard.gameObject.SetActive(peer.Id != 0);
+            if (peer.Id != 0)
+            {
+                peerPortrait.Draw(Vector2.Distance(state.Position,peer.Position),true,peer.Shield,peer.Armor);
+                cardCount++;
+                card++;
+            }
             objectCard.gameObject.SetActive(inspected != null);
             if (inspected != null)
             {

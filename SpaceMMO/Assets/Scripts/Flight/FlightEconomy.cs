@@ -6,6 +6,7 @@ namespace SpaceMMO
     internal sealed partial class FlightAuthority
     {
         public PilotProfile Profile { get; private set; }
+        internal Unity.Collections.FixedString64Bytes Nickname;
         public void LoadProfile(PilotProfile profile)
         {
             Profile = profile;

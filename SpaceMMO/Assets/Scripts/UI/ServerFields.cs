@@ -14,7 +14,7 @@ namespace SpaceMMO
         public ServerFields(Transform parent, TMP_FontAsset font, PrototypeNetwork network, float y)
         {
             this.network = network;
-            ip = Create(parent, font, y, "IPv4 сервера", -39, 166, network.ServerAddress, 15);
+            ip = Create(parent, font, y, "IP или имя сервера", -39, 166, network.ServerAddress, 253);
             port = Create(parent, font, y, "Порт", 87, 72, network.ServerPort.ToString(), 5);
             port.characterValidation = TMP_InputField.CharacterValidation.Digit;
 
@@ -48,10 +48,78 @@ namespace SpaceMMO
             ip.interactable = port.interactable = enabled;
         }
 
-        public void Start(Action connect, bool host = false)
+        private bool resolving;
+
+        public async void Start(Action connect, bool host = false)
         {
-            error = network.ConfigureEndpoint(ip.text.Trim(), port.text.Trim(), host);
-            if (error == null) connect();
+            if (resolving) return;
+            string address = ip.text.Trim();
+#if UNITY_EDITOR_WIN
+            // The editor can reach its own server directly even when a VPN routes the public IP.
+            if (!host && address.Contains("#"))
+            {
+                var folder = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "SpaceMMO", "Dev70");
+                var invite = System.IO.Path.Combine(folder, "invite.txt");
+                var endpoint = System.IO.Path.Combine(folder, "endpoint.txt");
+                try
+                {
+                    if (System.IO.File.Exists(invite) && System.IO.File.Exists(endpoint) &&
+                        string.Equals(address, System.IO.File.ReadAllText(invite).Trim(), StringComparison.OrdinalIgnoreCase))
+                    {
+                        string local = System.IO.File.ReadAllText(endpoint).Trim();
+                        if (local.EndsWith(address.Substring(address.IndexOf('#')), StringComparison.OrdinalIgnoreCase))
+                            ip.text = address = local;
+                    }
+                }
+                catch (System.IO.IOException) { /* Use the entered address while the launcher updates its files. */ }
+                catch (UnauthorizedAccessException) { /* The local launcher belongs to another user. */ }
+            }
+#endif
+            int marker = address.IndexOf('#');
+            string pin = marker < 0 ? null : address.Substring(marker + 1);
+            if (pin != null && (pin.Length != 64 || !System.Text.RegularExpressions.Regex.IsMatch(pin, "^[0-9a-fA-F]+$")))
+            {
+                error = "Вставьте адрес целиком";
+                return;
+            }
+            if (marker >= 0) address = address.Substring(0, marker);
+            string resolved = address;
+            bool tailnet = !host && address.EndsWith(".ts.net", StringComparison.OrdinalIgnoreCase)
+                && Uri.CheckHostName(address) == UriHostNameType.Dns;
+            if (tailnet)
+            {
+                resolving = true;
+                error = "Поиск сервера…";
+                try
+                {
+                    var addresses = await System.Net.Dns.GetHostAddressesAsync(address);
+                    if (!ip || !ip.isActiveAndEnabled || ip.text.Trim() != address) return;
+                    resolved = Array.Find(addresses, IsTailnetAddress)?.ToString();
+                }
+                catch (System.Net.Sockets.SocketException) { resolved = null; }
+                finally { resolving = false; }
+                if (resolved == null)
+                {
+                    error = "Проверьте Tailscale и имя сервера";
+                    return;
+                }
+            }
+            error = network.ConfigureEndpoint(resolved, port.text.Trim(), host);
+            if (error != null) return;
+            PilotService.Configure(tailnet || pin != null ? $"https://{address}:8443" : null, pin);
+            if (tailnet || pin != null)
+            {
+                PlayerPrefs.SetString("SpaceMMO.ServerName", ip.text.Trim());
+                PlayerPrefs.Save();
+            }
+            connect();
+        }
+
+        private static bool IsTailnetAddress(System.Net.IPAddress ip)
+        {
+            var bytes = ip.GetAddressBytes();
+            return bytes.Length == 4 && bytes[0] == 100 && bytes[1] >= 64 && bytes[1] <= 127;
         }
     }
 }

@@ -9,8 +9,8 @@ namespace SpaceMMO
 {
     internal static class PilotService
     {
-        [Serializable] internal sealed class Login { public string ticket; public string[] hulls; }
-        [Serializable] internal sealed class Record { public string id, profile; public long revision; }
+        [Serializable] internal sealed class Login { public string ticket, certificate; public string[] hulls; }
+        [Serializable] internal sealed class Record { public string id, profile, nickname; public long revision; }
         [Serializable] private sealed class Credentials { public string login, password; }
         [Serializable] private sealed class Ticket { public string ticketId; }
         [Serializable] private sealed class Save { public string id, operation, profile; public long revision; }
@@ -26,7 +26,7 @@ namespace SpaceMMO
             using var request = new HttpRequestMessage(HttpMethod.Post, url);
             request.Content = new StringContent(json, Encoding.UTF8, "application/json");
             if (server) request.Headers.Add("X-Space-Server", Key);
-            using var response = await Http.SendAsync(request).ConfigureAwait(false);
+            using var response = await (server ? Http : accounts).SendAsync(request).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
                 throw new ServiceException(response.StatusCode);
             return await response.Content.ReadAsStringAsync().ConfigureAwait(false);
@@ -38,9 +38,32 @@ namespace SpaceMMO
             public ServiceException(HttpStatusCode code) : base("Account service HTTP " + (int)code) => Code = code;
         }
 
+        private static string AccountServer;
+        private static HttpClient accounts = Http;
+        internal static string Certificate { get; private set; }
+
+        internal static void Configure(string url, string pin)
+        {
+            if (accounts != Http) accounts.Dispose();
+            accounts = Http;
+            AccountServer = url;
+            Certificate = null;
+            if (pin == null) return;
+            var handler = new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false };
+            handler.ServerCertificateCustomValidationCallback = (_, cert, chain, errors) =>
+            {
+                if (cert == null || cert.NotAfter < DateTime.Now || cert.NotBefore > DateTime.Now) return false;
+                using var sha = System.Security.Cryptography.SHA256.Create();
+                var fingerprint = BitConverter.ToString(sha.ComputeHash(cert.RawData)).Replace("-", "");
+                if (!string.Equals(pin, fingerprint, StringComparison.OrdinalIgnoreCase)) return false;
+                return true;
+            };
+            accounts = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(10) };
+        }
+
         private static string AccountUrl(string action)
         {
-            var uri = new Uri(Service.TrimEnd('/') + "/account/" + action);
+            var uri = new Uri((AccountServer ?? Service).TrimEnd('/') + "/account/" + action);
             if (!uri.IsLoopback && uri.Scheme != "https") throw new InvalidOperationException("HTTPS required");
             return uri.AbsoluteUri;
         }
@@ -49,7 +72,11 @@ namespace SpaceMMO
         {
             string body = JsonUtility.ToJson(new Credentials { login = name, password = password });
             string result = await Post(AccountUrl(register ? "register" : "login"), body, false);
-            return JsonUtility.FromJson<Login>(result);
+            var login = JsonUtility.FromJson<Login>(result);
+            if (accounts != Http && string.IsNullOrEmpty(login.certificate))
+                throw new InvalidOperationException("Missing transport certificate");
+            Certificate = login.certificate;
+            return login;
         }
 
         public static Task Logout(string ticket) =>

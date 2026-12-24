@@ -4,6 +4,11 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading.RateLimiting;
 
+if (OperatingSystem.IsWindows() && args is ["--create-session"] && Console.IsOutputRedirected)
+{
+    InternetEndpoint.CreateSession();
+    return;
+}
 bool import = args is ["--import-pilot", _, _];
 var builder = WebApplication.CreateBuilder(import ? Array.Empty<string>() : args);
 var key = Environment.GetEnvironmentVariable("SPACE_SERVER_KEY");
@@ -14,6 +19,7 @@ await using (var schema = db.CreateCommand("""
     CREATE TABLE IF NOT EXISTS pilots(
       id uuid PRIMARY KEY, login text UNIQUE NOT NULL, password_hash text NOT NULL,
       profile jsonb, revision bigint NOT NULL DEFAULT 0, last_write uuid);
+    ALTER TABLE pilots ADD COLUMN IF NOT EXISTS nickname text;
     CREATE TABLE IF NOT EXISTS tickets(
       id uuid PRIMARY KEY, pilot uuid NOT NULL REFERENCES pilots(id), expires timestamptz NOT NULL);
     CREATE INDEX IF NOT EXISTS tickets_expiry ON tickets(expires);
@@ -54,6 +60,8 @@ if (import)
     return;
 }
 
+builder.Logging.ClearProviders().AddConsole();
+if (OperatingSystem.IsWindows()) InternetEndpoint.Configure(builder);
 builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 1024 * 1024);
 builder.Services.AddRateLimiter(o => {
     o.RejectionStatusCode = 429;
@@ -72,10 +80,11 @@ app.MapPost("/account/{action}", async Task<IResult> (string action, Credentials
     string name = input.Login.ToLowerInvariant();
     if (action == "register")
     {
-        await using var create = db.CreateCommand("INSERT INTO pilots(id,login,password_hash) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING");
+        await using var create = db.CreateCommand("INSERT INTO pilots(id,login,password_hash,nickname) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING");
         create.Parameters.AddWithValue(Guid.NewGuid());
         create.Parameters.AddWithValue(name);
         create.Parameters.AddWithValue(hasher.HashPassword(name,input.Password));
+        create.Parameters.AddWithValue(input.Login);
         if (await create.ExecuteNonQueryAsync() == 0) return Results.Conflict();
     }
     await using var cmd = db.CreateCommand("SELECT id,password_hash,profile::text FROM pilots WHERE login=$1");
@@ -93,6 +102,13 @@ app.MapPost("/account/{action}", async Task<IResult> (string action, Credentials
             hulls = doc.RootElement.GetProperty("ships").EnumerateArray().Select(x=>x.GetProperty("hull").GetString()!).ToArray();
         }
     }
+    if (action == "login")
+    {
+        await using var adopt = db.CreateCommand("UPDATE pilots SET nickname=$1 WHERE id=$2 AND nickname IS NULL");
+        adopt.Parameters.AddWithValue(input.Login);
+        adopt.Parameters.AddWithValue(id);
+        await adopt.ExecuteNonQueryAsync();
+    }
     var ticket = Guid.NewGuid();
     await using var issue = db.CreateCommand("""
         WITH expired AS (DELETE FROM tickets WHERE expires <= now())
@@ -101,7 +117,7 @@ app.MapPost("/account/{action}", async Task<IResult> (string action, Credentials
     issue.Parameters.AddWithValue(ticket);
     issue.Parameters.AddWithValue(id);
     await issue.ExecuteNonQueryAsync();
-    return Results.Ok(new {ticket,hulls});
+    return Results.Ok(new {ticket,hulls,certificate=Environment.GetEnvironmentVariable("SPACE_CA_PEM")});
 }).RequireRateLimiting("login");
 
 app.MapPost("/account/logout", async (Ticket t) => {
@@ -113,19 +129,19 @@ app.MapPost("/account/logout", async (Ticket t) => {
 
 var server = app.MapGroup("/internal").AddEndpointFilter(async (ctx,next) => {
     var http = ctx.HttpContext;
-    if (http.Connection.RemoteIpAddress is not {} ip || !System.Net.IPAddress.IsLoopback(ip)
+    if (http.Connection.LocalPort != 5087 || http.Connection.RemoteIpAddress is not {} ip || !System.Net.IPAddress.IsLoopback(ip)
         || http.Request.Headers["X-Space-Server"] != key) return Results.Unauthorized();
     return await next(ctx);
 });
 server.MapPost("/redeem", async Task<IResult> (Ticket t) => {
     await using var cmd = db.CreateCommand("""
         DELETE FROM tickets t USING pilots p WHERE t.id=$1 AND t.pilot=p.id AND t.expires>now()
-        RETURNING p.id,p.profile::text,p.revision
+        RETURNING p.id,p.profile::text,p.revision,COALESCE(p.nickname,p.login)
         """);
     cmd.Parameters.AddWithValue(t.TicketId);
     await using var r = await cmd.ExecuteReaderAsync();
     if (!await r.ReadAsync()) return Results.Unauthorized();
-    return Results.Ok(new { id=r.GetGuid(0), profile=r.IsDBNull(1)?"":r.GetString(1), revision=r.GetInt64(2) });
+    return Results.Ok(new { id=r.GetGuid(0), profile=r.IsDBNull(1)?"":r.GetString(1), revision=r.GetInt64(2), nickname=r.GetString(3) });
 });
 server.MapPost("/save", async Task<IResult> (Save save) => {
     await using var cmd=db.CreateCommand("""

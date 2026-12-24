@@ -18,7 +18,7 @@ namespace SpaceMMO
             return Sprite.Create(texture,new Rect(0,0,texture.width,texture.height),Vector2.one*.5f,100,0,SpriteMeshType.FullRect);
         }
 
-        public TargetPortrait(Image root, TMP_FontAsset font, TMP_Text assigned)
+        public TargetPortrait(Image root, TMP_FontAsset font, TMP_Text assigned, bool showDefense = false)
         {
             if (!disc)
             {
@@ -34,14 +34,15 @@ namespace SpaceMMO
             frame = Layer(root.transform,disc,76,Color.black);
             frame.rectTransform.anchoredPosition = new Vector2(0,18);
             Layer(frame.transform,disc,73,new Color32(9,20,30,248));
-            if (assigned)
+            showDefense |= assigned != null;
+            if (showDefense)
             {
                 shield = Gauge(70,new Color32(67,214,255,255));
                 armor = Gauge(61,new Color32(255,161,67,255));
             }
-            var mask = Layer(frame.transform,disc,assigned ? 49 : 68,Color.white);
+            var mask = Layer(frame.transform,disc,showDefense ? 49 : 68,Color.white);
             mask.gameObject.AddComponent<Mask>().showMaskGraphic=false;
-            picture = Layer(mask.transform,fallback,assigned ? 49 : 68,Color.white);
+            picture = Layer(mask.transform,fallback,showDefense ? 49 : 68,Color.white);
             var plate = new GameObject("Caption Bg", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
             plate.transform.SetParent(root.transform, false);
             plate.rectTransform.anchoredPosition = new Vector2(0, -40);
