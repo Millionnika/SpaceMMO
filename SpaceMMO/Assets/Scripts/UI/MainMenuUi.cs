@@ -11,6 +11,8 @@ namespace SpaceMMO
     /// </summary>
     public sealed class MainMenuUi : IDisposable
     {
+        private Action updateLogin;
+        private readonly PrototypeNetwork onlineNetwork;
         private enum Page { Root, Multiplayer, Settings }
 
         private readonly GameObject root;
@@ -168,13 +170,22 @@ namespace SpaceMMO
             continueBtn.SetClickHandler(() => { if (canContinue) onContinue?.Invoke(); });
             playBtn.SetClickHandler(onPlay);
             hangarBtn.SetClickHandler(onHangar);
-            mpBtn.SetClickHandler(() => ShowPage(Page.Multiplayer));
+            onlineNetwork = network;
+            mpBtn.SetText("ОНЛАЙН");
+            mpBtn.ApplyStyle();
+            var local = rootPage.transform.Find("Btn Local")?.GetComponent<HudButton>()
+                ?? CreateBtn(rootPage.transform, "Btn Local", new Vector2(0, -62),
+                new Vector2(266, 40), "ЛОКАЛЬНЫЙ СЕРВЕР", HudButtonVariant.Standard, font);
+            local.SetClickHandler(() => ShowPage(Page.Multiplayer));
+            ((RectTransform)settingsBtn.transform).anchoredPosition = new Vector2(0, -110);
+            ((RectTransform)quitBtn.transform).anchoredPosition = new Vector2(0, -158);
+            crewBtn.gameObject.SetActive(false);
             settingsBtn.SetClickHandler(() => { RefreshSettings(); ShowPage(Page.Settings); });
             quitBtn.SetClickHandler(onQuit);
 
             if (network != null)
             {
-                serverFields = new ServerFields(mpPage.transform, font, network, 94);
+                serverFields = new ServerFields(mpPage.transform, font, network, 94, localMode: true);
                 mpStatus.rectTransform.anchoredPosition = new Vector2(0, 149);
 
 
@@ -199,9 +210,10 @@ namespace SpaceMMO
             var account = EveUi.Rect(mpPage.transform.parent, "Account", Vector2.zero, new Vector2(310, 412));
             var credentials = EveUi.Rect(account, "Credentials", Vector2.zero, account.sizeDelta);
             var selection = EveUi.Rect(account, "Hangar", Vector2.zero, account.sizeDelta);
-            var message = EveUi.Text(account, font, "", new Vector2(0, 144), new Vector2(284, 48), 13, EveUi.Accent);
-            var login = ServerFields.Create(credentials, font, 73, "Логин и ник · латиница, цифры и _", 0, 262, "", 32);
-            var password = ServerFields.Create(credentials, font, 10, "Пароль · от 10 символов", 0, 262, "", 128);
+            var message = EveUi.Text(account, font, "", new Vector2(0, -53), new Vector2(292, 32), 12, EveUi.Accent);
+            var online = new ServerFields(credentials, font, onlineNetwork, 125);
+            var login = ServerFields.Create(credentials, font, 70, "Логин и ник · латиница, цифры и _", 0, 262, "", 32);
+            var password = ServerFields.Create(credentials, font, 15, "Пароль · от 5 символов", 0, 262, "", 128);
             password.contentType = TMP_InputField.ContentType.Password;
             password.asteriskChar = '*';
             var shipName = EveUi.Text(selection, font, "", new Vector2(0, 75), new Vector2(270, 44), 18, Color.white);
@@ -212,9 +224,47 @@ namespace SpaceMMO
 
             void Button(Transform parent, string title, float y, Action click, bool accent = false)
             {
-                CreateBtn(parent, title, new Vector2(0, y), new Vector2(266, 42), title,
+                CreateBtn(parent, title, new Vector2(0, y), new Vector2(266, 36), title,
                     accent ? HudButtonVariant.Accent : HudButtonVariant.Standard, font).SetClickHandler(click);
             }
+            bool remember = false;
+            var check = CreateBtn(credentials, "Remember", new Vector2(0, -20), new Vector2(262, 28),
+                "", HudButtonVariant.Standard, font);
+            void RefreshCheck()
+            {
+                check.SetText((remember ? "[x] " : "[  ] ") + "Запомнить логин и пароль");
+                check.ApplyStyle();
+            }
+            void Restore()
+            {
+                remember = SavedLogin.Read(online.LoginKey, out var user, out var secret);
+                login.text = user;
+                password.text = secret;
+                message.text = "";
+                RefreshCheck();
+            }
+            online.EndpointChanged += Restore;
+            check.SetClickHandler(() =>
+            {
+                if (busy) return;
+                if (remember && !SavedLogin.Forget(online.LoginKey))
+                {
+                    message.text = "Не удалось удалить сохранённый пароль";
+                    return;
+                }
+                remember = !remember;
+                RefreshCheck();
+            });
+            updateLogin = () =>
+            {
+                if (!credentials.gameObject.activeInHierarchy || busy) return;
+                var error = online.Status(null);
+                if (error != null) message.text = error;
+                if (UnityEngine.InputSystem.Keyboard.current?.tabKey.wasPressedThisFrame != true) return;
+                var next = login.isFocused ? password : login;
+                next.Select();
+                next.ActivateInputField();
+            };
             void Pick(int delta)
             {
                 index = (index + delta) % choices.Length;
@@ -228,14 +278,20 @@ namespace SpaceMMO
                 message.text = "Подключение…";
                 try
                 {
-                    var job = PilotService.Authenticate(login.text.Trim(), password.text, register);
+                    online.SetEnabled(false);
+                    login.interactable = password.interactable = false;
+                    var user = login.text.Trim();
+                    var secret = password.text;
+                    var job = PilotService.Authenticate(user, secret, register);
                     password.text = "";
                     session = await job;
                     if (!account) return;
                     choices = session.hulls.Length == 0 ? new[] { hulls[0] } :
                         Array.FindAll(hulls, h => Array.IndexOf(session.hulls, h.id) >= 0);
                     if (choices.Length == 0) { message.text = "Обновите клиент игры"; return; }
-                    message.text = "СЕРВЕРНЫЙ АНГАР";
+                    message.rectTransform.anchoredPosition = new Vector2(0, 135);
+                    message.text = remember && !SavedLogin.Save(online.LoginKey, user, secret)
+                        ? "Вход выполнен. Пароль не сохранён" : "СЕРВЕРНЫЙ АНГАР";
                     credentials.gameObject.SetActive(false);
                     selection.gameObject.SetActive(true);
                     index = 0;
@@ -247,25 +303,33 @@ namespace SpaceMMO
                     {
                         System.Net.HttpStatusCode.Conflict => "Логин занят",
                         System.Net.HttpStatusCode.Unauthorized => "Неверный логин или пароль",
-                        System.Net.HttpStatusCode.BadRequest => "Логин от 3 символов, пароль от 10",
+                        System.Net.HttpStatusCode.BadRequest => "Логин от 3 символов, пароль от 5",
                         (System.Net.HttpStatusCode)429 => "Слишком много попыток. Подождите",
                         _ when e is System.OperationCanceledException => "Сервер не ответил. Проверьте VPN и адрес",
                         _ when e is System.Net.Http.HttpRequestException => "Проверьте сеть и свежий код сервера",
                         _ => "Сервис аккаунтов недоступен"
                     };
                 }
-                finally { busy = false; }
+                finally
+                {
+                    busy = false;
+                    if (account)
+                    {
+                        online.SetEnabled(true);
+                        login.interactable = password.interactable = true;
+                    }
+                }
             }
-            Button(credentials, "ВОЙТИ", -42, () => SignIn(false), true);
-            Button(credentials, "РЕГИСТРАЦИЯ", -94, () => SignIn(true));
+            Button(credentials, "ВОЙТИ", -89, () => { if (!busy) online.Start(() => SignIn(false)); }, true);
+            Button(credentials, "РЕГИСТРАЦИЯ", -133, () => { if (!busy) online.Start(() => SignIn(true)); });
             Button(selection, "СЛЕДУЮЩИЙ КОРАБЛЬ", 12, () => Pick(1));
             Button(selection, "ВЫЛЕТЕТЬ", -46, () => launch(choices[index], Guid.Parse(session.ticket)), true);
-            Button(account, "НАЗАД / ВЫЙТИ", -150, async () =>
+            Button(account, "НАЗАД / ВЫЙТИ", -177, async () =>
             {
                 if (busy) return;
                 password.text = "";
                 account.gameObject.SetActive(false);
-                mpPage.SetActive(true);
+                ShowPage(Page.Root);
                 if (session == null) return;
                 string ticket = session.ticket;
                 session = null;
@@ -279,14 +343,15 @@ namespace SpaceMMO
             ((RectTransform)mpBackBtn.transform).anchoredPosition = new Vector2(0, -148);
             joinBtn.SetText("ВОЙТИ НА ЛОКАЛЬНЫЙ ХОСТ");
             joinBtn.ApplyStyle();
-            Button(mpPage.transform, "СЕРВЕР · ВХОД / РЕГИСТРАЦИЯ", 44, () => serverFields.Start(() =>
+            mpBtn.SetClickHandler(() =>
             {
-                mpPage.SetActive(false);
+                rootPage.SetActive(false);
                 account.gameObject.SetActive(true);
                 selection.gameObject.SetActive(false);
                 credentials.gameObject.SetActive(true);
-                message.text = "АККАУНТ ПИЛОТА";
-            }), true);
+                message.rectTransform.anchoredPosition = new Vector2(0, -53);
+                Restore();
+            });
         }
 
         private static RectTransform CreatePanel(Transform parent, string name, Vector2 pos, Vector2 size, string title, float hdrH, TMP_FontAsset font)
@@ -394,6 +459,7 @@ namespace SpaceMMO
         public void Tick(string status)
         {
             if (!Open) return;
+            updateLogin?.Invoke();
             if (serverFields != null) status = serverFields.Status(status);
             if (mpStatus != null && mpStatus.text != status) mpStatus.text = status;
             if (previewModel != null) previewModel.Rotate(0f, 18f * Time.unscaledDeltaTime, 0f, Space.World);

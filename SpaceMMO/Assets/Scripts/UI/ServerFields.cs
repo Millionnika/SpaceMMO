@@ -9,17 +9,23 @@ namespace SpaceMMO
     {
         private readonly TMP_InputField ip, port;
         private readonly PrototypeNetwork network;
+        private readonly bool localMode;
         private string error;
+        public string LoginKey => "SpaceMMO/" + ip.text.Trim().ToLowerInvariant() + ":" + port.text;
+        public event Action EndpointChanged;
 
-        public ServerFields(Transform parent, TMP_FontAsset font, PrototypeNetwork network, float y)
+        public ServerFields(Transform parent, TMP_FontAsset font, PrototypeNetwork network, float y, bool localMode = false)
         {
             this.network = network;
-            ip = Create(parent, font, y, "IP или имя сервера", -39, 166, network.ServerAddress, 253);
-            port = Create(parent, font, y, "Порт", 87, 72, network.ServerPort.ToString(), 5);
+            this.localMode = localMode;
+            string initialAddress = localMode ? PlayerPrefs.GetString("SpaceMMO.LocalAddress", "127.0.0.1") : network.ServerAddress;
+            string initialPort = localMode ? PlayerPrefs.GetString("SpaceMMO.LocalPort", "7777") : PlayerPrefs.GetString("SpaceMMO.OnlinePort", network.ServerPort.ToString());
+            ip = Create(parent, font, y, "IP или имя сервера", -39, 166, initialAddress, 253);
+            port = Create(parent, font, y, "Порт", 87, 72, initialPort, 5);
             port.characterValidation = TMP_InputField.CharacterValidation.Digit;
 
-            ip.onValueChanged.AddListener(_ => error = null);
-            port.onValueChanged.AddListener(_ => error = null);
+            ip.onValueChanged.AddListener(_ => { error = null; EndpointChanged?.Invoke(); });
+            port.onValueChanged.AddListener(_ => { error = null; EndpointChanged?.Invoke(); });
         }
 
         public static TMP_InputField Create(Transform parent, TMP_FontAsset font, float y, string title, float x, float width, string initial, int limit)
@@ -69,7 +75,7 @@ namespace SpaceMMO
                     {
                         string local = System.IO.File.ReadAllText(endpoint).Trim();
                         if (local.EndsWith(address.Substring(address.IndexOf('#')), StringComparison.OrdinalIgnoreCase))
-                            ip.text = address = local;
+                            address = local;
                     }
                 }
                 catch (System.IO.IOException) { /* Use the entered address while the launcher updates its files. */ }
@@ -94,7 +100,7 @@ namespace SpaceMMO
                 try
                 {
                     var addresses = await System.Net.Dns.GetHostAddressesAsync(address);
-                    if (!ip || !ip.isActiveAndEnabled || ip.text.Trim() != address) return;
+                    if (!ip || !ip.isActiveAndEnabled || ip.text.Trim().Split('#')[0] != address) return;
                     resolved = Array.Find(addresses, IsTailnetAddress)?.ToString();
                 }
                 catch (System.Net.Sockets.SocketException) { resolved = null; }
@@ -105,12 +111,24 @@ namespace SpaceMMO
                     return;
                 }
             }
+            string previousAddress = localMode ? network.ServerAddress : null;
+            string previousPort = localMode ? network.ServerPort.ToString() : null;
             error = network.ConfigureEndpoint(resolved, port.text.Trim(), host);
             if (error != null) return;
             PilotService.Configure(tailnet || pin != null ? $"https://{address}:8443" : null, pin);
-            if (tailnet || pin != null)
+            if (localMode)
             {
-                PlayerPrefs.SetString("SpaceMMO.ServerName", ip.text.Trim());
+                PlayerPrefs.SetString("SpaceMMO.ServerName", previousAddress);
+                if (!PlayerPrefs.HasKey("SpaceMMO.OnlinePort"))
+                    PlayerPrefs.SetString("SpaceMMO.OnlinePort", previousPort);
+                PlayerPrefs.SetString("SpaceMMO.LocalAddress", ip.text.Trim());
+                PlayerPrefs.SetString("SpaceMMO.LocalPort", port.text);
+                PlayerPrefs.Save();
+            }
+            else
+            {
+                PlayerPrefs.SetString("SpaceMMO.OnlinePort", port.text);
+                if (tailnet || pin != null) PlayerPrefs.SetString("SpaceMMO.ServerName", ip.text.Trim());
                 PlayerPrefs.Save();
             }
             connect();

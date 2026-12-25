@@ -75,7 +75,7 @@ var hasher = new PasswordHasher<string>();
 app.MapGet("/health", () => Results.Ok());
 app.MapPost("/account/{action}", async Task<IResult> (string action, Credentials input) => {
     if (action is not ("register" or "login") || input.Login is null ||
-        !Regex.IsMatch(input.Login, @"\A[a-zA-Z0-9_]{3,32}\z") || input.Password?.Length is not (>= 10 and <= 128))
+        !Regex.IsMatch(input.Login, @"\A[a-zA-Z0-9_]{3,32}\z") || input.Password?.Length is not (>= 5 and <= 128))
         return Results.BadRequest();
     string name = input.Login.ToLowerInvariant();
     if (action == "register")
