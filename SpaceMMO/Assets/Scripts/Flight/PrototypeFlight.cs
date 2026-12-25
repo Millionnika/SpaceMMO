@@ -1340,10 +1340,10 @@ namespace SpaceMMO
             {
                 // Repeat short taps across several network ticks.
                 if (keyboard.xKey.isPressed) centerUntil = Time.unscaledTime + .15f;
-                else if (keyboard.qKey.isPressed || keyboard.cKey.isPressed) centerUntil = 0f;
+                else if (keyboard.zKey.isPressed || keyboard.cKey.isPressed) centerUntil = 0f;
                 if (Time.unscaledTime < centerUntil) height = HeightCommand.Center;
-                else if (keyboard.qKey.isPressed != keyboard.cKey.isPressed)
-                    height = keyboard.qKey.isPressed ? HeightCommand.Up : HeightCommand.Down;
+                else if (keyboard.zKey.isPressed != keyboard.cKey.isPressed)
+                    height = keyboard.zKey.isPressed ? HeightCommand.Up : HeightCommand.Down;
             }
 
             if (usePointer || captureChanged || mouse == null || docked)

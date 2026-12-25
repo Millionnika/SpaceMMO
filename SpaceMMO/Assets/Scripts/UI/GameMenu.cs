@@ -55,7 +55,7 @@ namespace SpaceMMO
             EveUi.Text(infoBox, font,
                 "<color=#63ECD7>WASD</color>  — тяга и стрейф / ходьба по мостику\n" +
                 "<color=#63ECD7>Мышь / ЛКМ</color>  — курс (изометрия) или поворот (кабина)\n" +
-                "<color=#63ECD7>Q / C</color>  — подъём и снижение в коридоре ±250 м\n" +
+                "<color=#63ECD7>Z / C</color>  — подъём и снижение в коридоре ±250 м\n" +
                 "<color=#63ECD7>X</color>  — выровнять нос в горизонт\n" +
                 "<color=#63ECD7>E</color>  — сесть за пульт / встать с кресла\n" +
                 "<color=#63ECD7>V</color>  — переключить кабина / изометрия\n" +
