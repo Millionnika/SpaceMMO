@@ -1614,11 +1614,6 @@ namespace SpaceMMO
         private void NavigateSelected(FlightSnapshot state, bool orbit)
         {
             if (state.Docked) return;
-            if (orbit && state.OrbitActive && overview.Inspected == null && fleetView.SelectedId == 0)
-            {
-                network.SetOrbit(false);
-                return;
-            }
             if (fleetView.SelectedId != 0)
                 network.Navigate(NavigationTarget.Player, fleetView.SelectedId, orbit);
             else if (overview.Inspected is { } point)
@@ -1626,10 +1621,7 @@ namespace SpaceMMO
                 if (point.IsStructure) network.Navigate(NavigationTarget.Structure, (uint)sector.points.IndexOf(point), orbit);
             }
             else if (state.PilotTargetId != 0)
-            {
-                if (orbit) network.SetOrbit(true);
-                else network.Navigate(NavigationTarget.Mob, state.PilotTargetId, false);
-            }
+                network.Navigate(NavigationTarget.Mob, state.PilotTargetId, orbit);
         }
 
         private void ToggleFire(FlightSnapshot state)

@@ -50,6 +50,7 @@ namespace SpaceMMO
         private Vector2 NavigateToContact()
         {
             Vector2 point;
+            Vector2 velocity = Vector2.zero;
             float clearance = 3f;
             if (navigation == NavigationTarget.Structure)
             {
@@ -62,10 +63,16 @@ namespace SpaceMMO
             }
             else if (navigation == NavigationTarget.Mob && sector.TryGetLiving(navigationId, out var mob)
                 && InOverview(mob.Orbit.Position))
+            {
                 point = mob.Orbit.Position;
+                velocity = (mob.Orbit.PredictPosition(.2f) - point) * 5f;
+            }
             else if (followedShip != null && followedShip.ShipId == navigationId && followedShip.Layout == layout
                 && InOverview(followedShip.Ship.Position) && StillConnected())
+            {
                 point = followedShip.Ship.Position;
+                velocity = followedShip.Ship.Velocity;
+            }
             else
             {
                 OrbitActive = false;
@@ -86,11 +93,21 @@ namespace SpaceMMO
                 return inward * Mathf.Min(Ship.MaxSpeed, remaining * 1.4f);
             }
 
-            float radiusGoal = Mathf.Max(clearance, OrbitDistance);
-            if (distance > radiusGoal * 1.4f) return inward * Ship.MaxSpeed;
+            return SteerOrbit(point, velocity, Mathf.Max(clearance, OrbitDistance));
+        }
+
+        private Vector2 SteerOrbit(Vector2 center, Vector2 velocity, float radius)
+        {
+            Vector2 offset = center - Ship.Position;
+            float distance = offset.magnitude;
+            Vector2 inward = distance > .001f ? offset / distance : Vector2.up;
             Vector2 tangent = new Vector2(-inward.y, inward.x);
-            return (tangent + inward * ((distance - radiusGoal) * 3f / radiusGoal)).normalized
-                * Mathf.Min(Ship.MaxSpeed, radiusGoal * .65f);
+            float error = (distance - radius) / radius;
+            float tangentSpeed = Mathf.Min(Ship.MaxSpeed, radius * .65f);
+            float radialSpeed = Mathf.Clamp(error * tangentSpeed * 3f, -Ship.MaxSpeed, Ship.MaxSpeed);
+            float entry = 1f - Mathf.InverseLerp(.15f, .9f, error);
+            return Vector2.ClampMagnitude(velocity + inward * radialSpeed + tangent * (tangentSpeed * entry),
+                Ship.MaxSpeed);
         }
 
         private bool StillConnected()

@@ -489,7 +489,7 @@ namespace SpaceMMO
                 return;
 
             OrbitPreset = preset;
-            SetOrbit(player, true);
+            if (!OrbitActive) SetOrbit(player, true);
         }
 
         public void Step(float deltaTime) => StepFleet(deltaTime, solo);
@@ -543,10 +543,9 @@ namespace SpaceMMO
                 orbitVelocity = NavigateToContact();
             else if (OrbitActive && sector.TryGetLiving(PilotTarget, out var tracked))
             {
-                Vector2 toOrbit = tracked.Orbit.Position - Ship.Position;
-                orbitVelocity = toOrbit.sqrMagnitude > OrbitDistance * OrbitDistance * 1.55f
-                    ? toOrbit.normalized * Ship.MaxSpeed
-                    : tracked.Orbit.Steer(Ship.Position, OrbitDistance);
+                Vector2 center = tracked.Orbit.Position;
+                Vector2 velocity = (tracked.Orbit.PredictPosition(.2f) - center) * 5f;
+                orbitVelocity = SteerOrbit(center, velocity, Mathf.Max(3f, OrbitDistance));
             }
             if (orbitVelocity.HasValue && orbitVelocity.Value.sqrMagnitude > 0.001f)
             {

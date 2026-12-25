@@ -141,18 +141,27 @@ namespace SpaceMMO
         internal void Display(int target, Transform model, string title, TMP_FontAsset font, bool blocked)
         {
             if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
-            bool visible = target != 0 && model != null && !blocked && gameObject.activeInHierarchy;
+            bool showPanel = !blocked && gameObject.activeInHierarchy;
+            bool hasTarget = showPanel && target != 0 && model != null;
+            panel.gameObject.SetActive(showPanel);
             if (view != null) view.enabled = false;
-            if (!visible)
+            for (int i = 0; i < panel.childCount; i++)
+            {
+                var child = panel.GetChild(i);
+                // Keep the frame visible while hiding the target and its controls.
+                if (child.name is not ("Top" or "Bottom" or "Left" or "Right") &&
+                    child.gameObject.activeSelf != hasTarget)
+                    child.gameObject.SetActive(hasTarget);
+            }
+            if (!hasTarget)
             {
                 dragging = false;
-                if (target == 0 && current != 0)
+                if (current != 0)
                 {
                     current = 0;
                     lastSourceModel = null;
                     if (isolatedModel != null) Destroy(isolatedModel.gameObject);
                     isolatedModel = null;
-                    panel.gameObject.SetActive(false);
                     Resize(false);
                 }
                 return;
