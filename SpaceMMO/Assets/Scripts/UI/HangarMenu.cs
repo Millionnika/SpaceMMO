@@ -118,7 +118,7 @@ namespace SpaceMMO
             number.text = $"Корабль {index + 1} из {owned.Length}";
             string weap = h.startingWeapons != null && h.startingWeapons.Length > 0 && h.startingWeapons[0] != null && h.startingWeapons[0].weapon != null && h.startingWeapons[0].weapon.kind == WeaponKind.Missile
                 ? "Ракеты (залп)" : "Рельсотроны";
-            stats.text = $"Броня / Щит<pos=190>{h.armor} / {h.shield + baseShield}\nСкорость<pos=190>{h.maxSpeed:0.0} км/с\nВооружение<pos=190>{weap}\nСлоты оружия<pos=190>{h.weaponSlots}\nТрюм<pos=190>{h.cargoCapacity}";
+            stats.text = $"Броня / Щит<pos=190>{h.armor} / {h.shield + baseShield}\nСкорость<pos=190>{h.maxSpeed * SpaceUnits.Metres:0.#} м/с\nВооружение<pos=190>{weap}\nСлоты оружия<pos=190>{h.weaponSlots}\nТрюм<pos=190>{h.cargoCapacity}";
             prev.gameObject.SetActive(owned.Length > 1);
             next.gameObject.SetActive(owned.Length > 1);
             if (model != null) Object.Destroy(model.gameObject);

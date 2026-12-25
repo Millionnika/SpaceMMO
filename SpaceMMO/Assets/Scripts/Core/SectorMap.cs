@@ -98,7 +98,7 @@ namespace SpaceMMO
             Box(ship, new Vector2(0, 10), new Vector2(4, 6), Color.white);
             hint = Label(root, new Vector2(0, -378), 1120, 18, "", Color.white);
             Label(root, new Vector2(0, -417), 1180, 16,
-                $"<color=#45EDE6>Корабль</color>      <color=#FF6641>Противники</color>      {size.x} × {size.y} км      Колесо: масштаб      ПКМ/СКМ: сдвиг      R: сброс      M/Esc: закрыть", Color.white);
+                $"<color=#45EDE6>Корабль</color>      <color=#FF6641>Противники</color>      {size.x * SpaceUnits.Kilometres:0.##} × {size.y * SpaceUnits.Kilometres:0.##} км      Колесо: масштаб      ПКМ/СКМ: сдвиг      R: сброс      M/Esc: закрыть", Color.white);
         }
 
         public void Show() => root.gameObject.SetActive(true);
@@ -200,9 +200,12 @@ namespace SpaceMMO
                 badge.anchoredPosition = next;
                 previous = next;
             }
-            status.SetText(state.RouteActive ? "Маршрут   {0} / {1}     Осталось   {2:0} км" :
-                state.HasDestination ? "Пауза    {0} / {1}     Осталось   {2:0} км" : "Маршрут не задан",
-                state.WaypointCount, lines.Length, total / scale);
+            float metres = Mathf.Round(total / scale * SpaceUnits.Metres);
+            if (!state.HasDestination && !state.RouteActive) status.SetText("Маршрут не задан");
+            else status.SetText(state.RouteActive
+                ? (metres < 1000 ? "Маршрут   {0} / {1}     Осталось   {2} м" : "Маршрут   {0} / {1}     Осталось   {2:1} км")
+                : (metres < 1000 ? "Пауза   {0} / {1}     Осталось   {2} м" : "Пауза   {0} / {1}     Осталось   {2:1} км"),
+                state.WaypointCount, lines.Length, metres < 1000 ? metres : metres / 1000f);
             hint.text = state.Docked ? "Для прокладки маршрута отстыкуйтесь" :
                 !helm ? "Прокладывать маршрут можно за штурвалом или во вкладке навигации капитана" :
                 state.WaypointCount == lines.Length ? "Достигнут лимит точек. ЛКМ начнёт новый маршрут" :

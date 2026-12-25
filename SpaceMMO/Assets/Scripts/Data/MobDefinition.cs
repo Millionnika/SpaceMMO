@@ -52,7 +52,7 @@ namespace SpaceMMO
         [Header("Масштаб")]
         [Tooltip("Класс размера для визуала и баланса.")]
         public SpaceScaleClass scaleClass = SpaceScaleClass.Drone;
-        [Tooltip("Радиус визуальной модели в км. 0 — использовать стандартный радиус прототипа.")]
+        [Tooltip("Радиус визуальной модели в единицах Unity (100 м). 0 — использовать стандартный радиус прототипа.")]
         [Min(0)] public float visualRadius = .6f;
         public string faction;
         [Min(1)] public int level = 1;

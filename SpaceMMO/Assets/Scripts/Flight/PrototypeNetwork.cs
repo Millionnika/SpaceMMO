@@ -13,7 +13,7 @@ namespace SpaceMMO
         private const string SnapshotMessage = "space.snapshot";
         private const float SendInterval = 0.05f;
         private const int PointSize = 2 * sizeof(float);
-        private const int CrewPayloadSize = PointSize + 5 * sizeof(float) + sizeof(int);
+        private const int CrewPayloadSize = PointSize + 5 * sizeof(float) + sizeof(int) + sizeof(byte);
         private const int ActionPayloadSize = sizeof(byte) + PointSize + sizeof(uint) + 2 * sizeof(int);
         private SectorFleet fleet;
         private HullDefinition[] hulls;
@@ -256,7 +256,7 @@ namespace SpaceMMO
             manager.NetworkConfig.NetworkTransport = GetComponent<UnityTransport>();
             manager.NetworkConfig.EnableSceneManagement = false;
             manager.NetworkConfig.ConnectionApproval = true;
-            manager.NetworkConfig.ProtocolVersion = 32;
+            manager.NetworkConfig.ProtocolVersion = 33;
             manager.ConnectionApprovalCallback = ApproveConnection;
             manager.OnClientConnectedCallback += Connected;
             manager.OnClientDisconnectCallback += Disconnected;
@@ -694,7 +694,7 @@ namespace SpaceMMO
 
         private void SendCrew()
         {
-            using var writer = new FastBufferWriter(32, Allocator.Temp);
+            using var writer = new FastBufferWriter(CrewPayloadSize, Allocator.Temp);
             writer.WriteValueSafe(Sectors.Key(CurrentSector));
             writer.WriteValueSafe(LocalPosition);
             writer.WriteValueSafe(LocalHeading);
@@ -702,6 +702,7 @@ namespace SpaceMMO
             writer.WriteValueSafe(LocalCommand.Turn);
             writer.WriteValueSafe(LocalCommand.Strafe);
             writer.WriteValueSafe(LocalCommand.Pitch);
+            writer.WriteValueSafe((byte)LocalCommand.Height);
             manager.CustomMessagingManager.SendNamedMessage(CrewMessage, NetworkManager.ServerClientId, writer,
                 NetworkDelivery.UnreliableSequenced);
         }
@@ -718,13 +719,15 @@ namespace SpaceMMO
             reader.ReadValueSafe(out float turn);
             reader.ReadValueSafe(out float strafe);
             reader.ReadValueSafe(out float pitch);
+            reader.ReadValueSafe(out byte height);
+            if (height > (byte)HeightCommand.Center) return;
             if (IsInsideBridge(position) && float.IsFinite(heading))
             {
                 member.Position = position;
                 member.Heading = heading;
             }
             if (float.IsFinite(throttle) && float.IsFinite(turn) && float.IsFinite(strafe) && float.IsFinite(pitch))
-                member.Ship.SetManual(member.Player, new PilotCommand(throttle, turn, strafe, pitch));
+                member.Ship.SetManual(member.Player, new PilotCommand(throttle, turn, strafe, pitch, (HeightCommand)height));
         }
 
         private void ReadAction(ulong sender, FastBufferReader reader)

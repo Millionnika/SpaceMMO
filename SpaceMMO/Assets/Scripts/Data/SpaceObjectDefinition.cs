@@ -17,14 +17,14 @@ namespace SpaceMMO
         [Header("Масштаб")]
         [Tooltip("Класс размера помогает выдерживать пропорции кораблей, станций и планет.")]
         public SpaceScaleClass scaleClass = SpaceScaleClass.Asteroid;
-        [Tooltip("Радиус тела в км. Заполняется вручную или кнопкой Apply Recommended Scale.")]
+        [Tooltip("Радиус тела в единицах Unity (100 м). Заполняется вручную или кнопкой Apply Recommended Scale.")]
         [Min(0)] public float recommendedRadius;
         public Sprite icon;
         [Min(.1f)] public float selectionRadius = 3;
         public bool showOnMap = true;
 
         [Header("Физика")]
-        [Tooltip("Радиус тела в километрах. Масштабирует модель (1 ед = 1 км) и задаёт размер столкновения. 0 — тело без физики.")]
+        [Tooltip("Радиус тела в единицах Unity. Масштабирует модель (1 ед = 100 м) и задаёт размер столкновения. 0 — тело без физики.")]
         [Min(0)] public float radius;
         [Tooltip("Включить столкновения: корабль упрётся в тело и не пролетит сквозь него.")]
         public bool physics;
@@ -46,9 +46,9 @@ namespace SpaceMMO
         [Header("Гравитация")]
         [Tooltip("Включить зону притяжения: корабль будет тянуть к телу, пока он внутри зоны действия.")]
         public bool gravity;
-        [Tooltip("Сила притяжения у поверхности тела (км/с²). Больше — сильнее рывок к планете.")]
+        [Tooltip("Сила притяжения у поверхности тела (ед./с²). Больше — сильнее рывок к планете.")]
         [Min(0)] public float gravityStrength = 4;
-        [Tooltip("Радиус зоны гравитации, км. За пределами зоны тело не тянет корабль.")]
+        [Tooltip("Радиус зоны гравитации, ед. Unity. За пределами зоны тело не тянет корабль.")]
         [Min(0)] public float gravityRadius = 30;
         [Tooltip("Как быстро сила падает с расстоянием: 2 — по закону обратных квадратов (как в реальности), больше — быстрее.")]
         [Min(0)] public float gravityFalloff = 2;
@@ -62,7 +62,7 @@ namespace SpaceMMO
         [Header("Слои фона и высоты")]
         [Tooltip("Грубина космоса: тело видно в тактическом виде, но корабль проходит сквозь него, и выбрать его целью нельзя.")]
         public bool backdrop;
-        [Tooltip("Слой по высоте Y (в км): 0 — плоскость кораблей, < 0 — ниже плоскости (глубина), > 0 — выше плоскости.")]
+        [Tooltip("Слой по высоте Y (в единицах Unity): 0 — плоскость кораблей, < 0 — ниже плоскости (глубина), > 0 — выше плоскости.")]
         public float elevation;
         [Tooltip("Игровой слой (Unity Layer) объекта в рантайме. При включённом «Слой фона» автоматически используется Backdrop.")]
         public int layer;

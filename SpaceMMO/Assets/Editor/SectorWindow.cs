@@ -154,7 +154,7 @@ namespace SpaceMMO
         }
 
         private static void Field(SerializedProperty p,string label,string tip)
-                => EditorGUILayout.PropertyField(p,new GUIContent(label,tip),true);
+                => SpaceUnitField.Draw(p, new GUIContent(label,tip),true);
 
         private void GateFields(SerializedProperty point, SectorPoint gate)
         {
@@ -338,7 +338,7 @@ namespace SpaceMMO
                 if (mode!=labels) EditorPrefs.SetInt(Pref+"Labels",labels=mode);
                 bool show = GUILayout.Toggle(radii,"Радиусы","Button",GUILayout.Width(72),GUILayout.Height(26));
                 if (show!=radii) EditorPrefs.SetBool(Pref+"Radii",radii=show);
-                step = EditorGUILayout.IntPopup(step,new[]{"Без привязки","Шаг 1 км","Шаг 5 км","Шаг 10 км"},new[]{0,1,5,10},GUILayout.Width(104),GUILayout.Height(26));
+                step = EditorGUILayout.IntPopup(step,new[]{"Без привязки","Шаг 100 м","Шаг 500 м","Шаг 1 км"},new[]{0,1,5,10},GUILayout.Width(104),GUILayout.Height(26));
             }
             GUILayout.EndArea();
             Map(area);
@@ -503,9 +503,9 @@ namespace SpaceMMO
         {
             using var row = new EditorGUILayout.HorizontalScope();
             GUILayout.Label("X",GUILayout.Width(15));
-            v.x=EditorGUILayout.FloatField(v.x,GUILayout.MinWidth(45));
+            v.x=SpaceUnitField.Edit(v.x, GUIContent.none, GUILayout.MinWidth(45));
             GUILayout.Label("Z",GUILayout.Width(15));
-            v.y=EditorGUILayout.FloatField(v.y,GUILayout.MinWidth(45));
+            v.y=SpaceUnitField.Edit(v.y, GUIContent.none, GUILayout.MinWidth(45));
             return v;
         }
 
@@ -654,8 +654,8 @@ namespace SpaceMMO
                 }
             DrawSector(draft, area, bounds, k, selected, Screen, this);
             if (drag==3) EditorGUI.DrawRect(Box,new Color(.2f,.75f,1,.28f));
-            GUI.Label(new Rect(8,4,area.width-16,22),$"{size.x:0.#} × {size.y:0.#} км     {zoom:0.0}×"+
-                (inside ? $"      X {world.x:0.#}    Z {world.y:0.#}" : ""),EditorStyles.whiteMiniLabel);
+            GUI.Label(new Rect(8,4,area.width-16,22),$"{size.x * SpaceUnits.Kilometres:0.##} × {size.y * SpaceUnits.Kilometres:0.##} км     {zoom:0.0}×"+
+                (inside ? $"      X {world.x * SpaceUnits.Kilometres:0.##}    Z {world.y * SpaceUnits.Kilometres:0.##}" : ""),EditorStyles.whiteMiniLabel);
             if (inside && tool >= 0 && bounds.Contains(mouse) && e.type == EventType.Repaint)
             {
                 var cursor = Screen(Snap(world));

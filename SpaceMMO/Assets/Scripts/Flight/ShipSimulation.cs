@@ -2,20 +2,24 @@ using UnityEngine;
 
 namespace SpaceMMO
 {
+    public enum HeightCommand : byte { Hold, Up, Down, Center }
+
     public readonly struct PilotCommand
     {
         public readonly float Throttle;
         public readonly float Turn;
         public readonly float Strafe;
         public readonly float Pitch;
+        public readonly HeightCommand Height;
         public bool IsActive => Throttle != 0f || Turn != 0f || Strafe != 0f || Pitch != 0f;
         public bool BreaksAutopilot => Mathf.Abs(Throttle) > 0.01f || Mathf.Abs(Turn) > 0.01f || Mathf.Abs(Strafe) > 0.01f;
 
-        public PilotCommand(float throttle, float turn, float strafe, float pitch)
+        public PilotCommand(float throttle, float turn, float strafe, float pitch, HeightCommand height = HeightCommand.Hold)
         {
             Throttle = Mathf.Clamp(throttle, -1f, 1f);
             Turn = Mathf.Clamp(turn, -1f, 1f);
             Strafe = Mathf.Clamp(strafe, -1f, 1f);
+            Height = height;
             Pitch = Mathf.Clamp(pitch, -1f, 1f);
         }
     }
@@ -35,6 +39,9 @@ namespace SpaceMMO
         public float Altitude { get; private set; }
         public float Heading { get; private set; }
         public const float AltitudeLimit = 2.5f;
+        private const float LiftSpeed = 1.4f;
+        private const float CenterSpeed = 2f;
+        private bool centering;
         private readonly float maxPitch;
         private readonly float maxBank;
         private Vector2 localVelocity;
@@ -93,6 +100,7 @@ namespace SpaceMMO
         {
             Position = position;
             Altitude = 0f;
+            centering = false;
             Heading = heading;
             localVelocity = Vector2.zero;
             angularVelocity = 0f;
@@ -237,14 +245,28 @@ namespace SpaceMMO
             if (!hasPilot || orbitVelocity.HasValue || RouteActive)
                 Pitch = Mathf.MoveTowards(Pitch, 0f, turnRate * deltaTime);
 
-            // Небольшой вертикальный коридор ±AltitudeLimit для иллюзии объёма полёта.
-            float verticalInput = hasPilot && !orbitVelocity.HasValue && !RouteActive ? -command.Pitch : 0f;
-            float pitchClimb = -Mathf.Sin(Pitch * Mathf.Deg2Rad) * (Mathf.Abs(localVelocity.y) * .28f + .45f);
-            float climbRate = pitchClimb + verticalInput * 1.4f;
-            if (Mathf.Abs(climbRate) > .01f)
+            var height = hasPilot ? command.Height : HeightCommand.Hold;
+            if (height == HeightCommand.Center)
+                centering = true;
+            else if (!hasPilot || height != HeightCommand.Hold || command.Pitch != 0f)
+                centering = false;
+
+            if (centering)
+            {
+                Pitch = Mathf.MoveTowards(Pitch, 0f, turnRate * deltaTime);
+                Altitude = Mathf.MoveTowards(Altitude, 0f, CenterSpeed * deltaTime);
+                centering = Pitch != 0f || Altitude != 0f;
+            }
+            else
+            {
+                float climbRate = height switch
+                {
+                    HeightCommand.Up => LiftSpeed,
+                    HeightCommand.Down => -LiftSpeed,
+                    _ => -Mathf.Sin(Pitch * Mathf.Deg2Rad) * Mathf.Abs(localVelocity.y) * .28f
+                };
                 Altitude = Mathf.Clamp(Altitude + climbRate * deltaTime, -AltitudeLimit, AltitudeLimit);
-            else if (Mathf.Abs(Pitch) < .5f)
-                Altitude = Mathf.MoveTowards(Altitude, 0f, .2f * deltaTime);
+            }
 
             float bankTarget = -maxBank * Mathf.Clamp(angularVelocity / Mathf.Max(1f, turnRate), -1f, 1f);
             Bank = Mathf.Lerp(Bank, bankTarget, 1f - Mathf.Exp(-6f * deltaTime));

@@ -294,7 +294,7 @@ namespace SpaceMMO
             if (selected < 0) { Label(270,60,468,120,"Выберите корабль для просмотра характеристик.",19,Dim); return; }
             var ship = goods.Hulls[selected];
             Label(268,129,472,56,ship.displayName,26,Color.white);
-            Label(268,8,472,160,$"Броня    {ship.armor}       Скорость    {ship.maxSpeed} км/с\nОрудия    {ship.weaponSlots}       Генераторы    {ship.generalSlots}\nТрюм    {ship.cargoCapacity}\n\nСмена корабля при следующем входе.",18,Dim);
+            Label(268,8,472,160,$"Броня    {ship.armor}       Скорость    {ship.maxSpeed * SpaceUnits.Metres:0.#} м/с\nОрудия    {ship.weaponSlots}       Генераторы    {ship.generalSlots}\nТрюм    {ship.cargoCapacity}\n\nСмена корабля при следующем входе.",18,Dim);
             Button(7,268,-137,470,52,s.Owned[selected] ? "Уже в ангаре" : $"Купить за {ship.price:N0} кр.",true,!s.Owned[selected] && ship.price > 0);
         }
 

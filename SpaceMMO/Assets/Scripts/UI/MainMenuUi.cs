@@ -138,7 +138,7 @@ namespace SpaceMMO
                 var hintBox = EveUi.Box(right, "Controls Box", new Vector2(0, -112), new Vector2(506, 132), EveUi.SubPanelBg).rectTransform;
                 EveUi.AddBorder(hintBox, EveUi.BorderIdle, 1f);
                 EveUi.Text(hintBox, font,
-                    "<color=#63ECD7>WASD / Мышь</color> — полёт и обзор   ·   <color=#63ECD7>Q / C</color> — высота ±2.5 км\n" +
+                    "<color=#63ECD7>WASD / Мышь</color> — полёт и обзор   ·   <color=#63ECD7>Q / C</color> — высота ±250 м\n" +
                     "<color=#63ECD7>V</color> — кабина / изометрия   ·   <color=#63ECD7>E</color> — занять пульт\n" +
                     "<color=#63ECD7>G</color> — прицел турели   ·   <color=#63ECD7>Space / ЛКМ</color> — огонь   ·   <color=#63ECD7>B / I / M</color> — док / трюм / карта",
                     Vector2.zero, new Vector2(484, 108), 13f, new Color(.86f, .92f, .97f), TextAlignmentOptions.Center);
@@ -428,7 +428,7 @@ namespace SpaceMMO
                 ? "Ракетные залпы" : "Рельсотроны";
             hullStats.text =
                 $"Броня: {hull.armor}   ·   Щит: {hull.shield + baseShield}\n" +
-                $"Скорость: {hull.maxSpeed:0.0} км/с   ·   Поворот: {hull.turnRate:0}°/с\n" +
+                $"Скорость: {hull.maxSpeed * SpaceUnits.Metres:0.#} м/с   ·   Поворот: {hull.turnRate:0}°/с\n" +
                 $"Вооружение: {weaponKind} ({hull.weaponSlots})\n" +
                 $"Трюм: {hull.cargoCapacity}";
 

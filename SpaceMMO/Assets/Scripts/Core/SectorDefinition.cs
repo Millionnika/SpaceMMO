@@ -53,7 +53,7 @@ namespace SpaceMMO
         {
             if (intensity < 0 || !float.IsFinite(intensity + sunAngles.sqrMagnitude)) return "Проверьте параметры света.";
             if (string.IsNullOrWhiteSpace(title)) return "Укажите название сектора.";
-            if (!(size.x >= 40 && size.y >= 40) || !float.IsFinite(size.sqrMagnitude)) return "Минимальный размер 40 × 40 км.";
+            if (!(size.x >= 40 && size.y >= 40) || !float.IsFinite(size.sqrMagnitude)) return "Минимальный размер 4 × 4 км.";
             int entries = 0;
             for (int j = 0; j < points.Count; j++)
             {

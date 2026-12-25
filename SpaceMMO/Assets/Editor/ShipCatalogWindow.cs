@@ -242,7 +242,7 @@ namespace SpaceMMO
                 EditorGUILayout.HelpBox($"Поле {propertyName} не найдено.", MessageType.Error);
                 return;
             }
-            EditorGUILayout.PropertyField(property, new GUIContent(label, property.tooltip), true);
+            SpaceUnitField.Draw(property, new GUIContent(label, property.tooltip), true);
         }
 
         private void RefreshHulls(HullDefinition keep)

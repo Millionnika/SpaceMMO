@@ -165,7 +165,7 @@ namespace SpaceMMO
         }
 
         private static void Draw(SerializedObject source, string property, string label) =>
-            EditorGUILayout.PropertyField(source.FindProperty(property), new GUIContent(label));
+            SpaceUnitField.Draw(source.FindProperty(property), new GUIContent(label));
 
         internal static void SaveNewWeapon(ItemDefinition item, RailgunConfig weapon)
         {

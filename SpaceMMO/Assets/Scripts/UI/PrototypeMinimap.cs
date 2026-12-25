@@ -64,7 +64,8 @@ namespace SpaceMMO
         private int lastSpeedDec = -1, lastAltDec = -999;
         private string lastPortText = string.Empty, lastTargetText = string.Empty;
         private RectTransform defenseBox;
-        private TMP_Text telemetryText, shieldBarText, armorBarText, capText, footerStatsText;
+        private RectTransform altitudeMarker;
+        private TMP_Text shieldBarText, armorBarText, capText, footerStatsText;
         private Image shieldTrail, armorTrail, capRing;
         private float shieldCur = 1f, shieldTrailPct = 1f, shieldHold;
         private float armorCur = 1f, armorTrailPct = 1f, armorHold;
@@ -93,9 +94,18 @@ namespace SpaceMMO
                 EveUi.Text(hdr.transform, font, "СОСТОЯНИЕ КОРАБЛЯ", new Vector2(-48f, 0f), new Vector2(156f, 16f), 10.5f, Color.white, TextAlignmentOptions.Left);
             }
 
-            telemetryText = defenseBox.Find("Telemetry")?.GetComponent<TMP_Text>()
-                ?? EveUi.Text(defenseBox, font, "0.0 км/с · +0.0", new Vector2(74f, 37f), new Vector2(108f, 16f), 9.5f, EveUi.Accent, TextAlignmentOptions.Right);
-            telemetryText.name = "Telemetry";
+            defenseBox.Find("Telemetry")?.gameObject.SetActive(false);
+            var gauge = defenseBox.Find("Altitude Gauge") as RectTransform;
+            if (!gauge)
+            {
+                gauge = EveUi.Rect(defenseBox, "Altitude Gauge", new Vector2(119f, -8f), new Vector2(16f, 60f));
+                EveUi.Box(gauge, "Track", Vector2.zero, new Vector2(2f, 54f), EveUi.BorderIdle);
+                for (int i = -1; i <= 1; i++)
+                    EveUi.Box(gauge, "Tick", new Vector2(0f, 27f * i), new Vector2(9f, 1.5f), EveUi.Muted);
+                EveUi.Box(gauge, "Marker", Vector2.zero, new Vector2(15f, 3f), EveUi.Accent);
+            }
+            altitudeMarker = (RectTransform)gauge.Find("Marker");
+
 
             // Скрываем старый плоский текст — теперь значения встроены в сами полосы (как в Rogulike AI 1 / EVE).
             if (defenseText != null) defenseText.rectTransform.anchoredPosition = new Vector2(0f, 12f);
@@ -152,20 +162,20 @@ namespace SpaceMMO
             footerStatsText = EveUi.Text(defenseBox, font, "ЛОМ 0   ·   ОПЫТ 0", new Vector2(-28f, -31f), new Vector2(190f, 15f), 9.5f, EveUi.Muted, TextAlignmentOptions.Left);
 
             // Правый круговой индикатор скорости / тяги в стиле EVE
-            var capBg = EveUi.Box(defenseBox, "Cap Dial", new Vector2(96f, -8f), new Vector2(52f, 52f), new Color(.04f, .08f, .12f, .96f));
+            var capBg = EveUi.Box(defenseBox, "Cap Dial", new Vector2(90f, -8f), new Vector2(42f, 52f), new Color(.04f, .08f, .12f, .96f));
             var ringSprite = Resources.Load<Sprite>("TargetRing");
             if (ringSprite != null)
             {
                 capBg.sprite = ringSprite;
                 capBg.color = new Color(.12f, .24f, .34f, .95f);
-                capRing = EveUi.Box(capBg.transform, "Cap Ring", Vector2.zero, new Vector2(50f, 50f), new Color(.95f, .78f, .32f, 1f));
+                capRing = EveUi.Box(capBg.transform, "Cap Ring", Vector2.zero, new Vector2(40f, 50f), new Color(.95f, .78f, .32f, 1f));
                 capRing.sprite = ringSprite;
                 capRing.type = Image.Type.Filled;
                 capRing.fillMethod = Image.FillMethod.Radial360;
                 capRing.fillOrigin = (int)Image.Origin360.Bottom;
                 capRing.fillAmount = 1f;
             }
-            capText = EveUi.Text(capBg.transform, font, "0.0\nкм/с", Vector2.zero, new Vector2(44f, 36f), 9.5f, Color.white);
+            capText = EveUi.Text(capBg.transform, font, "0\nм/с", Vector2.zero, new Vector2(44f, 36f), 9.5f, Color.white);
 
             // Компактная миникарта в левом верхнем углу, как в EVE.
             map.sizeDelta = new Vector2(158f, 158f);
@@ -223,10 +233,10 @@ namespace SpaceMMO
             {
                 lastSpeedDec = sp;
                 lastAltDec = alt;
-                if (telemetryText != null)
-                    telemetryText.text = $"{(state.Altitude >= 0f ? "+" : "")}{state.Altitude:0.0} км";
+                if (altitudeMarker)
+                    altitudeMarker.anchoredPosition = Vector2.up * (27f * state.Altitude / ShipSimulation.AltitudeLimit);
                 if (capText != null)
-                    capText.text = $"{state.Speed:0.0}\nкм/с";
+                    capText.text = $"{state.Speed * SpaceUnits.Metres:0.#}\nм/с";
                 if (capRing != null)
                     capRing.fillAmount = Mathf.Clamp01(state.Speed / 9f);
             }
@@ -533,7 +543,7 @@ namespace SpaceMMO
                 nearest = Mathf.Min(nearest, (center-stations[i].position).sqrMagnitude);
             }
             portLabel.enabled = stations.Length > 0 || state.Protected;
-            string portTxt = state.Docked ? "ВЕРФЬ · ДОК" : state.Protected ? "БЕЗОПАСНО" : $"ВЕРФЬ · {Mathf.Sqrt(nearest):0} км";
+            string portTxt = state.Docked ? "ВЕРФЬ · ДОК" : state.Protected ? "БЕЗОПАСНО" : $"ВЕРФЬ · {SpaceUnits.Distance(Mathf.Sqrt(nearest))}";
             if (lastPortText != portTxt)
             {
                 lastPortText = portTxt;
@@ -563,16 +573,16 @@ namespace SpaceMMO
             {
                 string status = !selected ? "Tab или клик — захват цели"
                     : distance > gunRange ? $"Вне дальности  |  Щит {shield}  Броня {armor}"
-                    : $"Дрон {distance:0} км  |  Щит {shield}  Броня {armor}";
+                    : $"Дрон {SpaceUnits.Distance(distance)}  |  Щит {shield}  Броня {armor}";
                 SetTargetStatus(status);
                 return;
             }
             if (!selected)
-                SetTargetStatus($"Дрон {distance:0} км  |  Tab / клик — цель");
+                SetTargetStatus($"Дрон {SpaceUnits.Distance(distance)}  |  Tab / клик — цель");
             else if (state.OrbitActive)
-                SetTargetStatus($"Орбита {distance:0} / {state.OrbitDistance:0} км  |  O Стоп  |  1-3");
+                SetTargetStatus($"Орбита {SpaceUnits.Distance(distance)} / {SpaceUnits.Distance(state.OrbitDistance)}  |  O Стоп  |  1-3");
             else
-                SetTargetStatus($"Цель {distance:0} км  |  1/2/3 Орбита");
+                SetTargetStatus($"Цель {SpaceUnits.Distance(distance)}  |  1/2/3 Орбита");
         }
 
         private void SetTargetStatus(string text)

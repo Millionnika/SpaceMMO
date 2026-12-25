@@ -109,9 +109,9 @@ namespace SpaceMMO
             icons = new[] { drive, booster, drive, shield };
             itemDetails = new[]
             {
-                $"<color=#56E4DF>Двигатель</color>\nМакс. скорость  +{config.speedBonus:0.#} км/с",
-                $"<color=#56E4DF>Ускоритель</color>\nУскорение  +{config.accelerationBonus:0.#} км/с²",
-                $"<color=#56E4DF>Генератор скорости</color>\nМакс. скорость  +{config.generatorSpeed:0.#} км/с",
+                $"<color=#56E4DF>Двигатель</color>\nМакс. скорость  +{config.speedBonus * SpaceUnits.Metres:0.#} м/с",
+                $"<color=#56E4DF>Ускоритель</color>\nУскорение  +{config.accelerationBonus * SpaceUnits.Metres:0.#} м/с²",
+                $"<color=#56E4DF>Генератор скорости</color>\nМакс. скорость  +{config.generatorSpeed * SpaceUnits.Metres:0.#} м/с",
                 $"<color=#56E4DF>Генератор щита</color>\nЁмкость щита  +{config.generatorShield}"
             };
             Frame(296, 68, 456, 550);
@@ -257,9 +257,9 @@ namespace SpaceMMO
             float acceleration = hull.acceleration + accelBonus;
             int shieldBonus = state.ShieldFitted * config.generatorShield;
             performance.text =
-                $"Скорость: {speed:0.#} км/с" + (speedBonus > 0f ? $" <color=#61D57A>(+{speedBonus:0.#})</color>" : "") +
-                $"\nУскорение: {acceleration:0.#} км/с²" + (accelBonus > 0f ? $" <color=#61D57A>(+{accelBonus:0.#})</color>" : "") +
-                $"\nТорможение: {hull.braking:0.#} км/с²\nПоворот: {hull.turnRate:0.#}°/с";
+                $"Скорость: {speed * SpaceUnits.Metres:0.#} м/с" + (speedBonus > 0f ? $" <color=#61D57A>(+{speedBonus * SpaceUnits.Metres:0.#})</color>" : "") +
+                $"\nУскорение: {acceleration * SpaceUnits.Metres:0.#} м/с²" + (accelBonus > 0f ? $" <color=#61D57A>(+{accelBonus * SpaceUnits.Metres:0.#})</color>" : "") +
+                $"\nТорможение: {hull.braking * SpaceUnits.Metres:0.#} м/с²\nПоворот: {hull.turnRate:0.#}°/с";
             equipment.text =
                 $"Цели: {hull.maxLockedTargets}  ·  Экипаж: {hull.crewCapacity}\n" +
                 $"Модули: {(engine ? 1 : 0) + (booster ? 1 : 0) + state.SpeedFitted + state.ShieldFitted} / {Mathf.Min(2, hull.specialSlots) + generatorSlots}" +
@@ -296,7 +296,7 @@ namespace SpaceMMO
                     cell.Badge.rectTransform.anchoredPosition = new Vector2(-1, -cell.Rect.sizeDelta.y + 16);
                 }
                 string hex = item != null ? ColorUtility.ToHtmlStringRGB(item.RarityColor) : "56E4DF";
-                cell.Tip = gun ? $"<color=#{hex}>{item.displayName}</color>\nУрон: {gun.damage}   Точность: {gun.accuracy:P0}\nДальность: {gun.range:0.##} км\nПерезарядка: {gun.reload:0.##} с\n\n{remove}" : "Свободный слот оружия";
+                cell.Tip = gun ? $"<color=#{hex}>{item.displayName}</color>\nУрон: {gun.damage}   Точность: {gun.accuracy:P0}\nДальность: {SpaceUnits.Distance(gun.range)}\nПерезарядка: {gun.reload:0.##} с\n\n{remove}" : "Свободный слот оружия";
             }
         }
 

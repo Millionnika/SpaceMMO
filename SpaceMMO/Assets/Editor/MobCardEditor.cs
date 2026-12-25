@@ -12,7 +12,7 @@ namespace SpaceMMO
         private bool stats = true, behavior = true, weapons = true, rewards = true;
 
         private void Field(string key, string label, string tip) =>
-            EditorGUILayout.PropertyField(serializedObject.FindProperty(key), new GUIContent(label, tip));
+            SpaceUnitField.Draw(serializedObject.FindProperty(key), new GUIContent(label, tip));
 
         public override void OnInspectorGUI()
         {
@@ -26,9 +26,9 @@ namespace SpaceMMO
             var radius = serializedObject.FindProperty("visualRadius");
             EditorGUI.BeginChangeCheck();
             float size = EditorGUILayout.FloatField(new GUIContent("Размер корабля (км)",
-                "Визуальный размер корабля по самой длинной стороне. 0 — размер прототипа (3,1 км)."),
-                radius.floatValue * 2f);
-            if (EditorGUI.EndChangeCheck()) radius.floatValue = Mathf.Max(0f, size) * .5f;
+                "Визуальный размер корабля по самой длинной стороне. 0 — размер прототипа (310 м)."),
+                radius.floatValue * 2f * SpaceUnits.Kilometres);
+            if (EditorGUI.EndChangeCheck()) radius.floatValue = Mathf.Max(0f, size) * .5f / SpaceUnits.Kilometres;
             Field("icon", "Иконка 2D", "Спрайт для интерфейса.");
             Field("faction", "Фракция", "Например, Пираты.");
             Field("level", "Уровень", "Уровень сложности противника.");

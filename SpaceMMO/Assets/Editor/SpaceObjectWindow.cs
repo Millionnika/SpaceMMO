@@ -85,7 +85,7 @@ namespace SpaceMMO
                 Select(CatalogSidebar<SpaceObjectDefinition>.CopyDraft(item));
             using var so = new SerializedObject(item);
             void Field(string key,string label,string tip) =>
-                EditorGUILayout.PropertyField(so.FindProperty(key),new GUIContent(label,tip));
+                SpaceUnitField.Draw(so.FindProperty(key), new GUIContent(label,tip));
             GUILayout.Label("Карточка объекта",EditorStyles.boldLabel);
             Field("displayName","Название","Подпись на карте и под портретом");
             var type = so.FindProperty("type");
@@ -99,8 +99,8 @@ namespace SpaceMMO
             Field("selectionRadius","Радиус выбора, км","Область клика в тактическом виде");
             Field("showOnMap","Показывать на M","Значок на карте сектора");
             EditorGUILayout.LabelField("Физика и гравитация",EditorStyles.boldLabel);
-            EditorGUILayout.HelpBox("Радиус задаёт размер тела в километрах и масштаб модели (модель в 1 ед = 1 км). Гравитация и столкновения работают на сервере симуляции.",MessageType.None);
-            Field("radius","Радиус тела, км","0 — тело без физики. Радиус также масштабирует 3D-модель: 1 ед = 1 км.");
+            EditorGUILayout.HelpBox("Радиус задаёт размер тела в километрах и масштаб модели (модель в 1 ед = 100 м). Гравитация и столкновения работают на сервере симуляции.",MessageType.None);
+            Field("radius","Радиус тела, км","0 — тело без физики. Радиус также масштабирует 3D-модель: 1 ед = 100 м.");
             Field("physics","Столкновения","Корабль упрётся в тело и не пролетит сквозь него.");
             Field("isTrigger","Триггер","Помечает коллайдер как триггер — физика Unity пропустит корабль, останется симуляционная проверка.");
             Field("collisionRestitution","Отскок","0 — мягкая остановка у поверхности, 1 — упругий отскок.");
@@ -111,17 +111,17 @@ namespace SpaceMMO
             Field("spinPhase","Начальный угол, °","Смещение стартового поворота, чтобы разнородить одинаковые тела.");
             EditorGUILayout.LabelField("Гравитация",EditorStyles.boldLabel);
             Field("gravity","Притягивать корабль","Включает зону притяжения: корабль тянет к телу внутри зоны действия.");
-            Field("gravityStrength","Сила притяжения","Ускорение у поверхности тела (км/с²). Больше — сильнее рывок.");
+            Field("gravityStrength","Сила притяжения, км/с²","Ускорение у поверхности тела (км/с²). Больше — сильнее рывок.");
             Field("gravityRadius","Зона действия, км","Дальность, на которой тело тянет корабль. За ней — не тянет.");
             Field("gravityFalloff","Слабение с расстоянием","2 — обратные квадраты (реальность), больше — сила падает быстрее.");
-            Field("gravityMaxAccel","Макс. ускорение","Потолок рывка: гравитация не может разогнать корабль сильнее.");
+            Field("gravityMaxAccel","Макс. ускорение, км/с²","Потолок рывка: гравитация не может разогнать корабль сильнее.");
             Field("gravitySoftening","Сглаживание, км","Убирает бесконечный рост силы при подлёте вплотную к телу.");
             EditorGUILayout.LabelField("Визуализация зон",EditorStyles.boldLabel);
             EditorGUILayout.HelpBox("Полупрозрачные шары показывают зоны тел. Альфа канала — прозрачность: 0 — невидимый шар, меньше — еле заметный.",MessageType.None);
             Field("gravityColor","Цвет зоны гравитации","RGB — цвет шара, A — прозрачность.");
             Field("collisionColor","Цвет шара столкновений","RGB — цвет шара, A — прозрачность (0 — полностью прозрачный).");
             EditorGUILayout.LabelField("Слои глубины и фона",EditorStyles.boldLabel);
-            EditorGUILayout.HelpBox("Корабли летают в плоскости Y = 0 (±2.5 км). Задайте высоту Y < 0 (ниже) или > 0 (выше), чтобы создать объёмную глубину.",MessageType.None);
+            EditorGUILayout.HelpBox("Корабли летают в плоскости Y = 0 (±250 м). Задайте высоту Y < 0 (ниже) или > 0 (выше), чтобы создать объёмную глубину.",MessageType.None);
             Field("elevation","Слой по высоте Y, км","0 — плоскость кораблей, отрицательное — ниже на фоне, положительное — выше.");
             var elevationProp = so.FindProperty("elevation");
             var layerProp = so.FindProperty("layer");
@@ -134,21 +134,21 @@ namespace SpaceMMO
                     backdropProp.boolValue = false;
                     layerProp.intValue = 0;
                 }
-                if (GUILayout.Button("Ниже (-18)"))
+                if (GUILayout.Button("Ниже (-1,8)"))
                 {
                     elevationProp.floatValue = -18f;
                     backdropProp.boolValue = true;
                     int b = LayerMask.NameToLayer(SpaceBody.BackdropLayer);
                     if (b >= 0) layerProp.intValue = b;
                 }
-                if (GUILayout.Button("Фон (-40)"))
+                if (GUILayout.Button("Фон (-4)"))
                 {
                     elevationProp.floatValue = -40f;
                     backdropProp.boolValue = true;
                     int b = LayerMask.NameToLayer(SpaceBody.BackdropLayer);
                     if (b >= 0) layerProp.intValue = b;
                 }
-                if (GUILayout.Button("Выше (+10)"))
+                if (GUILayout.Button("Выше (+1)"))
                 {
                     elevationProp.floatValue = 10f;
                     backdropProp.boolValue = true;

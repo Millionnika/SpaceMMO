@@ -198,14 +198,16 @@ namespace SpaceMMO
         }
 
         private static float Number(string label, float value, float min = 0) =>
-            Mathf.Max(min, EditorGUILayout.FloatField(label, value));
+            Mathf.Max(min, label.Contains("км")
+                ? SpaceUnitField.Edit(value, new GUIContent(label))
+                : EditorGUILayout.FloatField(label, value));
 
         private static Vector2 Coordinates(Vector2 p)
         {
             GUILayout.Label("X",GUILayout.Width(12));
-            p.x = EditorGUILayout.FloatField(p.x,GUILayout.MinWidth(36));
+            p.x = SpaceUnitField.Edit(p.x, GUIContent.none, GUILayout.MinWidth(36));
             GUILayout.Label("Z",GUILayout.Width(12));
-            p.y = EditorGUILayout.FloatField(p.y,GUILayout.MinWidth(36));
+            p.y = SpaceUnitField.Edit(p.y, GUIContent.none, GUILayout.MinWidth(36));
             return p;
         }
 
@@ -335,8 +337,8 @@ namespace SpaceMMO
 
             GUILayout.Space(10);
             GUILayout.Label("ДВИЖЕНИЕ",EditorStyles.boldLabel);
-            g.leash = Mathf.Max(0, EditorGUILayout.FloatField(new GUIContent("Преследование, км",
-                "Дистанция от моба до игрока. При отрыве всей группы патруль продолжает маршрут."), g.leash));
+            g.leash = Mathf.Max(0, SpaceUnitField.Edit(g.leash, new GUIContent("Преследование, км",
+                "Дистанция от моба до игрока. При отрыве всей группы патруль продолжает маршрут.")));
             g.motion = (SpawnMotion)EditorGUILayout.Popup("Патруль",(int)g.motion,new[]{"Держать позицию","Блуждать","Маршрут"});
             if (g.motion == SpawnMotion.Wander) g.wander = Number("Радиус, км",g.wander);
             if (g.motion == SpawnMotion.Route)
@@ -416,7 +418,7 @@ namespace SpaceMMO
                 }
                 Handles.color = old;
                 Handles.EndGUI();
-                GUI.Label(new Rect(8,6,320,20),$"{source.title}    {size.x} × {size.y} км    {zoom:0.0}×",EditorStyles.miniLabel);
+                GUI.Label(new Rect(8,6,320,20),$"{source.title}    {size.x * SpaceUnits.Kilometres:0.##} × {size.y * SpaceUnits.Kilometres:0.##} км    {zoom:0.0}×",EditorStyles.miniLabel);
             }
             if (e.rawType == EventType.MouseUp) drag = -1;
             if (new Rect(Vector2.zero,area.size).Contains(mouse))

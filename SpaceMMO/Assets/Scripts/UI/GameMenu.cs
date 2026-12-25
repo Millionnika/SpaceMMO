@@ -55,7 +55,7 @@ namespace SpaceMMO
             EveUi.Text(infoBox, font,
                 "<color=#63ECD7>WASD</color>  — тяга и стрейф / ходьба по мостику\n" +
                 "<color=#63ECD7>Мышь / ЛКМ</color>  — курс (изометрия) или поворот (кабина)\n" +
-                "<color=#63ECD7>Q / C</color>  — подъём и снижение в коридоре ±2.5 км\n" +
+                "<color=#63ECD7>Q / C</color>  — подъём и снижение в коридоре ±250 м\n" +
                 "<color=#63ECD7>X</color>  — выровнять нос в горизонт\n" +
                 "<color=#63ECD7>E</color>  — сесть за пульт / встать с кресла\n" +
                 "<color=#63ECD7>V</color>  — переключить кабина / изометрия\n" +
@@ -116,7 +116,7 @@ namespace SpaceMMO
         {
             shipSummary.text = string.IsNullOrEmpty(hullName)
                 ? "Режим сектора\nНажмите Esc, чтобы продолжить полёт."
-                : $"Корабль: {hullName}\nСкорость: {speed:0.0} км/с   ·   Высота: {(altitude >= 0f ? "+" : "")}{altitude:0.0} км";
+                : $"Корабль: {hullName}\nСкорость: {speed * SpaceUnits.Metres:0.#} м/с   ·   Высота: {(altitude >= 0f ? "+" : "")}{SpaceUnits.Distance(altitude)}";
             SelectPage(Page.Main);
             RefreshSettingsLabels();
             openAnim = 0f;

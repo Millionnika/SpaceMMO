@@ -19,7 +19,7 @@ namespace SpaceMMO
         private ShipExteriorLayout exteriorLayout;
         [SerializeField, Range(0f, 20f)] private float pilotLookDown = 7f;
         [SerializeField, Range(40f, 100f)] private float windowFieldOfView = 75f;
-        [SerializeField, Tooltip("Начало и конец затухания щитов мобов, км")]
+        [SerializeField, Tooltip("Начало и конец затухания щитов мобов, ед. Unity")]
         private Vector2 mobShieldFade = new Vector2(18f, 55f);
         [SerializeField, Min(1f), Tooltip("Размер корабля на экране в пикселях для полной детализации")]
         private float fullDetailPixels = 64f;
@@ -1301,7 +1301,7 @@ namespace SpaceMMO
             bool navigating = piloting && !sight;
             bool wantFreeCursor = cursorReleased || altHeld;
             bool usePointer = navigating && (tacticalView || wantFreeCursor || keyboard?.shiftKey.isPressed == true);
-            network.LocalCommand = navigating ? ReadPilotCommand(axes, keyboard, mouse, usePointer, snapshot.Docked, snapshot.Pitch) : default;
+            network.LocalCommand = navigating ? ReadPilotCommand(axes, keyboard, mouse, usePointer, snapshot.Docked) : default;
             if (sight)
                 UpdateGunnerControls(keyboard, mouse, wantFreeCursor);
             else if (piloting || gunning)
@@ -1324,23 +1324,28 @@ namespace SpaceMMO
             network.LocalHeading = player.transform.localEulerAngles.y;
         }
 
-        private PilotCommand ReadPilotCommand(Vector2 axes, Keyboard keyboard, Mouse mouse, bool usePointer, bool docked, float currentPitch)
+        private float centerUntil;
+
+        private PilotCommand ReadPilotCommand(Vector2 axes, Keyboard keyboard, Mouse mouse, bool usePointer, bool docked)
         {
             bool capture = !usePointer;
             bool captureChanged = cursorCaptured != capture;
             if (captureChanged)
                 SetCursorCaptured(capture);
 
-            float verticalKey = keyboard != null
-                ? Axis(keyboard.cKey.isPressed, keyboard.qKey.isPressed)
-                : 0f;
-            bool levelNose = keyboard?.xKey.isPressed == true;
+            var height = HeightCommand.Hold;
+            if (keyboard != null && !docked)
+            {
+                // Repeat short taps across several network ticks.
+                if (keyboard.xKey.isPressed) centerUntil = Time.unscaledTime + .15f;
+                else if (keyboard.qKey.isPressed || keyboard.cKey.isPressed) centerUntil = 0f;
+                if (Time.unscaledTime < centerUntil) height = HeightCommand.Center;
+                else if (keyboard.qKey.isPressed != keyboard.cKey.isPressed)
+                    height = keyboard.qKey.isPressed ? HeightCommand.Up : HeightCommand.Down;
+            }
 
             if (usePointer || captureChanged || mouse == null || docked)
-            {
-                float pitchCmd = verticalKey != 0f ? verticalKey * .45f : 0f;
-                pilotLookRate = new Vector2(0f, pitchCmd);
-            }
+                pilotLookRate = Vector2.zero;
             else
             {
                 float seconds = Mathf.Max(Time.unscaledDeltaTime, .001f);
@@ -1350,12 +1355,9 @@ namespace SpaceMMO
                 pilotLookRate = Vector2.Lerp(pilotLookRate, target, 1f - Mathf.Exp(-24f * seconds));
                 if (pilotLookRate.sqrMagnitude < .0004f)
                     pilotLookRate = Vector2.zero;
-                if (verticalKey != 0f)
-                    pilotLookRate.y = verticalKey * .65f;
-                else if (levelNose && Mathf.Abs(currentPitch) > .5f)
-                    pilotLookRate.y = Mathf.Clamp(-currentPitch / 18f, -1f, 1f);
             }
-            return new PilotCommand(axes.y, pilotLookRate.x, axes.x, pilotLookRate.y);
+            if (height == HeightCommand.Center) pilotLookRate.y = 0f;
+            return new PilotCommand(axes.y, pilotLookRate.x, axes.x, pilotLookRate.y, height);
         }
 
         private void InteractWithStation()

@@ -120,7 +120,7 @@ namespace SpaceMMO
         {
             frame.color = selected ? new Color32(103,244,218,255) : new Color32(58,79,98,255);
             title.color = selected ? frame.color : Color.white;
-            distance.SetText("{0:0} км",km);
+            SpaceUnits.SetDistance(distance, km);
             if (!shield) return;
             shield.fillAmount = .75f*Mathf.Clamp01(shields);
             armor.fillAmount = .75f*Mathf.Clamp01(hp);

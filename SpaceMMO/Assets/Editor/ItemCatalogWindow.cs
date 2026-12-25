@@ -143,7 +143,7 @@ namespace SpaceMMO
             data.Update();
             var item = (ItemDefinition)data.targetObject;
             void Field(string key, string label, string tip) =>
-                EditorGUILayout.PropertyField(data.FindProperty(key), new GUIContent(label, tip));
+                SpaceUnitField.Draw(data.FindProperty(key), new GUIContent(label, tip));
 
             if (EditorUtility.IsPersistent(item))
                 EditorGUILayout.SelectableLabel(item.id, EditorStyles.miniLabel, GUILayout.Height(18));
@@ -173,8 +173,8 @@ namespace SpaceMMO
                 {
                     int index = Mathf.Max(0, slot.enumValueIndex - (int)ItemSlot.Engine);
                     slot.enumValueIndex = (int)ItemSlot.Engine + EditorGUILayout.Popup("Слот", index, Slots);
-                    Field("speedBonus", "Скорость", "Прибавка к максимальной скорости.");
-                    Field("accelerationBonus", "Ускорение", "Прибавка к ускорению.");
+                    Field("speedBonus", "Скорость, км/с", "Прибавка к максимальной скорости.");
+                    Field("accelerationBonus", "Ускорение, км/с²", "Прибавка к ускорению.");
                     Field("shieldBonus", "Щит", "Дополнительные очки щита.");
                     Field("armorBonus", "Броня", "Дополнительные очки брони.");
                 }

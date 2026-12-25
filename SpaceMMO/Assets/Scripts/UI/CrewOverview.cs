@@ -379,11 +379,11 @@ namespace SpaceMMO
                 }
                 ref var mob = ref state.Contacts.Mobs[i];
                 float kmFloat = Vector2.Distance(state.Position, mob.Position);
-                int kmInt = Mathf.RoundToInt(kmFloat);
+                int kmInt = Mathf.RoundToInt(kmFloat * SpaceUnits.Metres);
                 if (lastRowKm[i] != kmInt)
                 {
                     lastRowKm[i] = kmInt;
-                    distances[i].SetText("{0:0} км", kmFloat);
+                    SpaceUnits.SetDistance(distances[i], kmFloat);
                 }
                 if (showCard) portraits[i].Draw(kmFloat,active,
                     (float)mob.Shield / Mathf.Max(1,stats[i].shield),(float)mob.Armor / stats[i].armor);
