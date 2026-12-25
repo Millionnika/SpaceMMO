@@ -25,6 +25,7 @@ namespace SpaceMMO
         public string category = "Декорация";
         public bool interactable;
         [HideInInspector] public string gateId, destinationGateId;
+        public bool IsStructure => IsDock || IsGate;
         public bool IsGate => kind == SectorKind.Object && definition && definition.type == SpaceObjectType.Gate;
         public SectorDefinition destinationSector;
         [Min(0)] public int destinationEntry;

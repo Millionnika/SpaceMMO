@@ -532,7 +532,7 @@ namespace SpaceMMO
         }
 
         internal void ShowTarget(Vector2 shipPosition, in FlightSnapshot state, SectorContactsView contacts,
-            bool gunning, float gunRange, bool inspectingPilot = false)
+            bool gunning, float gunRange, Vector2? focus = null, bool inspectingPilot = false)
         {
             EnsureCrispGrid();
             center = shipPosition;
@@ -552,10 +552,11 @@ namespace SpaceMMO
             int target = gunning ? state.WeaponTarget : state.PilotTarget;
             bool selected = target != 0;
             var statusPanel = targetStatus != null ? targetStatus.transform.parent.gameObject : null;
-            if (inspectingPilot)
+            if (focus.HasValue)
             {
                 if (statusPanel && !statusPanel.activeSelf) statusPanel.SetActive(true);
-                SetTargetStatus("Игрок  |  Просмотр  ·  PvP отключено");
+                string kind = inspectingPilot ? "Игрок" : "Объект";
+                SetTargetStatus($"{kind}  {SpaceUnits.Distance(Vector2.Distance(state.Position, focus.Value))}  |  Shift+A · Сближение");
                 return;
             }
             if (!selected && contacts.Count == 0)

@@ -15,6 +15,7 @@ namespace SpaceMMO
         private int selected = -1;
         public uint SelectedId { get; set; }
         public Transform SelectedModel => selected >= 0 ? models[selected] : null;
+        internal string NameAt(int i) => names[i].text;
         public string SelectedName => names[selected].text;
         public HullDefinition SelectedHull => hulls[types[selected]];
 

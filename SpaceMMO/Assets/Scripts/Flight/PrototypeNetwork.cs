@@ -239,7 +239,7 @@ namespace SpaceMMO
         private enum ActionKind : byte
         {
             ClaimSeat, ReleaseSeat, Route, Resume, SelectTarget, Orbit, OrbitPreset, ClaimGunner,
-            WeaponLock, AutoFire, AutoRetarget, FireManual, ToggleRail, RailRetarget, MoveCargo, Dock, Trade, ClaimCaptain, AppendRoute, Jump
+            WeaponLock, AutoFire, AutoRetarget, FireManual, ToggleRail, RailRetarget, MoveCargo, Dock, Trade, ClaimCaptain, AppendRoute, Jump, Navigate, FirePlayer
         }
 
         internal void Initialize(FlightAuthority flightAuthority, HullDefinition[] catalog,
@@ -256,7 +256,7 @@ namespace SpaceMMO
             manager.NetworkConfig.NetworkTransport = GetComponent<UnityTransport>();
             manager.NetworkConfig.EnableSceneManagement = false;
             manager.NetworkConfig.ConnectionApproval = true;
-            manager.NetworkConfig.ProtocolVersion = 33;
+            manager.NetworkConfig.ProtocolVersion = 34;
             manager.ConnectionApprovalCallback = ApproveConnection;
             manager.OnClientConnectedCallback += Connected;
             manager.OnClientDisconnectCallback += Disconnected;
@@ -587,6 +587,9 @@ namespace SpaceMMO
             SendAction(release ? ActionKind.ReleaseSeat : ActionKind.ClaimSeat, LocalPosition);
         internal void SetDestination(Vector2 point, bool append) =>
             SendAction(append ? ActionKind.AppendRoute : ActionKind.Route, point);
+        internal void FireAtPlayer(uint id, int slot = -1) => SendAction(ActionKind.FirePlayer, new Vector2(slot, 0), id);
+        internal void Navigate(NavigationTarget kind, uint id, bool orbit) =>
+            SendAction(ActionKind.Navigate, new Vector2((int)kind, orbit ? 1f : 0f), id);
         internal void ResumeRoute() => SendAction(ActionKind.Resume, default);
         internal void SelectTarget(uint target) => SendAction(ActionKind.SelectTarget, default, target);
         internal void SetOrbit(bool active) => SendAction(ActionKind.Orbit, new Vector2(active ? 1f : 0f, 0f));
@@ -625,6 +628,12 @@ namespace SpaceMMO
         {
             switch (kind)
             {
+                case ActionKind.FirePlayer when point.x == (int)point.x:
+                    authority.FireAtPlayer(sender, targetId, (int)point.x);
+                    break;
+                case ActionKind.Navigate when point.x is 1f or 2f or 3f && point.y is 0f or 1f:
+                    authority.Navigate(sender, (NavigationTarget)(int)point.x, targetId, point.y == 1f, fleet.Ships);
+                    break;
                 case ActionKind.Jump:
                     if (authority.TryTransfer(sender, Sectors))
                     {
@@ -808,10 +817,12 @@ namespace SpaceMMO
                     if (sequence <= 0 || age >= duration) continue;
                     var start = manual ? combat.ShotOrigin : rail.Origin;
                     var end = manual ? combat.ShotEnd : rail.End;
+                    float endHeight = manual ? combat.ShotEndY : 0f;
+                    if (!manual && rail.Target == own.ShipId) endHeight = own.Ship.Altitude;
                     shots[shotCount++] = new PeerShot {
                         Source = actor.ShipId, Slot = slot, Sequence = sequence, Age = age, Duration = duration,
                         Start = new Vector3(start.x,sim.Altitude,start.y),
-                        End = new Vector3(end.x,manual ? combat.ShotEndY : 0,end.y)
+                        End = new Vector3(end.x,endHeight,end.y)
                     };
                 }
             }

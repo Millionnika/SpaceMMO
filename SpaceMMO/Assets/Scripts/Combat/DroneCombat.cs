@@ -25,6 +25,19 @@ namespace SpaceMMO
         private readonly uint[] multiTargetScratch = new uint[RailState.MaxMultiTargets];
         private readonly float[] multiDistScratch = new float[RailState.MaxMultiTargets];
         private readonly RailgunConfig[] weapons;
+        internal System.Collections.Generic.IReadOnlyList<FlightAuthority> Players;
+        internal FlightAuthority FindPlayer(uint id)
+        {
+            if (Players == null || id == 0 || id == ShipId) return null;
+            for (int i = 0; i < Players.Count; i++)
+            {
+                var player = Players[i];
+                if (player.ShipId == id && player.Combat.sector == sector && player.Combat.ShipDefense.Armor > 0)
+                    return player;
+            }
+            return null;
+        }
+
         public bool AutoFire
         {
             get
@@ -101,6 +114,11 @@ namespace SpaceMMO
                 {
                     Hit(shotTarget, damage);
                 }
+                else if (FindPlayer(shotTarget) is { } pilot)
+                {
+                    if ((pilot.Ship.Position - ShotEnd).sqrMagnitude + Mathf.Pow(pilot.Ship.Altitude - ShotEndY, 2) <= 2.15f * 2.15f)
+                        Hit(shotTarget, damage);
+                }
                 else if (sector.TryGetLiving(shotTarget, out var manualVictim))
                 {
                     Vector3 shotPoint = new(ShotEnd.x, ShotEndY, ShotEnd.y);
@@ -129,6 +147,8 @@ namespace SpaceMMO
                         if (impId == 0) continue;
                         if (config.kind == WeaponKind.Missile)
                             Hit(impId, config.damage);
+                        else if (FindPlayer(impId) is { } player && (player.Ship.Position - rail.End).sqrMagnitude <= 2.15f * 2.15f)
+                            Hit(impId, config.damage);
                         else if (sector.TryGetLiving(impId, out var impactVictim) &&
                             (impactVictim.Orbit.Position - rail.End).sqrMagnitude <= 2.15f * 2.15f)
                             Hit(impId, config.damage);
@@ -137,6 +157,21 @@ namespace SpaceMMO
                 }
                 if (!rail.Armed || (rail.Sequence > 0 && rail.Age < Mathf.Max(config.reload, config.travel)))
                     continue;
+                var opponent = FindPlayer(rail.Target);
+                if (opponent != null)
+                {
+                    if (opponent.Protected || (ship - opponent.Ship.Position).sqrMagnitude > config.range * config.range)
+                        continue;
+                    rail.Sequence++;
+                    rail.Travel = config.travel;
+                    rail.Age = 0;
+                    rail.Origin = ship + right * ((i - (SlotCount - 1) * .5f) * .48f);
+                    rail.ClearExtraTargets();
+                    rail.End = opponent.Ship.Position + opponent.Ship.Velocity * config.travel;
+                    if (random.NextDouble() < config.accuracy) impacts[i, 0] = opponent.ShipId;
+                    else rail.End += right * 2.4f;
+                    continue;
+                }
                 int maxTargets = config.EffectiveMaxTargets;
                 int targetCount = CollectTargets(rail.Target, ship, config.range, maxTargets);
                 if (targetCount == 0)
@@ -235,7 +270,13 @@ namespace SpaceMMO
 
         private void Hit(uint id, int amount)
         {
-            if (amount <= 0 || !sector.TryGetLiving(id, out var victim)) return;
+            if (amount <= 0 || protectedArea) return;
+            if (FindPlayer(id) is { } player)
+            {
+                if (!player.Protected) player.Combat.ShipDefense.Hit(amount);
+                return;
+            }
+            if (!sector.TryGetLiving(id, out var victim)) return;
             victim.Defense.Hit(amount);
             victim.Orbit.ReactToHit();
             victim.Wave?.Alert(ShipId);
@@ -307,7 +348,7 @@ namespace SpaceMMO
             ShotAge = 0f;
             ShotOrigin = ship;
             shotTarget = target;
-            willHit = target != 0 && sector.TryGetLiving(target, out _);
+            willHit = target != 0 && (sector.TryGetLiving(target, out _) || FindPlayer(target) != null);
             ShotEnd = impact;
             ShotEndY = impactY;
         }

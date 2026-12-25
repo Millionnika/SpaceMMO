@@ -4,7 +4,7 @@ using UnityEngine.UI;
 
 namespace SpaceMMO
 {
-    public sealed class CrewOverview : MonoBehaviour
+    public sealed partial class CrewOverview : MonoBehaviour
     {
         public ContactPreview Preview;
         [SerializeField] private Image[] rows;
@@ -57,13 +57,18 @@ namespace SpaceMMO
         private float modulesHover;
         public System.Action OnModulesClicked;
 
-        internal bool Inspect(SectorDefinition sector, Camera camera, Vector2 cursor)
+        internal bool DismissObject(Vector2 cursor)
         {
             if (objectCard.gameObject.activeSelf && Contains(objectCard,cursor))
             {
                 inspected = null;
                 return true;
             }
+            return false;
+        }
+
+        internal bool Inspect(SectorDefinition sector, Camera camera, Vector2 cursor)
+        {
             var ray = camera.ScreenPointToRay(cursor);
             if (!new Plane(Vector3.up,0).Raycast(ray,out var enter)) return false;
             var world = ray.GetPoint(enter);
@@ -73,8 +78,7 @@ namespace SpaceMMO
                 if (point.definition && point.definition.backdrop) continue;
                 float radius = point.definition ? Mathf.Max(point.definition.selectionRadius, point.definition.radius) : point.dock*.5f;
                 if (!point.Contains(new Vector2(world.x,world.z),radius)) continue;
-                inspected = point;
-                objectPortrait.Set(point.Title,point.definition?.icon);
+                Inspect(point);
                 return true;
             }
             return false;
@@ -109,6 +113,7 @@ namespace SpaceMMO
             var listHost = overviewPanel.Find("Rows Clip") as RectTransform ?? EveUi.Rect(overviewPanel, "Rows Clip", new Vector2(0f, -15f), new Vector2(224f, 186f));
             if (listHost.GetComponent<RectMask2D>() == null) listHost.gameObject.AddComponent<RectMask2D>();
             origin = new Vector2(0f, 79f);
+            BuildFilters(font);
 
             // Камера/превью выбранной цели — ВСЕГДА ВВЕРХУ над панелью ОБЗОР!
             if (Preview != null && Preview.panel != null)
@@ -160,6 +165,7 @@ namespace SpaceMMO
                 string name = contactNames[i] = layout.Cards[i] ? layout.Cards[i].displayName : i == 0 && first != null ? title : type + " D-" + (i + 1);
                 cards[i].rectTransform.localScale = Vector3.one * .64f;
                 SetName(rows[i], name, font);
+                rows[i].gameObject.SetActive(false);
             }
             portraits = new TargetPortrait[count];
             for (int i=0; i<count; i++)
@@ -203,12 +209,7 @@ namespace SpaceMMO
 
         internal void Scroll(Vector2 cursor, float wheel)
         {
-            foreach (var row in rows)
-                if (Contains(row, cursor))
-                {
-                    scroll += wheel < 0 ? 1 : -1;
-                    return;
-                }
+            if (ContainsPanel(cursor)) scroll += wheel < 0 ? 1 : -1;
         }
 
         internal string ContactName(int target) => target == 0 ? string.Empty : contactNames[target - 1];
@@ -335,14 +336,7 @@ namespace SpaceMMO
             if (!visible)
                 return;
 
-            if (overviewPanel != null)
-            {
-                bool showOverview = contacts.Count > 0 || inspected != null || peer.Id != 0;
-                if (overviewPanel.gameObject.activeSelf != showOverview)
-                    overviewPanel.gameObject.SetActive(showOverview);
-            }
-            int capacity = 7;
-            scroll = Mathf.Clamp(scroll, 0, Mathf.Max(0, contacts.Count - capacity));
+            if (!overviewPanel.gameObject.activeSelf) overviewPanel.gameObject.SetActive(true);
             int cardCount = 0;
             for (int i = 0; i < rows.Length; i++)
             {
@@ -389,13 +383,7 @@ namespace SpaceMMO
                     (float)mob.Shield / Mathf.Max(1,stats[i].shield),(float)mob.Armor / stats[i].armor);
             }
 
-            for (int j = 0; j < contacts.Count; j++)
-            {
-                int i = contacts.RowAt(j) - 1;
-                bool show = j >= scroll && j < scroll + capacity;
-                rows[i].gameObject.SetActive(show);
-                if (show) rows[i].rectTransform.anchoredPosition = origin + Vector2.down * (24 * (j - scroll));
-            }
+            DrawList(state, contacts);
             // Цели по горизонту (как в EVE): максимум 8 целей (4 верхний ряд + 4 нижний ряд).
             const int MaxLockedCards = 8;
             int card = 0;
@@ -448,6 +436,7 @@ namespace SpaceMMO
                 }
                 int row = state.Contacts.Row(rail.Target);
                 Vector2 point = row == 0 ? state.Position : state.Contacts.Mobs[row - 1].Position;
+                if (row == 0 && rail.Target != 0 && peer.Id == rail.Target) point = peer.Position;
                 bool far = (point - state.Position).sqrMagnitude > config.range * config.range;
                 bool hover = available && Contains(slots[i], cursor);
                 float k = 1f - Mathf.Exp(-14f * Time.unscaledDeltaTime);
@@ -458,7 +447,7 @@ namespace SpaceMMO
                 cooldowns[i].fillAmount = rail.Sequence == 0 ? 0f :
                     1f - Mathf.Clamp01(rail.Age / Mathf.Max(config.reload, config.travel));
                 string text = !rail.Armed ? $"RG {i + 1} OFF" : rail.Target == 0 ? $"RG {i + 1} WAIT"
-                    : far ? $"RG {i + 1} FAR" : $"RG {i + 1} D-{row}";
+                    : far ? $"RG {i + 1} FAR" : row == 0 ? $"RG {i + 1} PvP" : $"RG {i + 1} D-{row}";
                 if (lastSlotTexts[i] != text)
                 {
                     lastSlotTexts[i] = text;

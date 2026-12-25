@@ -47,6 +47,15 @@ namespace SpaceMMO
         private Vector2 localVelocity;
         private float angularVelocity;
         private Vector2 smoothedSteerDir;
+        public Vector2 Velocity
+        {
+            get
+            {
+                float yaw = Heading * Mathf.Deg2Rad;
+                return new Vector2(Mathf.Cos(yaw), -Mathf.Sin(yaw)) * localVelocity.x
+                    + new Vector2(Mathf.Sin(yaw), Mathf.Cos(yaw)) * localVelocity.y;
+            }
+        }
         public float Speed => localVelocity.magnitude;
         public float MaxSpeed => maxSpeed;
         public float Pitch { get; private set; }

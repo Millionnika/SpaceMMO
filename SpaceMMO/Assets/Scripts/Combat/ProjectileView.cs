@@ -55,8 +55,25 @@ namespace SpaceMMO
         private int remoteCount;
         private static readonly Color PeerColor = new Color(.3f, .95f, 1f);
 
+        private PrototypeNetwork peerSource;
+
+        private bool TryPeerPosition(uint id, out Vector3 position)
+        {
+            if (peerSource && id != 0)
+                for (int i = 0; i < peerSource.PeerCount; i++)
+                {
+                    var pilot = peerSource.Peers[i];
+                    if (pilot.Id != id) continue;
+                    position = new Vector3(pilot.Position.x, pilot.Altitude, pilot.Position.y);
+                    return true;
+                }
+            position = default;
+            return false;
+        }
+
         public void DrawPeers(PrototypeNetwork network)
         {
+            peerSource = network;
             int count = network.PeerCount == 0 ? 0 : network.PeerShotCount;
             for (int i = 0; i < Mathf.Max(count, remoteCount); i++)
             {
@@ -512,6 +529,7 @@ namespace SpaceMMO
                             float endY = liveMob ? state.Contacts.Mobs[row - 1].Altitude : position.y;
                             Vector2 end2D = liveMob ? state.Contacts.Mobs[row - 1].Position : rail.End;
                             Vector3 end3D = new(end2D.x, endY, end2D.y);
+                            if (!liveMob && TryPeerPosition(tid, out var peerEnd)) end3D = peerEnd;
                             if (s == 0) lastRailEnd[i] = end3D;
                             float side = salvoCount == 1 ? 0f : (s - (salvoCount - 1) * 0.5f);
                             PlaceEveMissile(missileSalvos[i][s], start3D, end3D, launchDir, progress, arcH,
@@ -533,7 +551,8 @@ namespace SpaceMMO
                 else
                 {
                     int row = state.Contacts.Row(rail.Target);
-                    ey = row > 0 ? state.Contacts.Mobs[row - 1].Altitude : position.y;
+                    ey = row > 0 ? state.Contacts.Mobs[row - 1].Altitude :
+                        TryPeerPosition(rail.Target, out var peerPoint) ? peerPoint.y : position.y;
                 }
 
                 Vector3 s3D = cachedStart3D[i];
