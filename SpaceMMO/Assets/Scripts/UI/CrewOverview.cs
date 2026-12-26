@@ -24,7 +24,10 @@ namespace SpaceMMO
         private bool[] pinned;
         private uint[] previousIds;
         private int[] lastRowKm;
-        private string[] lastSlotTexts;
+        private enum SlotStatus { Unknown, Empty, Off, Waiting, Far, Player, Mob }
+        private (SlotStatus status, int row)[] lastSlots;
+        private static readonly string[] ModuleTags = { "ДВГ", "УСК", "СКР", "ЩИТ" };
+        private readonly int[] lastModules = new int[4];
         private string lastFireText = string.Empty;
         private RectTransform overviewPanel;
         private int scroll;
@@ -228,7 +231,7 @@ namespace SpaceMMO
             System.Array.Resize(ref labels, count);
             numbers = new string[count];
             slotHover = new float[count];
-            lastSlotTexts = new string[count];
+            lastSlots = new (SlotStatus, int)[count];
             for (int i = 0; i < count; i++)
             {
                 if (i >= original)
@@ -284,13 +287,13 @@ namespace SpaceMMO
 
             modulePips = new Image[4];
             modulePipLabels = new TMP_Text[4];
-            string[] tags = { "ДВГ", "УСК", "СКР", "ЩИТ" };
+            System.Array.Fill(lastModules, -1);
             for (int i = 0; i < 4; i++)
             {
                 var pip = EveUi.Box(modulesStrip, "ModPip_" + i, new Vector2(-46.5f + i * 31f, -6f), new Vector2(28f, 20f), EveUi.ButtonDisabled);
                 EveUi.AddBorder(pip.rectTransform, EveUi.BorderIdle, 1f);
                 modulePips[i] = pip;
-                modulePipLabels[i] = EveUi.Text(pip.transform, font, tags[i], Vector2.zero, new Vector2(26f, 16f), 8f, EveUi.Muted);
+                modulePipLabels[i] = EveUi.Text(pip.transform, font, ModuleTags[i], Vector2.zero, new Vector2(26f, 16f), 8f, EveUi.Muted);
             }
         }
 
@@ -323,6 +326,30 @@ namespace SpaceMMO
 
         internal bool OnFireButton(Vector2 cursor) => Contains(fire, cursor);
 
+        private void UpdateModule(int i, int count)
+        {
+            if (lastModules[i] == count) return;
+            lastModules[i] = count;
+            modulePips[i].color = count > 0 ? selected : EveUi.ButtonDisabled;
+            modulePipLabels[i].color = count > 0 ? EveUi.Accent : EveUi.Muted;
+            modulePipLabels[i].text = count <= 1 ? ModuleTags[i] : i == 2 ? $"СК{count}" : $"ЩТ{count}";
+        }
+
+        private void SetSlotLabel(int i, SlotStatus status, int row = 0)
+        {
+            if (lastSlots[i] == (status, row)) return;
+            lastSlots[i] = (status, row);
+            labels[i].text = status switch
+            {
+                SlotStatus.Empty => $"RG {i + 1}   EMPTY",
+                SlotStatus.Off => $"RG {i + 1} OFF",
+                SlotStatus.Waiting => $"RG {i + 1} WAIT",
+                SlotStatus.Far => $"RG {i + 1} FAR",
+                SlotStatus.Player => $"RG {i + 1} PvP",
+                _ => $"RG {i + 1} D-{row}"
+            };
+        }
+
         internal void Render(FlightSnapshot state, int target, bool seated, bool sight, bool gunner, SectorContactsView contacts, RailgunConfig[] configs)
         {
             bool visible = seated && !sight;
@@ -337,7 +364,6 @@ namespace SpaceMMO
                 return;
 
             if (!overviewPanel.gameObject.activeSelf) overviewPanel.gameObject.SetActive(true);
-            int cardCount = 0;
             for (int i = 0; i < rows.Length; i++)
             {
                 uint id = contacts.At((i + 1));
@@ -363,8 +389,7 @@ namespace SpaceMMO
                 }
                 pinned[i] |= active || mask != 0;
                 bool showCard = id != 0 && pinned[i];
-                cards[i].gameObject.SetActive(showCard);
-                if (showCard) cardCount++;
+                if (cards[i].gameObject.activeSelf != showCard) cards[i].gameObject.SetActive(showCard);
                 rows[i].color = active ? selected : idle;
                 if (id == 0)
                 {
@@ -391,13 +416,11 @@ namespace SpaceMMO
             if (peer.Id != 0)
             {
                 peerPortrait.Draw(Vector2.Distance(state.Position,peer.Position),true,peer.Shield,peer.Armor);
-                cardCount++;
                 card++;
             }
             objectCard.gameObject.SetActive(inspected != null);
             if (inspected != null)
             {
-                cardCount++;
                 objectCard.rectTransform.anchorMin = objectCard.rectTransform.anchorMax = new Vector2(1f, 1f);
                 objectCard.rectTransform.anchoredPosition = new Vector2(-292f, -64f);
                 objectPortrait.Draw(Vector2.Distance(state.Position,inspected.position),false,1,1);
@@ -431,7 +454,7 @@ namespace SpaceMMO
                 {
                     slots[i].color = Color.gray;
                     cooldowns[i].fillAmount = 0f;
-                    labels[i].SetText("RG {0}   EMPTY", i + 1);
+                    SetSlotLabel(i, SlotStatus.Empty);
                     continue;
                 }
                 int row = state.Contacts.Row(rail.Target);
@@ -446,13 +469,9 @@ namespace SpaceMMO
                 slots[i].rectTransform.localScale = Vector3.one * (1f + slotHover[i] * .04f);
                 cooldowns[i].fillAmount = rail.Sequence == 0 ? 0f :
                     1f - Mathf.Clamp01(rail.Age / Mathf.Max(config.reload, config.travel));
-                string text = !rail.Armed ? $"RG {i + 1} OFF" : rail.Target == 0 ? $"RG {i + 1} WAIT"
-                    : far ? $"RG {i + 1} FAR" : row == 0 ? $"RG {i + 1} PvP" : $"RG {i + 1} D-{row}";
-                if (lastSlotTexts[i] != text)
-                {
-                    lastSlotTexts[i] = text;
-                    labels[i].text = text;
-                }
+                var status = !rail.Armed ? SlotStatus.Off : rail.Target == 0 ? SlotStatus.Waiting
+                    : far ? SlotStatus.Far : row == 0 ? SlotStatus.Player : SlotStatus.Mob;
+                SetSlotLabel(i, status, status == SlotStatus.Mob ? row : 0);
                 labels[i].color = rail.Retarget ? Color.yellow : Color.white;
             }
             bool overFire = canUse && Contains(fire, cursor);
@@ -472,22 +491,10 @@ namespace SpaceMMO
                 bool overMod = ContainsModules(cursor);
                 bool pressedMod = UnityEngine.InputSystem.Mouse.current?.leftButton.isPressed == true;
                 EveUi.AnimateButton(modulesStrip, modulesBg, modulesBorders, modulesTitle, overMod, pressedMod, true, false, ref modulesHover);
-                bool[] activeMods =
-                {
-                    state.Engine == ModuleState.Installed,
-                    state.Booster == ModuleState.Installed,
-                    state.SpeedFitted > 0,
-                    state.ShieldFitted > 0
-                };
-                string[] tags = { "ДВГ", "УСК", "СКР", "ЩИТ" };
-                for (int i = 0; i < 4; i++)
-                {
-                    bool on = activeMods[i];
-                    modulePips[i].color = on ? selected : EveUi.ButtonDisabled;
-                    modulePipLabels[i].color = on ? EveUi.Accent : EveUi.Muted;
-                    modulePipLabels[i].text = i == 2 && state.SpeedFitted > 1 ? $"СК{state.SpeedFitted}"
-                        : i == 3 && state.ShieldFitted > 1 ? $"ЩТ{state.ShieldFitted}" : tags[i];
-                }
+                UpdateModule(0, state.Engine == ModuleState.Installed ? 1 : 0);
+                UpdateModule(1, state.Booster == ModuleState.Installed ? 1 : 0);
+                UpdateModule(2, state.SpeedFitted);
+                UpdateModule(3, state.ShieldFitted);
                 if (overMod && UnityEngine.InputSystem.Mouse.current?.leftButton.wasPressedThisFrame == true)
                     OnModulesClicked?.Invoke();
             }

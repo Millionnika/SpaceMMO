@@ -83,6 +83,7 @@ namespace SpaceMMO
 
         public void Dispose()
         {
+            FinishWrite();
             foreach (var world in worlds.Values)
             {
                 world.Spawns.Dispose();

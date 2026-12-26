@@ -19,7 +19,7 @@
 | Секторы, переходы и сохранение мира | [World/SectorRegistry](SpaceMMO/Assets/Scripts/World/SectorRegistry.cs), SectorDefinition, SectorFleet. Сохранение — Persistence/WorldCheckpoint. Запрос прыжка — Network/PrototypeNetwork |
 | Карта, миникарта, обзор целей | [World/SectorMap](SpaceMMO/Assets/Scripts/World/SectorMap.cs), UI/PrototypeMinimap, UI/CrewOverview и CrewOverview.Filters. Превью — UI/ContactPreview, портрет — UI/TargetPortrait |
 | Главное меню, ангар, вход | [UI/MainMenuUi](SpaceMMO/Assets/Scripts/UI/MainMenuUi.cs), HangarMenu, ServerFields, SavedLogin. Меню в полёте — GameMenu |
-| Трюм, док, HUD | [UI/CargoPanel](SpaceMMO/Assets/Scripts/UI/CargoPanel.cs), DockPanel, ControlHintsHud. Общие элементы — EveUi и UI/Constructor |
+| Трюм, док, HUD | [UI/CargoPanel](SpaceMMO/Assets/Scripts/UI/CargoPanel.cs), DockPanel, ControlHintsHud. [CrewOverview](SpaceMMO/Assets/Scripts/UI/CrewOverview.cs) кеширует подписи оружия и модулей, CrewOverview.Filters — расстояния до игроков и построек. Общие элементы — EveUi и UI/Constructor |
 | Другие игроки, детализация | [Combat/FleetView](SpaceMMO/Assets/Scripts/Combat/FleetView.cs), ShipLod. Данные удалённых кораблей и выстрелов — Network/PrototypeNetwork |
 | Масштаб, расстояния | [Core/SpaceUnits](SpaceMMO/Assets/Scripts/Core/SpaceUnits.cs) — 1 единица мира = 100 м. Для размеров моделей см. Core/SpaceScaleCatalog, для полей в км — Editor/Shared/SpaceUnitField |
 | Нагрузочная проверка и маршрут | [Diagnostics/SectorBenchmark](SpaceMMO/Assets/Scripts/Diagnostics/SectorBenchmark.cs), SectorTravelCheck. Условия запуска сверяйте с LOAD_TESTS |
@@ -106,7 +106,7 @@
 1. [ServerMenu](SpaceMMO/Assets/Editor/Server/ServerMenu.cs) запускает [Launcher.ps1](GameService/Launcher.ps1). Сценарии запуска и остановки — [GameService/README](GameService/README.md).
 2. При прямом интернет-подключении [PilotService](SpaceMMO/Assets/Scripts/Network/PilotService.cs) обращается к сервису аккаунтов по HTTPS, TCP 8443. [Program.cs](GameService/Program.cs) обрабатывает регистрацию, вход и операции с профилем. Хранилище — PostgreSQL.
 3. [PrototypeNetwork](SpaceMMO/Assets/Scripts/Network/PrototypeNetwork.cs) управляет игровым соединением, командами и снимками состояния. Интернет-режим использует UDP 7777 с DTLS. Протокол 34. При изменении формата проверяйте чтение и запись на обеих сторонах.
-4. [PilotProfile](SpaceMMO/Assets/Scripts/Persistence/PilotProfile.cs) восстанавливает данные пилота. [WorldCheckpoint](SpaceMMO/Assets/Scripts/Persistence/WorldCheckpoint.cs) отвечает за состояние мира. Для тестов сервера задавайте отдельный `SPACE_WORLD_FILE`.
+4. [PilotProfile](SpaceMMO/Assets/Scripts/Persistence/PilotProfile.cs) восстанавливает данные пилота. [WorldCheckpoint](SpaceMMO/Assets/Scripts/Persistence/WorldCheckpoint.cs) снимает состояние мира на основном потоке. Сериализация и запись идут в фоне по одному снимку. При штатном выходе сервер ждёт завершения и записывает финальный снимок. Для тестов сервера задавайте отдельный `SPACE_WORLD_FILE`.
 
 | Среда | Источник версий |
 |---|---|

@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading.Tasks;
 using UnityEngine;
 
 namespace SpaceMMO
@@ -117,6 +118,8 @@ namespace SpaceMMO
 
         private string file;
         private float nextCheckpoint;
+        private Task pendingWrite;
+        private const float CheckpointInterval = 10f;
 
         internal void OpenWorld(string path)
         {
@@ -139,27 +142,41 @@ namespace SpaceMMO
                 }
             }
             file = path;
-            nextCheckpoint = Time.unscaledTime + 10f;
+            nextCheckpoint = Time.unscaledTime + CheckpointInterval;
         }
 
         internal void SaveWorld(bool force)
         {
+            if (pendingWrite != null)
+            {
+                if (!force && !pendingWrite.IsCompleted) return;
+                FinishWrite();
+            }
             if (file == null || (!force && Time.unscaledTime < nextCheckpoint)) return;
-            nextCheckpoint = Time.unscaledTime + 10f;
+            nextCheckpoint = Time.unscaledTime + CheckpointInterval;
             var data = new World { sectors = new SectorPatrols.Checkpoint[worlds.Count] };
             int i = 0;
             foreach (var pair in worlds) data.sectors[i++] = pair.Value.Patrols.Save(pair.Key.PersistentId);
-            try
+            // Only detached values cross the thread boundary. Shutdown waits for both saves.
+            pendingWrite = QueueWrite(file, data);
+            if (force) FinishWrite();
+        }
+
+        private void FinishWrite()
+        {
+            if (pendingWrite == null) return;
+            try { pendingWrite.GetAwaiter().GetResult(); }
+            catch (Exception e) { Debug.LogError("SpaceMMO: world save failed " + e.Message); }
+            finally { pendingWrite = null; }
+        }
+
+        private static Task QueueWrite(string file, World data) =>
+            Task.Run(() =>
             {
                 string tmp = file + ".tmp";
                 File.WriteAllText(tmp, JsonUtility.ToJson(data));
                 if (File.Exists(file)) File.Replace(tmp, file, file + ".bak");
                 else File.Move(tmp, file);
-            }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
-            {
-                Debug.LogError("SpaceMMO: world save failed " + e.Message);
-            }
-        }
+            });
     }
 }

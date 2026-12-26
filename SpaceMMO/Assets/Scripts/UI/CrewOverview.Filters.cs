@@ -13,6 +13,7 @@ namespace SpaceMMO
         private readonly List<Contact> list = new();
         private readonly Image[] extra = new Image[7];
         private readonly TMP_Text[] titles = new TMP_Text[7], ranges = new TMP_Text[7];
+        private readonly int[] lastRangeMetres = new int[7];
         private readonly Contact[] visibleRows = new Contact[7];
         private readonly Dictionary<SectorPoint, Transform> models = new();
         private PrototypeNetwork source;
@@ -59,6 +60,7 @@ namespace SpaceMMO
                     new Vector2(width, 22), idle);
                 EveUi.Text(tabs[i].transform, font, names[i], Vector2.zero, new Vector2(width, 20), 11, Color.white);
             }
+            System.Array.Fill(lastRangeMetres, -1);
             var host = overviewPanel.Find("Rows Clip");
             for (int i = 0; i < extra.Length; i++)
             {
@@ -147,19 +149,27 @@ namespace SpaceMMO
             {
                 var entry = visibleRows[i];
                 bool structure = entry.Structure != null;
-                extra[i].gameObject.SetActive(structure || entry.Player != 0);
+                bool showExtra = structure || entry.Player != 0;
+                if (extra[i].gameObject.activeSelf != showExtra)
+                    extra[i].gameObject.SetActive(showExtra);
                 if (entry.Mob != 0)
                 {
                     var row = rows[entry.Mob - 1];
-                    row.gameObject.SetActive(true);
-                    row.rectTransform.anchoredPosition = origin + Vector2.down * (24 * i);
+                    if (!row.gameObject.activeSelf) row.gameObject.SetActive(true);
+                    var position = origin + Vector2.down * (24 * i);
+                    if (row.rectTransform.anchoredPosition != position) row.rectTransform.anchoredPosition = position;
                 }
-                else if (structure || entry.Player != 0)
+                else if (showExtra)
                 {
                     extra[i].color = (structure ? inspected == entry.Structure : peer.Id == entry.Player) ? selected : idle;
                     titles[i].text = structure ? entry.Structure.Title : entry.Name;
                     titles[i].color = structure ? new Color(1,.79f,.38f) : EveUi.Accent;
-                    SpaceUnits.SetDistance(ranges[i],entry.Distance);
+                    int metres = Mathf.RoundToInt(entry.Distance * SpaceUnits.Metres);
+                    if (lastRangeMetres[i] != metres)
+                    {
+                        lastRangeMetres[i] = metres;
+                        SpaceUnits.SetDistance(ranges[i], entry.Distance);
+                    }
                 }
             }
         }
