@@ -353,7 +353,7 @@ namespace SpaceMMO
             if (!AssetDatabase.IsValidFolder("Assets/Configs"))
                 AssetDatabase.CreateFolder("Assets", "Configs");
             if (!AssetDatabase.IsValidFolder(HullsFolder))
-                AssetDatabase.CreateFolder("Assets/Configs", "Hulls");
+                AssetDatabase.CreateFolder("Assets/Configs", "Ships");
         }
 
         private static string SafeFileName(string value)

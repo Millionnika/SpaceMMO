@@ -12,11 +12,26 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 161c5e39a831b3f4cacffa6bb119eddb, type: 3}
   m_Name: DroneGun
   m_EditorClassIdentifier: Assembly-CSharp::SpaceMMO.RailgunConfig
+  kind: 0
   damage: 16
   range: 16
   reload: 1.6
   travel: 0.75
   accuracy: 0.85
+  salvoCount: 1
+  maxTargets: 1
+  arcHeight: 0
+  lateralSpread: 0
+  fireMode: 0
+  bonusDescription: 
+  shotSound: {fileID: 8300000, guid: ad688eb0ee4db984d95fdd9bd098e4bd, type: 3}
+  projectilePrefab: {fileID: 0}
+  muzzlePrefab: {fileID: 0}
+  impactPrefab: {fileID: 0}
+  weaponPrefab: {fileID: 0}
+  mirroredWeaponPrefab: {fileID: 0}
+  projectileColor: {r: 0.45, g: 0.96, b: 1, a: 1}
+  projectileScale: 1
 --- !u!21 &8345907924257396505
 Material:
   serializedVersion: 8

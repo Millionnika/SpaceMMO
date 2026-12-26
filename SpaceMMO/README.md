@@ -6,9 +6,26 @@
 
 Космическая аркада с одиночным режимом и сетевым прототипом совместного управления кораблём. Один игрок может летать и сражаться с капитанского пульта. Второй может занять отдельный пост. [Выделенный сервер и аккаунты](../GameService/README.md) доступны для закрытого теста.
 
+## Структура проекта
+
+Все пути ниже указаны от [Assets](Assets/). Сервис аккаунтов и запуск сервера находятся в [GameService](../GameService/).
+
+| Папка | Содержимое |
+| --- | --- |
+| Scenes | Только сцены. Точка входа — OpenSpace.unity |
+| Configs | Карточки контента. Ships, Weapons, Items, Mobs и SpaceObjects хранят отдельную папку на объект. Sectors содержит карты. Общие настройки находятся в Economy, Defense и UI |
+| Art, Audio, Prefabs | Общие модели и меши, материалы, шейдеры, текстуры, шрифты, звуки и префабы |
+| ThirdParty | Импортированные наборы. Пакеты с обязательными путями, включая TextMesh Pro, остаются на своих местах |
+| Resources | Только ресурсы, загружаемые по имени в игре |
+| Editor | Catalogs — карточки, World — секторы и спавн, Server — запуск, UI — конструктор HUD, Shared — общие поля |
+| Scripts | Core — общие настройки и единицы, Data — типы данных, World — секторы и патрули, Flight — управление, Combat — бой, Economy — торговля |
+| Scripts | Network — сеть и сервис аккаунтов, Persistence — профили и мир, Diagnostics — проверки, UI и VFX — интерфейс и эффекты |
+
+Создавайте контент через меню SpaceMMO. Переносите существующие ассеты через окно Project с сохранением GUID. Общие ресурсы подключайте ссылками. Перед переносом проверяйте строковые пути, в том числе в конструкторах и сборке сервера.
+
 ## Сохранение карточек
 
-В каталогах SpaceMMO кнопка «Сохранить» над полями активируется после правки существующей карточки. Для оружия сохраняются и предмет, и боевые параметры. Правки остаются в памяти Unity до записи и могут сохраниться вместе с проектом. Для новых карточек и копий используйте «Создать».
+В каталогах SpaceMMO кнопка «Сохранить» над полями активируется после правки существующей карточки. Для оружия сохраняются и предмет, и боевые параметры. Оружие редактируется во временной копии. «Продолжить» при переходе отбрасывает изменения.
 
 ## Как запустить
 
@@ -34,12 +51,12 @@
 
 | Меню | Данные | Редактор |
 |---|---|---|
-| Корабли | [Hulls](Assets/Configs/Hulls/) · [HullDefinition](Assets/Scripts/HullDefinition.cs) | [ShipCatalogWindow](Assets/Editor/ShipCatalogWindow.cs) |
-| Оружие | [Weapons](Assets/Configs/Weapons/) · [RailgunConfig](Assets/Scripts/RailgunConfig.cs) и карточка предмета | [WeaponEditorWindow](Assets/Editor/WeaponEditorWindow.cs) |
-| Предметы | [Items](Assets/Configs/Items/) · [ItemDefinition](Assets/Scripts/ItemDefinition.cs) | [ItemCatalogWindow](Assets/Editor/ItemCatalogWindow.cs) |
-| Мобы | [Mobs](Assets/Configs/Mobs/) · [MobDefinition](Assets/Scripts/MobDefinition.cs) | [MobCatalogWindow](Assets/Editor/MobCatalogWindow.cs) и [MobCardEditor](Assets/Editor/MobCardEditor.cs) |
+| Корабли | [Ships](Assets/Configs/Ships/) · [HullDefinition](Assets/Scripts/Data/HullDefinition.cs) | [ShipCatalogWindow](Assets/Editor/Catalogs/ShipCatalogWindow.cs) |
+| Оружие | [Weapons](Assets/Configs/Weapons/) · [RailgunConfig](Assets/Scripts/Combat/RailgunConfig.cs) и карточка предмета | [WeaponEditorWindow](Assets/Editor/Catalogs/WeaponEditorWindow.cs) |
+| Предметы | [Items](Assets/Configs/Items/) · [ItemDefinition](Assets/Scripts/Data/ItemDefinition.cs) | [ItemCatalogWindow](Assets/Editor/Catalogs/ItemCatalogWindow.cs) |
+| Мобы | [Mobs](Assets/Configs/Mobs/) · [MobDefinition](Assets/Scripts/Data/MobDefinition.cs) | [MobCatalogWindow](Assets/Editor/Catalogs/MobCatalogWindow.cs) и [MobCardEditor](Assets/Editor/Catalogs/MobCardEditor.cs) |
 
-Общий поиск и копирование — [CatalogSidebar](Assets/Editor/CatalogSidebar.cs). Некоторые старые настройки лежат в [Assets/Scenes](Assets/Scenes/), включая `StarterCargo.asset`, `DroneGun.asset` и `MediumRailgun.asset`. Проверяйте фактические ссылки в Inspector.
+Общий поиск и копирование — [CatalogSidebar](Assets/Editor/Catalogs/CatalogSidebar.cs). Стартовый груз находится в `Configs/Economy`, защита в `Configs/Defense`, оружие в `Configs/Weapons`.
 
 **Создание карточки моба само по себе не размещает его в секторе.** В старых патрулях тестовый дрон подключён на объекте Flight Prototype через поля `Starting Mob` и `Starting Mob Point`. Второе поле указывает на центр патруля. Изменение этой ссылки затронет первый контакт стартовой группы.
 
@@ -50,15 +67,15 @@
 
 На всех машинах нужна одинаковая сборка и одинаковые данные секторов. F у врат доступна тому, кто управляет кораблём. Весь экипаж переходит вместе, отдельные корабли остаются на своих картах. Краткая загрузка OpenSpace сохраняет сетевое соединение. На хосте во время загрузки возможна пауза симуляции.
 
-- [SectorRegistry](Assets/Scripts/Core/SectorRegistry.cs) запускает все доступные по цепочке врат сектора при старте симуляции. Для сетевого ID и сохранений нужны уникальные, стабильные имена файлов секторов. Заголовок в редакторе менять можно.
-- [PrototypeNetwork](Assets/Scripts/Flight/PrototypeNetwork.cs) проверяет сектор входящих команд. [FlightAuthority](Assets/Scripts/Flight/FlightAuthority.cs) проверяет пилота, состояние корабля и врата. Клиенты получают сектор и контакты своего корабля.
-- В пустых секторах симуляция работает с частотой 5 Гц даже до первого визита. Продолжаются патрули, восстановление щитов, респавны и проверки редких групп. При входе корабля обновляется снимок контактов, затем сектор работает с обычной частотой физики. Выделенный сервер сохраняет патрули и таймеры в [WorldCheckpoint](Assets/Scripts/Core/WorldCheckpoint.cs). Во время остановки таймеры стоят.
+- [SectorRegistry](Assets/Scripts/World/SectorRegistry.cs) запускает все доступные по цепочке врат сектора при старте симуляции. Для сетевого ID и сохранений нужны уникальные, стабильные имена файлов секторов. Заголовок в редакторе менять можно.
+- [PrototypeNetwork](Assets/Scripts/Network/PrototypeNetwork.cs) проверяет сектор входящих команд. [FlightAuthority](Assets/Scripts/Flight/FlightAuthority.cs) проверяет пилота, состояние корабля и врата. Клиенты получают сектор и контакты своего корабля.
+- В пустых секторах симуляция работает с частотой 5 Гц даже до первого визита. Продолжаются патрули, восстановление щитов, респавны и проверки редких групп. При входе корабля обновляется снимок контактов, затем сектор работает с обычной частотой физики. Выделенный сервер сохраняет патрули и таймеры в [WorldCheckpoint](Assets/Scripts/Persistence/WorldCheckpoint.cs). Во время остановки таймеры стоят.
 - [ShipLod](Assets/Scripts/Combat/ShipLod.cs) выбирает детализацию удалённых кораблей по размеру на экране. Для нового FBX включите Generate Mesh LODs в настройках импорта модели и нажмите Apply. Порог задаётся в PrototypeFlight → Full Detail Pixels (64 по умолчанию). Модели без дополнительных уровней сохраняют исходную геометрию.
-- [PilotProfile](Assets/Scripts/Core/PilotProfile.cs) сохраняет сектор, X/Z и курс по корпусам при переходе и при выходе, в полёте примерно раз в 15 секунд. Для аккаунтов данные хранятся в PostgreSQL. Одиночная игра и локальный тест используют Profiles и Profiles/Server.
+- [PilotProfile](Assets/Scripts/Persistence/PilotProfile.cs) сохраняет сектор, X/Z и курс по корпусам при переходе и при выходе, в полёте примерно раз в 15 секунд. Для аккаунтов данные хранятся в PostgreSQL. Одиночная игра и локальный тест используют Profiles и Profiles/Server.
 
 ## Ангар и сетевой сектор
 
-В **Flight Prototype → Owned Hulls** укажите доступные корпуса. Это каталог станции. Первый корпус выдаётся новичку, остальные появляются в ангаре после покупки. Порядок корпусов должен совпадать у всех участников. Входом управляет [HangarMenu](Assets/Scripts/HangarMenu.cs). OpenSpace загружается первой в сборке.
+В **Flight Prototype → Owned Hulls** укажите доступные корпуса. Это каталог станции. Первый корпус выдаётся новичку, остальные появляются в ангаре после покупки. Порядок корпусов должен совпадать у всех участников. Входом управляет [HangarMenu](Assets/Scripts/UI/HangarMenu.cs). OpenSpace загружается первой в сборке.
 
 Для локального теста без аккаунтов через **Esc → Мультиплеер** запустите хост или подключитесь на своём корабле. Для **Войти в экипаж** выберите при старте тот же корпус, что у хоста. На сервере с аккаунтами каждый управляет своим кораблём. Кошелёк принадлежит владельцу корабля. Гость не может продавать его вещи.
 
@@ -66,7 +83,7 @@
 
 ## Редактор секторов
 
-Откройте сцену OpenSpace и **SpaceMMO → Секторы**. [Карточка «Астер»](Assets/Configs/Sectors/Aster.asset) сохраняет исходные 420 × 270 км, док в (28, 25) и вход в (0, 0). [Окно редактора](Assets/Editor/SectorWindow.cs) работает с черновиком [SectorDefinition](Assets/Scripts/SectorDefinition.cs).
+Откройте сцену OpenSpace и **SpaceMMO → Секторы**. [Карточка «Астер»](Assets/Configs/Sectors/Aster.asset) сохраняет исходные 420 × 270 км, док в (28, 25) и вход в (0, 0). [Окно редактора](Assets/Editor/World/SectorWindow.cs) работает с черновиком [SectorDefinition](Assets/Scripts/World/SectorDefinition.cs).
 
 1. Выберите сектор слева, нажмите «Сохранить копию» или «+ Новый». Введите имя файла. В списке точкой отмечен активный сектор.
 2. В «Параметрах сектора» задайте размер X × Z, фон и освещение. При назначенном материале Skybox он заменяет одноцветный фон. Проверяйте свет в Play Mode.
@@ -76,31 +93,31 @@
 
 ## Экономика · протокол 28
 
-- [StarterCargo](Assets/Scenes/StarterCargo.asset) задаёт стартовые кредиты, ассортимент станции, процент выкупа, цены лома и параметры обычных наград. Цены оборудования берутся из [карточек предметов](Assets/Configs/Items/), цена корабля — из HullDefinition. Не меняйте ID после выдачи предмета.
+- [StarterCargo](Assets/Configs/Economy/StarterCargo.asset) задаёт стартовые кредиты, ассортимент станции, процент выкупа, цены лома и параметры обычных наград. Цены оборудования берутся из [карточек предметов](Assets/Configs/Items/), цена корабля — из HullDefinition. Не меняйте ID после выдачи предмета.
 - Старт — «Искра» и 500 кр. «Корсар» стоит 15 000 кр. Станция продаёт по одной единице, выкупает предметы по 60% цены. Лом стоит 15 кр., выкупается по 10. У станции неограниченный запас. Подтверждение сделки — кнопка под списками. Для продажи установленного предмета сначала снимите его в разделе «Оснащение и трюм».
 - За последний удар награду получает корабль победителя. Для обычных патрулей — 100 кр., 25 опыта и 1 лом. У тестового дрона своя таблица — 100 кр., 35 опыта, 1–3 лома, шанс генератора щита 5% и «Пики» 1%. Отдельно у всех шанс золота 25% на 2–5 единиц. Валюта и опыт не занимают трюм. Излишки груза теряются с уведомлением.
-- [PilotProfile](Assets/Scripts/PilotProfile.cs) сохраняет кошелёк, опыт и список корпусов, трюм и оснащение для каждого корпуса. Смена корпуса при следующем запуске. Профиль хранится в Application.persistentDataPath/Profiles, запись через временный файл с резервной копией. Торговля сохраняется сразу, добыча и перемещение груза — раз в секунду и при выходе. Позиция и состояние сектора не сохраняются.
+- [PilotProfile](Assets/Scripts/Persistence/PilotProfile.cs) сохраняет кошелёк, опыт и список корпусов, трюм и оснащение для каждого корпуса. Смена корпуса при следующем запуске. Профиль хранится в Application.persistentDataPath/Profiles, запись через временный файл с резервной копией. Торговля сохраняется сразу, добыча и перемещение груза — раз в секунду и при выходе. Позиция и состояние сектора не сохраняются.
 - Режим без аккаунта ограничен localhost. Клиент и сервер на одной машине видят каталог сохранений. Идентификатор профиля в PlayerPrefs не обеспечивает авторизацию. Для второго тестового процесса используйте отдельный GUID через `-spaceProfile <GUID>`. Не запускайте один профиль одновременно в двух одиночных процессах. До публичного сервера нужны авторизация и загрузка ангара с сервера до выбора корабля.
 
 ## Где искать игровую логику
 
-Основной путь команды — ввод в [PrototypeFlight](Assets/Scripts/PrototypeFlight.cs) → [PrototypeNetwork](Assets/Scripts/PrototypeNetwork.cs) → [FlightAuthority](Assets/Scripts/FlightAuthority.cs) → состояние `FlightSnapshot` → модели и интерфейс. В одиночной игре расчёты выполняются локально, в сетевой — на хосте или выделенном сервере. Сетевой слой использует Netcode for GameObjects.
+Основной путь команды — ввод в [PrototypeFlight](Assets/Scripts/Flight/PrototypeFlight.cs) → [PrototypeNetwork](Assets/Scripts/Network/PrototypeNetwork.cs) → [FlightAuthority](Assets/Scripts/Flight/FlightAuthority.cs) → состояние `FlightSnapshot` → модели и интерфейс. В одиночной игре расчёты выполняются локально, в сетевой — на хосте или выделенном сервере. Сетевой слой использует Netcode for GameObjects.
 
 | Что меняем | С чего начать в Assets/Scripts |
 |---|---|
-| Участники сектора и видимые корабли | [SectorFleet](Assets/Scripts/SectorFleet.cs), [FleetView](Assets/Scripts/FleetView.cs) |
-| Орудия мобов и визуал снарядов | [MobBattery](Assets/Scripts/MobBattery.cs), [ProjectileView](Assets/Scripts/ProjectileView.cs) |
-| Пульты, ввод, камеры, запуск | [PrototypeFlight](Assets/Scripts/PrototypeFlight.cs) |
-| Полёт и маршрут до 16 точек | [ShipSimulation](Assets/Scripts/ShipSimulation.cs) |
-| Мостик и внешний корпус | [ShipInteriorLayout](Assets/Scripts/ShipInteriorLayout.cs), [ShipExteriorLayout](Assets/Scripts/ShipExteriorLayout.cs) |
-| Посты экипажа, права, назначение целей и награды | [FlightAuthority](Assets/Scripts/FlightAuthority.cs) |
-| ID экземпляров и привязка строк обзора | [SectorIdentity](Assets/Scripts/SectorIdentity.cs), [SectorContacts](Assets/Scripts/SectorContacts.cs), реестр живых мобов в [SectorPatrols](Assets/Scripts/SectorPatrols.cs) |
-| Попадания, выбор оружия, щиты и броня | [DroneCombat](Assets/Scripts/DroneCombat.cs), [DefenseConfig](Assets/Scripts/DefenseConfig.cs) |
-| Патрули, возрождение, погоня | [SectorPatrols](Assets/Scripts/SectorPatrols.cs), [DroneOrbit](Assets/Scripts/DroneOrbit.cs) |
-| Модели патрулей и фоновый трафик | [PatrolPresentation](Assets/Scripts/PatrolPresentation.cs), [SectorTraffic](Assets/Scripts/SectorTraffic.cs) |
-| Цели, оружейная панель и предпросмотр | [CrewOverview](Assets/Scripts/CrewOverview.cs), [ContactPreview](Assets/Scripts/ContactPreview.cs) |
-| Миникарта, карта и меню | [PrototypeMinimap](Assets/Scripts/PrototypeMinimap.cs), [SectorMap](Assets/Scripts/SectorMap.cs), [GameMenu](Assets/Scripts/GameMenu.cs) |
-| Трюм и торговля | [ShipCargo](Assets/Scripts/ShipCargo.cs), [FlightEconomy](Assets/Scripts/FlightEconomy.cs), [CargoPanel](Assets/Scripts/CargoPanel.cs), [DockPanel](Assets/Scripts/DockPanel.cs) |
+| Участники сектора и видимые корабли | [SectorFleet](Assets/Scripts/World/SectorFleet.cs), [FleetView](Assets/Scripts/Combat/FleetView.cs) |
+| Орудия мобов и визуал снарядов | [MobBattery](Assets/Scripts/Combat/MobBattery.cs), [ProjectileView](Assets/Scripts/Combat/ProjectileView.cs) |
+| Пульты, ввод, камеры, запуск | [PrototypeFlight](Assets/Scripts/Flight/PrototypeFlight.cs) |
+| Полёт и маршрут до 16 точек | [ShipSimulation](Assets/Scripts/Flight/ShipSimulation.cs) |
+| Мостик и внешний корпус | [ShipInteriorLayout](Assets/Scripts/Flight/ShipInteriorLayout.cs), [ShipExteriorLayout](Assets/Scripts/Flight/ShipExteriorLayout.cs) |
+| Посты экипажа, права, назначение целей и награды | [FlightAuthority](Assets/Scripts/Flight/FlightAuthority.cs) |
+| ID экземпляров и привязка строк обзора | [SectorIdentity](Assets/Scripts/World/SectorIdentity.cs), [SectorContacts](Assets/Scripts/World/SectorContacts.cs), реестр живых мобов в [SectorPatrols](Assets/Scripts/World/SectorPatrols.cs) |
+| Попадания, выбор оружия, щиты и броня | [DroneCombat](Assets/Scripts/Combat/DroneCombat.cs), [DefenseConfig](Assets/Scripts/Data/DefenseConfig.cs) |
+| Патрули, возрождение, погоня | [SectorPatrols](Assets/Scripts/World/SectorPatrols.cs), [DroneOrbit](Assets/Scripts/Combat/DroneOrbit.cs) |
+| Модели патрулей и фоновый трафик | [PatrolPresentation](Assets/Scripts/Combat/PatrolPresentation.cs), [SectorTraffic](Assets/Scripts/World/SectorTraffic.cs) |
+| Цели, оружейная панель и предпросмотр | [CrewOverview](Assets/Scripts/UI/CrewOverview.cs), [ContactPreview](Assets/Scripts/UI/ContactPreview.cs) |
+| Миникарта, карта и меню | [PrototypeMinimap](Assets/Scripts/UI/PrototypeMinimap.cs), [SectorMap](Assets/Scripts/World/SectorMap.cs), [GameMenu](Assets/Scripts/UI/GameMenu.cs) |
+| Трюм и торговля | [ShipCargo](Assets/Scripts/Data/ShipCargo.cs), [FlightEconomy](Assets/Scripts/Economy/FlightEconomy.cs), [CargoPanel](Assets/Scripts/UI/CargoPanel.cs), [DockPanel](Assets/Scripts/UI/DockPanel.cs) |
 
 ID карточки в каталоге обозначает тип. Хост выдаёт каждому экземпляру числовой ID в рамках симуляции. Ноль означает отсутствие цели. После возрождения у корабля или моба новый ID, после повторного подключения у гостя тоже новый ID. Для сохранений потребуются отдельные постоянные идентификаторы. Строки обзора переводятся в ID через `SectorContactsView`. В сети выбор цели передаётся как `uint`.
 
@@ -126,7 +143,7 @@ SpaceMMO → Космические объекты. Создайте карто�
 
 Пара хранится по ID, переименование и перенос безопасны. «Авто» ищет единственные подходящие встречные врата. При неоднозначности или удалении выбранного выхода используется «Запасной выход» (индекс точки входа с 0). В одиночной игре или по сети подлетите к вратам за штурвалом и нажмите F.
 
-Входные точки кода — [SpawnWindow](Assets/Editor/SpawnWindow.cs), [SpawnPlan](Assets/Scripts/Core/SpawnPlan.cs), [SpawnWaves](Assets/Scripts/Core/SpawnWaves.cs), [ArrivalView](Assets/Scripts/Combat/ArrivalView.cs). Для сети нужны одинаковые данные сектора и протокол 34.
+Входные точки кода — [SpawnWindow](Assets/Editor/World/SpawnWindow.cs), [SpawnPlan](Assets/Scripts/World/SpawnPlan.cs), [SpawnWaves](Assets/Scripts/World/SpawnWaves.cs), [ArrivalView](Assets/Scripts/Combat/ArrivalView.cs). Для сети нужны одинаковые данные сектора и протокол 34.
 
 
 ## Единый масштаб объектов
