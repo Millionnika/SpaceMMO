@@ -28,9 +28,7 @@ namespace SpaceMMO
 
         public void Trade(ulong player, Deal deal, int index, ushort expected, bool stack)
         {
-            if (player != Pilot || player == NoPilot) return;
-            bool stationOnly = deal is Deal.Buy or Deal.Sell or Deal.Hull or Deal.Repair;
-            if (stationOnly && !Docked) return;
+            if (!Docked || player != Pilot || player == NoPilot) return;
             if (player != HostPlayerId) { Cargo.Result = Receipt.OwnerOnly; Cargo.Revision++; return; }
             Cargo.Result = deal switch
             {
@@ -40,6 +38,10 @@ namespace SpaceMMO
                 Deal.Install => Install(index, expected),
                 Deal.RemoveWeapon => RemoveWeapon(index),
                 Deal.RemoveModule => RemoveModule(index),
+                // Keep the existing wire format. Weapon destination and cargo source share the index.
+                Deal.InstallWeaponAt => Install(index % CargoConfig.MaxSlots, expected, index / CargoConfig.MaxSlots),
+                Deal.RemoveWeaponAt => RemoveWeapon(index, expected),
+                Deal.RemoveModuleAt => RemoveModule(index, expected),
                 Deal.Repair => RepairArmor(),
                 _ => Receipt.Unavailable
             };
@@ -57,15 +59,16 @@ namespace SpaceMMO
             return Receipt.Done;
         }
 
-        private Receipt Install(int slot, ushort code)
+        private Receipt Install(int slot, ushort code, int destination = -1)
         {
             if ((uint)slot >= Yard.slots || code == 0 || Cargo.Items[slot] != code) return Receipt.Unavailable;
             var item = Cargo.Goods[code];
+            if (destination >= 0 && (item.slot != ItemSlot.Weapon || !item.weapon)) return Receipt.Unavailable;
             int special = Cargo.Goods.Hulls[HullIndex].specialSlots;
             if (item.slot == ItemSlot.Weapon && item.weapon)
             {
-                int i = Array.IndexOf(Cargo.Weapons, (ushort)0);
-                if (i < 0) return Receipt.NoSlot;
+                int i = destination >= 0 ? destination : Array.IndexOf(Cargo.Weapons, (ushort)0);
+                if ((uint)i >= Cargo.Weapons.Length || Cargo.Weapons[i] != 0) return Receipt.NoSlot;
                 Combat.Equip(i, item.weapon);
                 Cargo.Weapons[i] = code;
             }
@@ -90,16 +93,16 @@ namespace SpaceMMO
             return Receipt.Done;
         }
 
-        private Receipt RemoveWeapon(int index)
+        private Receipt RemoveWeapon(int index, int destination = -1)
         {
             if ((uint)index >= Cargo.Weapons.Length || Cargo.Weapons[index] == 0) return Receipt.Unavailable;
-            if (Cargo.Add(Cargo.Weapons[index], 1) != 0) return Receipt.Full;
+            if (!Cargo.StoreOne(Cargo.Weapons[index], destination)) return Receipt.Full;
             Combat.Equip(index, null);
             Cargo.Weapons[index] = 0;
             return Receipt.Done;
         }
 
-        private Receipt RemoveModule(int index)
+        private Receipt RemoveModule(int index, int destination = -1)
         {
             string id = index switch
             {
@@ -110,7 +113,7 @@ namespace SpaceMMO
                 _ => null
             };
             if (id == null) return Receipt.Unavailable;
-            if (Cargo.Add(Cargo.Goods.Code(id), 1) != 0) return Receipt.Full;
+            if (!Cargo.StoreOne(Cargo.Goods.Code(id), destination)) return Receipt.Full;
             switch (index)
             {
                 case 0: Engine = ModuleState.Unowned; break;

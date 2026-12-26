@@ -78,7 +78,7 @@ namespace SpaceMMO
                 case ActionKind.Dock:
                     authority.ToggleDock(sender);
                     break;
-                case ActionKind.Trade when point.x >= 0 && point.x <= (int)Deal.Repair && point.x == (int)point.x &&
+                case ActionKind.Trade when point.x >= 0 && point.x <= (int)Deal.RemoveModuleAt && point.x == (int)point.x &&
                     point.y >= 0 && point.y <= ushort.MaxValue && point.y == (int)point.y:
                     authority.Trade(sender, (Deal)(int)point.x, (int)point.y, (ushort)targetId, (targetId & 65536) != 0);
                     authority.Profile?.Flush(authority);

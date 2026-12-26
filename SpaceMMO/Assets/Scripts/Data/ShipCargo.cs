@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace SpaceMMO
 {
-    internal enum Deal : byte { Buy, Sell, Hull, Install, RemoveWeapon, RemoveModule, Repair }
+    internal enum Deal : byte { Buy, Sell, Hull, Install, RemoveWeapon, RemoveModule, Repair, InstallWeaponAt, RemoveWeaponAt, RemoveModuleAt }
     internal enum Receipt : byte { None, Done, Funds, Full, AlreadyOwned, NoSlot, Unavailable, ShipAdded, OwnerOnly }
 
     internal sealed class Goods
@@ -126,6 +126,18 @@ namespace SpaceMMO
         private int Limit(ushort code) => Goods[code].id == "scrap" ? config.scrapPerSlot : Mathf.Min(255, Goods[code].StackLimit);
 
         // Fill existing stacks before opening new ones. Return the part that did not fit.
+        public bool StoreOne(ushort code, int destination)
+        {
+            if (destination == -1) return Add(code, 1) == 0;
+            if ((uint)destination >= config.slots || !Goods[code] || Used >= config.Capacity ||
+                (Items[destination] != 0 && Items[destination] != code) || Slots[destination] >= Limit(code))
+                return false;
+            Items[destination] = code;
+            Slots[destination]++;
+            Used++;
+            return true;
+        }
+
         public int Add(ushort code, int count)
         {
             if (!Goods[code]) return count;

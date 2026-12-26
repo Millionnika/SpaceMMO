@@ -17,7 +17,7 @@ MonoBehaviour:
   shipClass: "\u041B\u0451\u0433\u043A\u0438\u0439 \u0438\u0441\u0442\u0440\u0435\u0431\u0438\u0442\u0435\u043B\u044C"
   description: "\u041B\u0451\u0433\u043A\u0438\u0439 \u0441\u0442\u0430\u0440\u0442\u043E\u0432\u044B\u0439
     \u0438\u0441\u0442\u0440\u0435\u0431\u0438\u0442\u0435\u043B\u044C."
-  hullModel: {fileID: 1026702375100701804, guid: aacac55a2a2c1a84eadea14b53a343a8, type: 3}
+  hullModel: {fileID: 5719336304748905690, guid: 7e94bae2054e32b4e8b58927770cd38a, type: 3}
   interiorPrefab: {fileID: 936194415628511573, guid: aab34fe06542776418980c16b00e8517, type: 3}
   portrait: {fileID: 0}
   startingWeapons:
@@ -25,9 +25,9 @@ MonoBehaviour:
   - {fileID: 11400000, guid: c1457d32b152a6d49945d44ca8caf0df, type: 2}
   - {fileID: 11400000, guid: a09689b64d3d9e540aaf1ff507b699ee, type: 2}
   - {fileID: 11400000, guid: a09689b64d3d9e540aaf1ff507b699ee, type: 2}
-  scaleClass: Fighter
-  visualRadius: 1.5
   price: 0
+  scaleClass: 0
+  visualRadius: 1.5
   maxSpeed: 8
   acceleration: 5
   braking: 9

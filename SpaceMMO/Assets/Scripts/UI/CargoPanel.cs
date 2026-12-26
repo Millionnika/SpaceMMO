@@ -18,6 +18,8 @@ namespace SpaceMMO
         private readonly ushort[] shown = new ushort[CargoConfig.MaxSlots];
         public event System.Action<Deal,int,ushort,bool> Requested;
         private readonly System.Collections.Generic.List<EquipmentCell> slots = new();
+        private readonly TMP_Text equipmentHint;
+        private const string DockRequired = "Смена снаряжения доступна только в доке станции.";
         private bool docked;
         private readonly TMP_Text wallet, defense, capacity;
         private readonly TMP_Text[] counts;
@@ -50,6 +52,13 @@ namespace SpaceMMO
         private readonly RawImage ghostIcon;
         private readonly TMP_Text ghostCount;
         private int source = -1;
+        private EquipmentCell draggedSlot;
+        private Deal removal;
+        private ushort draggedCode;
+        private Vector2 pressPoint;
+        private bool moved;
+        private readonly int[] generatorLayout;
+        private int preferredGenerator = -1, removedGenerator = -1;
         private bool rotating;
         private static readonly Color Edge = new Color32(42, 116, 144, 255);
         private static readonly Color Slot = new Color32(27, 79, 112, 255);
@@ -122,6 +131,7 @@ namespace SpaceMMO
             int y = 0;
             weapons = Section("ОРУЖИЕ", hull.weaponSlots, ref y, out _);
             generators = Section("ГЕНЕРАТОРЫ", generatorSlots, ref y, out generatorTitle);
+            generatorLayout = new int[generators.Length];
             modules = Section("МОДУЛИ", hull.specialSlots, ref y, out _);
             Section("РАКЕТОМЁТЫ", hull.missileSlots, ref y, out _);
             Section("УЛУЧШЕНИЯ", hull.upgradeSlots, ref y, out _);
@@ -157,11 +167,12 @@ namespace SpaceMMO
             }
             highlight = Box(panel, 0, 0, 50, 50, new Color(.3f, 1f, .9f, .35f));
             ghost = Object.Instantiate(stacks[0], panel).GetComponent<RectTransform>();
+            ghost.pivot = Vector2.one * .5f;
             ghostIcon = ghost.GetChild(3).GetComponent<RawImage>();
             ghostCount = Object.Instantiate(counts[0], ghost);
-            ghostCount.rectTransform.anchoredPosition = new Vector2(26, -29);
+            ghostCount.rectTransform.anchoredPosition = new Vector2(10, -29);
             message = Label(788, 410, 332, 54, "", 16, Cyan);
-            Label(788, 474, 330, 124, "ЛКМ по модулю или оружию в трюме — установить на корабль.\nЛКМ по занятому слоту — снять в трюм.", 16, Muted);
+            equipmentHint = Label(788, 474, 330, 124, "", 16, Muted);
             Center(20, 626, 1120, 42, "Перетаскивайте предметы мышью       /       Колесо  ·  прокрутка слотов       /       I или Esc  ·  закрыть", 16, Muted);
 
             panel = window;
@@ -268,7 +279,8 @@ namespace SpaceMMO
 
         private void RefreshGenerators(FlightSnapshot state)
         {
-            const string remove = "<color=#63ECD7>ЛКМ  ·  снять в трюм</color>";
+            string remove = !docked ? DockRequired : "<color=#63ECD7>ЛКМ  ·  снять в трюм</color>";
+            SyncGenerators(state);
             int used = state.SpeedFitted + state.ShieldFitted;
             if (generatorTitle != null) generatorTitle.text = $"ГЕНЕРАТОРЫ   {used} / {generatorSlots}";
             if (modules.Length > 0) Paint(modules[0], state.Engine == ModuleState.Installed ? 0 : -1,
@@ -277,7 +289,7 @@ namespace SpaceMMO
                 state.Booster == ModuleState.Installed ? remove : "Свободный слот ускорителя", true, state.Booster == ModuleState.Installed ? "УСК" : "");
             for (int i = 0; i < generators.Length; i++)
             {
-                int item = GeneratorItem(state, i);
+                int item = generatorLayout[i] - 1;
                 string tag = item == 2 ? "СКР" : item == 3 ? "ЩИТ" : "";
                 Paint(generators[i], item, item >= 0 ? remove : "Общий слот генераторов скорости и щита", true, tag);
             }
@@ -300,8 +312,31 @@ namespace SpaceMMO
             }
         }
 
-        private static int GeneratorItem(FlightSnapshot state, int index) =>
-            index < state.SpeedFitted ? 2 : index < state.SpeedFitted + state.ShieldFitted ? 3 : -1;
+        // Snapshot stores generator counts. Preserve local slot positions until the panel is rebuilt.
+        private void SyncGenerators(FlightSnapshot state)
+        {
+            int speed = state.SpeedFitted, shield = state.ShieldFitted;
+            if (removedGenerator >= 0)
+            {
+                if (speed < previous.SpeedFitted || shield < previous.ShieldFitted)
+                    generatorLayout[removedGenerator] = 0;
+                removedGenerator = -1;
+            }
+            for (int i = 0; i < generatorLayout.Length; i++)
+            {
+                if (generatorLayout[i] == 3 && speed > 0) speed--;
+                else if (generatorLayout[i] == 4 && shield > 0) shield--;
+                else generatorLayout[i] = 0;
+            }
+            for (int i = -1; i < generatorLayout.Length; i++)
+            {
+                int slot = i < 0 ? preferredGenerator : i;
+                if ((uint)slot >= generatorLayout.Length || generatorLayout[slot] != 0) continue;
+                if (speed > 0) { generatorLayout[slot] = 3; speed--; }
+                else if (shield > 0) { generatorLayout[slot] = 4; shield--; }
+            }
+            preferredGenerator = -1;
+        }
 
         private static int HitCell(EquipmentCell[] cells, Vector2 point)
         {
@@ -314,18 +349,111 @@ namespace SpaceMMO
         private static bool Hit(RectTransform rect, Vector2 point) =>
             RectTransformUtility.RectangleContainsScreenPoint(rect, point);
 
-        private bool TryEquipmentClick(Vector2 point)
+        private void BeginDrag(Vector2 point, int index, ushort code, EquipmentCell slot = null, Deal deal = default)
         {
-            if (!Hit(viewport, point)) return false;
+            source = index;
+            draggedSlot = slot;
+            draggedCode = code;
+            removal = deal;
+            pressPoint = point;
+            moved = false;
+            ghostIcon.texture = slot == null ? pictures[index].texture : slot.Icon.texture;
+            ghostIcon.enabled = ghostIcon.texture != null;
+            for (int j = 0; j < 3; j++) ghost.GetChild(j).gameObject.SetActive(!ghostIcon.enabled);
+            ghostCount.text = slot == null ? counts[index].text : "";
+            tooltipFrame.gameObject.SetActive(false);
+        }
+
+        private void GrabEquipment(Vector2 point)
+        {
+            if (!docked) return;
             int weapon = HitCell(weapons, point);
             if (weapon >= 0 && previous.Weapons[weapon] != 0)
-                Requested?.Invoke(Deal.RemoveWeapon, weapon, 0, false);
+            {
+                BeginDrag(point, weapon, previous.Weapons[weapon], weapons[weapon], Deal.RemoveWeapon);
+                return;
+            }
             int module = HitCell(modules, point);
-            if (module == 0 || module == 1) Requested?.Invoke(Deal.RemoveModule, module, 0, false);
             int generator = HitCell(generators, point);
-            if (generator >= 0 && GeneratorItem(previous, generator) >= 0)
-                Requested?.Invoke(Deal.RemoveModule, GeneratorItem(previous, generator), 0, false);
-            return true;
+            if (generator >= 0) module = generatorLayout[generator] - 1;
+            string id = module switch
+            {
+                0 when previous.Engine == ModuleState.Installed => "engine",
+                1 when previous.Booster == ModuleState.Installed => "booster",
+                2 when generator >= 0 => "speed-gen",
+                3 when generator >= 0 => "shield-gen",
+                _ => null
+            };
+            if (id != null)
+                BeginDrag(point, module, goods.Code(id), generator >= 0 ? generators[generator] : modules[module], Deal.RemoveModule);
+        }
+
+        private EquipmentCell DropSlot(Vector2 point, out int index)
+        {
+            index = -1;
+            if (!docked || draggedSlot != null || !Hit(viewport, point)) return null;
+            switch (goods[draggedCode].slot)
+            {
+                case ItemSlot.Weapon:
+                    index = HitCell(weapons, point);
+                    return index >= 0 && previous.Weapons[index] == 0 ? weapons[index] : null;
+                case ItemSlot.Engine:
+                    return previous.Engine != ModuleState.Installed && HitCell(modules, point) == 0 ? modules[0] : null;
+                case ItemSlot.Booster:
+                    return previous.Booster != ModuleState.Installed && HitCell(modules, point) == 1 ? modules[1] : null;
+                case ItemSlot.General:
+                case ItemSlot.Shield:
+                    index = HitCell(generators, point);
+                    return index >= 0 && generatorLayout[index] == 0 ? generators[index] : null;
+                default: return null;
+            }
+        }
+
+        private void Drag(Vector2 point, bool held)
+        {
+            moved |= (point - pressPoint).sqrMagnitude >= 25f;
+            int target = CellAt(point);
+            bool cargo = target >= 0 && (draggedSlot == null ? target != source :
+                docked && (shown[target] == 0 || (shown[target] == draggedCode && displayed[target] < goods[draggedCode].StackLimit)));
+            var slot = DropSlot(point, out int index);
+            if (held)
+            {
+                if (!moved) return;
+                RectTransformUtility.ScreenPointToLocalPointInRectangle(inventory, point, null, out var local);
+                ghost.localPosition = local;
+                ghost.gameObject.SetActive(true);
+                highlight.gameObject.SetActive(cargo || slot != null);
+                if (cargo || slot != null)
+                {
+                    var rect = cargo ? cells[target] : slot.Rect;
+                    highlight.position = rect.position;
+                    highlight.sizeDelta = rect.rect.size;
+                }
+                return;
+            }
+
+            if (draggedSlot != null && docked)
+            {
+                bool click = !moved && Hit(draggedSlot.Rect, point) && Hit(viewport, point);
+                if (cargo || click)
+                {
+                    removedGenerator = System.Array.IndexOf(generators, draggedSlot);
+                    var deal = removal == Deal.RemoveWeapon ? Deal.RemoveWeaponAt : Deal.RemoveModuleAt;
+                    Requested?.Invoke(click ? removal : deal, source, (ushort)(click ? 0 : target), false);
+                }
+            }
+            else if (draggedSlot == null)
+            {
+                if (cargo) MoveRequested?.Invoke(source, target);
+                else if (slot != null && goods[draggedCode].slot == ItemSlot.Weapon)
+                    Requested?.Invoke(Deal.InstallWeaponAt, index * CargoConfig.MaxSlots + source, draggedCode, false);
+                else if (slot != null || (docked && !moved && target == source && goods[draggedCode].slot != ItemSlot.None))
+                {
+                    preferredGenerator = index;
+                    Requested?.Invoke(Deal.Install, source, draggedCode, false);
+                }
+            }
+            CancelDrag();
         }
 
         private void UpdateTooltip(Vector2 point)
@@ -353,7 +481,7 @@ namespace SpaceMMO
                             ItemRarity.Legendary => "Легендарный",
                             _ => "Обычный"
                         };
-                        string action = item.slot != ItemSlot.None ? "\n\n<color=#63ECD7>ЛКМ  ·  установить на корабль</color>" : "";
+                        string action = item.slot == ItemSlot.None ? "" : !docked ? "\n\n" + DockRequired : "\n\n<color=#63ECD7>ЛКМ  ·  установить на корабль</color>";
                         tip = $"<color=#{hex}>{item.displayName}</color>  <color=#9DBDD1>[{rareName}]</color>\n{item.description}{action}";
                     }
                 }
@@ -376,7 +504,9 @@ namespace SpaceMMO
 
         public void SetDocked(bool active)
         {
+            CancelDrag();
             docked = active;
+            equipmentHint.text = active ? "Перетащите предмет в свободный слот или обратно в трюм.\nЛКМ — установить или снять автоматически." : DockRequired + "\nУ станции нажмите B, чтобы войти в док.";
             tooltipFrame.gameObject.SetActive(false);
             previous.Credits = -1;
         }
@@ -392,6 +522,7 @@ namespace SpaceMMO
         private void CancelDrag()
         {
             source = -1;
+            draggedSlot = null;
             ghost.gameObject.SetActive(false);
             highlight.gameObject.SetActive(false);
         }
@@ -401,37 +532,17 @@ namespace SpaceMMO
             UpdateTooltip(point);
             if (pressed)
             {
-                if (TryEquipmentClick(point)) return;
-                rotating = RectTransformUtility.RectangleContainsScreenPoint(preview, point);
-                int cell = CellAt(point);
-                if (cell >= 0 && displayed[cell] > 0)
+                rotating = Hit(preview, point);
+                if (Hit(viewport, point)) GrabEquipment(point);
+                else
                 {
-                    source = cell;
-                    for (int j = 0; j < 3; j++) ghost.GetChild(j).gameObject.SetActive(pictures[cell].texture == null);
-                    var picture = ghostIcon;
-                    picture.texture = pictures[cell].texture;
-                    picture.enabled = picture.texture != null;
-                    ghostCount.text = counts[cell].text;
-                    ghost.gameObject.SetActive(true);
+                    int cell = CellAt(point);
+                    if (cell >= 0 && displayed[cell] > 0) BeginDrag(point, cell, shown[cell]);
                 }
             }
             if (source >= 0)
             {
-                int target = CellAt(point);
-                if (!held)
-                {
-                    if (target >= 0 && target != source)
-                        MoveRequested?.Invoke(source, target);
-                    else if (target == source && shown[source] != 0 && goods[shown[source]].slot != ItemSlot.None)
-                        Requested?.Invoke(Deal.Install, source, shown[source], false);
-                    CancelDrag();
-                    return;
-                }
-                RectTransformUtility.ScreenPointToLocalPointInRectangle(panel, point, null, out var local);
-                ghost.localPosition = local + new Vector2(9, -9);
-                bool valid = target >= 0 && target != source;
-                highlight.gameObject.SetActive(valid);
-                if (valid) highlight.anchoredPosition = cells[target].anchoredPosition;
+                Drag(point, held);
                 return;
             }
             if (!held) rotating = false;
@@ -473,6 +584,7 @@ namespace SpaceMMO
             if (state.Weapons == null) return;
             if (previous.Revision != state.Revision || previous.Credits != state.Credits)
             {
+                CancelDrag();
                 RefreshYard(state);
                 if (previous.Revision >= 0) message.text = DockPanel.Feedback(state.Result);
                 wallet.text = $"<color=#56E4DF>Кредиты</color>  {state.Credits:N0}\n<color=#FFCE71>Золото</color>  {state.Gold:N0}     Опыт  {state.Experience:N0}";
