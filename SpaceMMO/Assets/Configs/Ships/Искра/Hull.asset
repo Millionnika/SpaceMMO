@@ -38,7 +38,7 @@ MonoBehaviour:
   pilotBank: 12
   armor: 150
   shield: 0
-  weaponSlots: 18
+  weaponSlots: 4
   generalSlots: 6
   specialSlots: 2
   missileSlots: 1

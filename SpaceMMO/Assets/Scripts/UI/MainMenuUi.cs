@@ -210,10 +210,10 @@ namespace SpaceMMO
             var account = EveUi.Rect(mpPage.transform.parent, "Account", Vector2.zero, new Vector2(310, 412));
             var credentials = EveUi.Rect(account, "Credentials", Vector2.zero, account.sizeDelta);
             var selection = EveUi.Rect(account, "Hangar", Vector2.zero, account.sizeDelta);
-            var message = EveUi.Text(account, font, "", new Vector2(0, -53), new Vector2(292, 32), 12, EveUi.Accent);
-            var online = new ServerFields(credentials, font, onlineNetwork, 125);
-            var login = ServerFields.Create(credentials, font, 70, "Логин и ник · латиница, цифры и _", 0, 262, "", 32);
-            var password = ServerFields.Create(credentials, font, 15, "Пароль · от 5 символов", 0, 262, "", 128);
+            var message = EveUi.Text(account, font, "", new Vector2(0, -56), new Vector2(292, 32), 12, EveUi.Accent);
+            var online = new ServerFields(credentials, font, onlineNetwork, 112);
+            var login = ServerFields.Create(credentials, font, 60, "Логин и ник · латиница, цифры и _", 0, 262, "", 32);
+            var password = ServerFields.Create(credentials, font, 8, "Пароль · от 5 символов", 0, 262, "", 128);
             password.contentType = TMP_InputField.ContentType.Password;
             password.asteriskChar = '*';
             var shipName = EveUi.Text(selection, font, "", new Vector2(0, 75), new Vector2(270, 44), 18, Color.white);
@@ -227,8 +227,36 @@ namespace SpaceMMO
                 CreateBtn(parent, title, new Vector2(0, y), new Vector2(266, 36), title,
                     accent ? HudButtonVariant.Accent : HudButtonVariant.Standard, font).SetClickHandler(click);
             }
+            const string initialStatus = "Статус сервера: проверить";
+            var status = CreateBtn(credentials, "Server Status", new Vector2(0, 162), new Vector2(262, 28),
+                initialStatus, HudButtonVariant.Standard, font);
+            int checkVersion = 0;
+            bool checking = false;
+            status.SetClickHandler(async () =>
+            {
+                if (busy || checking) return;
+                int version = ++checkVersion;
+                checking = true;
+                status.SetText("Статус сервера: проверка…");
+                message.text = "";
+                bool ok = false;
+                try { ok = await online.CheckStatus(); }
+                catch (Exception e) when (e is System.Net.Http.HttpRequestException || e is OperationCanceledException ||
+                    e is InvalidOperationException || e is FormatException) { }
+                finally
+                {
+                    if (status && version == checkVersion)
+                    {
+                        checking = false;
+                        status.SetText(ok
+                            ? "Статус сервера: <color=#56E879>Онлайн</color>"
+                            : "Статус сервера: <color=#FFDF52>Нет связи</color>");
+                        message.text = online.Status("");
+                    }
+                }
+            });
             bool remember = false;
-            var check = CreateBtn(credentials, "Remember", new Vector2(0, -20), new Vector2(262, 28),
+            var check = CreateBtn(credentials, "Remember", new Vector2(0, -26), new Vector2(262, 28),
                 "", HudButtonVariant.Standard, font);
             void RefreshCheck()
             {
@@ -237,6 +265,9 @@ namespace SpaceMMO
             }
             void Restore()
             {
+                checkVersion++;
+                checking = false;
+                status.SetText(initialStatus);
                 remember = SavedLogin.Read(online.LoginKey, out var user, out var secret);
                 login.text = user;
                 password.text = secret;
@@ -320,8 +351,8 @@ namespace SpaceMMO
                     }
                 }
             }
-            Button(credentials, "ВОЙТИ", -89, () => { if (!busy) online.Start(() => SignIn(false)); }, true);
-            Button(credentials, "РЕГИСТРАЦИЯ", -133, () => { if (!busy) online.Start(() => SignIn(true)); });
+            Button(credentials, "ВОЙТИ", -89, () => { if (!busy && !checking) online.Start(() => SignIn(false)); }, true);
+            Button(credentials, "РЕГИСТРАЦИЯ", -133, () => { if (!busy && !checking) online.Start(() => SignIn(true)); });
             Button(selection, "СЛЕДУЮЩИЙ КОРАБЛЬ", 12, () => Pick(1));
             Button(selection, "ВЫЛЕТЕТЬ", -46, () => launch(choices[index], Guid.Parse(session.ticket)), true);
             Button(account, "НАЗАД / ВЫЙТИ", -177, async () =>
@@ -349,7 +380,7 @@ namespace SpaceMMO
                 account.gameObject.SetActive(true);
                 selection.gameObject.SetActive(false);
                 credentials.gameObject.SetActive(true);
-                message.rectTransform.anchoredPosition = new Vector2(0, -53);
+                message.rectTransform.anchoredPosition = new Vector2(0, -56);
                 Restore();
             });
         }

@@ -57,7 +57,7 @@ namespace SpaceMMO
 
         private void LateUpdate()
         {
-            if (!ready || dedicated || ChangingSector) return;
+            if (!ready || dedicated || ChangingSector || connectionLabel) return;
             var state = network.Snapshot;
             float tickAlpha = Time.fixedDeltaTime > 0f
                 ? Mathf.Clamp01((Time.time - Time.fixedTime) / Time.fixedDeltaTime)

@@ -14,6 +14,8 @@ namespace SpaceMMO
             public Vector2 Position;
             public float Heading;
             public Member Partner;
+            public bool ReceivedCrew;
+            public float NextInitialSnapshot;
         }
 
         public readonly List<FlightAuthority> Ships = new();

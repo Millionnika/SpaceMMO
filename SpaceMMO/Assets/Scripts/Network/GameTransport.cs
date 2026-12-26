@@ -15,10 +15,11 @@ namespace SpaceMMO
             return (first > 0 && first < 224) || (listen && ip == "0.0.0.0");
         }
 
-        internal static string ConfigureEndpoint(string ip, string number, bool host)
+        internal static string ConfigureEndpoint(string ip, string number, bool host, bool save = true)
         {
             if (!host && !ValidAddress(ip, false)) return "Введите IPv4, например 192.168.1.5";
             if (!ushort.TryParse(number, out var value) || value == 0) return "Порт от 1 до 65535";
+            if (!save) return null;
             if (!host)
             {
                 PlayerPrefs.DeleteKey("SpaceMMO.ServerName");

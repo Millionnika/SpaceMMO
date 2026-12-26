@@ -61,6 +61,23 @@ namespace SpaceMMO
             accounts = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(10) };
         }
 
+        internal static async Task Heartbeat(ushort port)
+        {
+            try { await Post(Internal + "heartbeat/" + port, "{}", true).ConfigureAwait(false); }
+            catch (Exception e) when (e is HttpRequestException || e is OperationCanceledException || e is ServiceException)
+            {
+                // Expire the status automatically. The next tick will retry.
+            }
+        }
+
+        internal static async Task<bool> IsOnline(ushort port)
+        {
+            var uri = new Uri(new Uri(AccountUrl("login")), "/status/" + port);
+            using var timeout = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(4));
+            using var response = await accounts.GetAsync(uri, timeout.Token).ConfigureAwait(false);
+            return response.StatusCode == HttpStatusCode.NoContent;
+        }
+
         private static string AccountUrl(string action)
         {
             var uri = new Uri((AccountServer ?? Service).TrimEnd('/') + "/account/" + action);

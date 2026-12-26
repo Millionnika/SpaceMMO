@@ -173,6 +173,15 @@ namespace SpaceMMO
             writer.Seek(end);
         }
 
+        private void RejectSnapshot(string detail)
+        {
+            StopSession();
+            failure = "Версии игры и сервера различаются. Обновите игру.";
+            Status = "Disconnected";
+            ShowConnectionError = true;
+            Debug.LogWarning($"SpaceMMO: incompatible snapshot: {detail}");
+        }
+
         private void ReadSnapshot(ulong sender, FastBufferReader reader)
         {
             if (sender != NetworkManager.ServerClientId || !IsRemoteClient) return;
@@ -184,8 +193,7 @@ namespace SpaceMMO
             if (!layout || (layout != receivedSector && Sectors.ContactCount(layout) != contacts) ||
                 (layout == receivedSector && received.Contacts.Mobs.Length != contacts))
             {
-                Debug.LogError("SpaceMMO: несовместимая карта сектора у клиента и сервера.");
-                StopSession();
+                RejectSnapshot($"sector {sectorId}, contacts {contacts}");
                 return;
             }
             if (received.Contacts.Mobs.Length != contacts)
@@ -203,7 +211,11 @@ namespace SpaceMMO
             for (int i = 0; i < shotCount; i++) reader.ReadValueSafe(out PeerShots[i]);
             reader.ReadValueSafe(out ushort slots);
             reader.ReadValueSafe(out byte points);
-            if (slots != authority.Combat.SlotCount || points > ShipSimulation.MaxWaypoints) return;
+            if (slots != authority.Combat.SlotCount || points > ShipSimulation.MaxWaypoints)
+            {
+                RejectSnapshot($"slots {slots}, expected {authority.Combat.SlotCount}, waypoints {points}");
+                return;
+            }
             received.WaypointCount = points;
             reader.ReadValueSafe(out received.Position);
             reader.ReadValueSafe(out received.Altitude);
@@ -332,7 +344,7 @@ namespace SpaceMMO
             {
                 hasSnapshot = true;
                 Status = "Connected";
-                Debug.Log("SpaceMMO: Received the first ship and crew snapshot.");
+                Debug.Log($"SpaceMMO: First snapshot ship={received.ShipId} armor={received.ShipArmor} shield={received.ShipShield}");
             }
         }
     }

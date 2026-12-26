@@ -46,7 +46,7 @@ namespace SpaceMMO
                 var mob = received.Contacts.Mobs[0];
                 if (PeerShotCount > 0 && PeerCount > 0)
                     Debug.Log($"PROBE peerShots={PeerShotCount} source={PeerShots[0].Source} nameBytes={Peers[0].Nickname.Length}");
-                Debug.Log($"PROBE t={received.SectorTime:F2} id={received.ShipId} player={LocalId} seat={HasLocalSeat} gun={HasLocalGun} crew={HasOther} peers={PeerCount} position={received.Position} target={received.PilotTargetId} weapon={received.WeaponTargetId} mob={mob.Id}/{mob.Armor}/{mob.Shield} shots={received.Rails[0].Sequence} kills={received.DronesDestroyed} credits={received.Credits} xp={received.Experience} cargo={received.CargoUsed} guns={received.Weapons.Length}");
+                Debug.Log($"PROBE t={received.SectorTime:F2} id={received.ShipId} player={LocalId} seat={HasLocalSeat} armor={received.ShipArmor} shield={received.ShipShield} gun={HasLocalGun} crew={HasOther} peers={PeerCount} position={received.Position} target={received.PilotTargetId} weapon={received.WeaponTargetId} mob={mob.Id}/{mob.Armor}/{mob.Shield} shots={received.Rails[0].Sequence} kills={received.DronesDestroyed} credits={received.Credits} xp={received.Experience} cargo={received.CargoUsed} guns={received.Weapons.Length}");
             }
             bool passed = hasSnapshot && (gate == null || CurrentSector.PersistentId == destination);
             StopSession();

@@ -58,7 +58,18 @@ namespace SpaceMMO
 
         public async void Start(Action connect, bool host = false)
         {
-            if (resolving) return;
+            if (await Prepare(host)) connect();
+        }
+
+        public async System.Threading.Tasks.Task<bool> CheckStatus()
+        {
+            if (!await Prepare(false, true)) return false;
+            return await PilotService.IsOnline(ushort.Parse(port.text));
+        }
+
+        private async System.Threading.Tasks.Task<bool> Prepare(bool host, bool probe = false)
+        {
+            if (resolving) return false;
             string address = ip.text.Trim();
 #if UNITY_EDITOR_WIN
             // The editor can reach its own server directly even when a VPN routes the public IP.
@@ -87,7 +98,7 @@ namespace SpaceMMO
             if (pin != null && (pin.Length != 64 || !System.Text.RegularExpressions.Regex.IsMatch(pin, "^[0-9a-fA-F]+$")))
             {
                 error = "Вставьте адрес целиком";
-                return;
+                return false;
             }
             if (marker >= 0) address = address.Substring(0, marker);
             string resolved = address;
@@ -100,7 +111,7 @@ namespace SpaceMMO
                 try
                 {
                     var addresses = await System.Net.Dns.GetHostAddressesAsync(address);
-                    if (!ip || !ip.isActiveAndEnabled || ip.text.Trim().Split('#')[0] != address) return;
+                    if (!ip || !ip.isActiveAndEnabled || ip.text.Trim().Split('#')[0] != address) return false;
                     resolved = Array.Find(addresses, IsTailnetAddress)?.ToString();
                 }
                 catch (System.Net.Sockets.SocketException) { resolved = null; }
@@ -108,14 +119,20 @@ namespace SpaceMMO
                 if (resolved == null)
                 {
                     error = "Проверьте Tailscale и имя сервера";
-                    return;
+                    return false;
                 }
             }
             string previousAddress = localMode ? network.ServerAddress : null;
             string previousPort = localMode ? network.ServerPort.ToString() : null;
-            error = network.ConfigureEndpoint(resolved, port.text.Trim(), host);
-            if (error != null) return;
+            if (probe && pin == null && !tailnet && !address.StartsWith("127.", StringComparison.Ordinal))
+            {
+                error = "Вставьте полный код сервера";
+                return false;
+            }
+            error = GameTransport.ConfigureEndpoint(resolved, port.text.Trim(), host, !probe);
+            if (error != null) return false;
             PilotService.Configure(tailnet || pin != null ? $"https://{address}:8443" : null, pin);
+            if (probe) return true;
             if (localMode)
             {
                 PlayerPrefs.SetString("SpaceMMO.ServerName", previousAddress);
@@ -131,7 +148,7 @@ namespace SpaceMMO
                 if (tailnet || pin != null) PlayerPrefs.SetString("SpaceMMO.ServerName", ip.text.Trim());
                 PlayerPrefs.Save();
             }
-            connect();
+            return true;
         }
 
         private static bool IsTailnetAddress(System.Net.IPAddress ip)

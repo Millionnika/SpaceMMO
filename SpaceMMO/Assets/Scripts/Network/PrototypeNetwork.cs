@@ -35,6 +35,8 @@ namespace SpaceMMO
         internal bool ShowConnectionError { get; set; }
         internal System.Guid Ticket;
         private bool requireLogin;
+        private float nextHeartbeat;
+        private System.Threading.Tasks.Task heartbeat;
 
         internal string ConfigureEndpoint(string ip, string number, bool host) =>
             GameTransport.ConfigureEndpoint(ip, number, host);
@@ -148,6 +150,11 @@ namespace SpaceMMO
                     }
                     PeerCount = Nearby(authority, fleet.Ships, Peers, PeerShots, out PeerShotCount, visibilityMargin);
                 }
+                if (dedicated && requireLogin && Time.unscaledTime >= nextHeartbeat && (heartbeat == null || heartbeat.IsCompleted))
+                {
+                    nextHeartbeat = Time.unscaledTime + 2f;
+                    heartbeat = PilotService.Heartbeat(((UnityTransport)manager.NetworkConfig.NetworkTransport).ConnectionData.Port);
+                }
                 fleet.Step(deltaTime);
             }
             else if (!IsRemoteClient && !dedicated) authority.Step(deltaTime);
@@ -181,15 +188,18 @@ namespace SpaceMMO
             }
             if (Time.unscaledTime < nextSend) return;
             nextSend = Mathf.Max(nextSend, Time.unscaledTime - SendInterval) + SendInterval;
-            if (manager.IsConnectedClient && IsRemoteClient) SendCrew();
+            if (manager.IsConnectedClient && IsRemoteClient && hasSnapshot) SendCrew();
             if (!manager.IsServer) return;
             foreach (var pair in fleet.Clients)
             {
                 if (!manager.ConnectedClients.ContainsKey(pair.Key)) continue;
+                var member = pair.Value;
+                if (!member.ReceivedCrew && Time.unscaledTime < member.NextInitialSnapshot) continue;
+                member.NextInitialSnapshot = Time.unscaledTime + .5f;
                 using var writer = new FastBufferWriter(1200, Allocator.Temp, 60000);
                 WriteSnapshot(writer, pair.Value, fleet.Ships);
                 manager.CustomMessagingManager.SendNamedMessage(SnapshotMessage, pair.Key, writer,
-                    writer.Length <= 1200 ? NetworkDelivery.UnreliableSequenced : NetworkDelivery.ReliableFragmentedSequenced);
+                    member.ReceivedCrew && writer.Length <= 1200 ? NetworkDelivery.UnreliableSequenced : NetworkDelivery.ReliableFragmentedSequenced);
             }
         }
 

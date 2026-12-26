@@ -212,7 +212,7 @@ namespace SpaceMMO
                 PeerCount = 0;
                 hasSnapshot = false;
                 received.Pilot = FlightAuthority.NoPilot;
-                if (Status != "Solo")
+                if (Status != "Solo" && !ShowConnectionError)
                 {
                     failure = !string.IsNullOrEmpty(manager.DisconnectReason) ? manager.DisconnectReason :
                         Status == "Connecting..." ? "Нет ответа. Проверьте IP и порт" : "Соединение прервано";

@@ -73,6 +73,12 @@ var app = builder.Build();
 app.UseRateLimiter();
 var hasher = new PasswordHasher<string>();
 app.MapGet("/health", () => Results.Ok());
+var heartbeats = new System.Collections.Concurrent.ConcurrentDictionary<ushort, long>();
+app.MapGet("/status/{port:int}", (int port, HttpResponse response) => {
+    response.Headers.CacheControl = "no-store";
+    return port is > 0 and <= ushort.MaxValue && heartbeats.TryGetValue((ushort)port, out var seen)
+        && Environment.TickCount64 - seen < 8000 ? Results.NoContent() : Results.StatusCode(503);
+});
 app.MapPost("/account/{action}", async Task<IResult> (string action, Credentials input) => {
     if (action is not ("register" or "login") || input.Login is null ||
         !Regex.IsMatch(input.Login, @"\A[a-zA-Z0-9_]{3,32}\z") || input.Password?.Length is not (>= 5 and <= 128))
@@ -132,6 +138,11 @@ var server = app.MapGroup("/internal").AddEndpointFilter(async (ctx,next) => {
     if (http.Connection.LocalPort != 5087 || http.Connection.RemoteIpAddress is not {} ip || !System.Net.IPAddress.IsLoopback(ip)
         || http.Request.Headers["X-Space-Server"] != key) return Results.Unauthorized();
     return await next(ctx);
+});
+server.MapPost("/heartbeat/{port:int}", (int port) => {
+    if (port is < 1 or > ushort.MaxValue) return Results.BadRequest();
+    heartbeats[(ushort)port] = Environment.TickCount64;
+    return Results.NoContent();
 });
 server.MapPost("/redeem", async Task<IResult> (Ticket t) => {
     await using var cmd = db.CreateCommand("""

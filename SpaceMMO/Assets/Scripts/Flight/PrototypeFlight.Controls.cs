@@ -37,6 +37,7 @@ namespace SpaceMMO
             }
             if (dedicated) return;
             input.BeginFrame();
+            if (WaitForShip()) return;
             if (!input.Held || input.Click)
                 followingPointer = false;
             if (network.ShowConnectionError && !Application.isBatchMode)

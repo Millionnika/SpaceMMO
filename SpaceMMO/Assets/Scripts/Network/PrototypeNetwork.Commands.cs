@@ -156,6 +156,7 @@ namespace SpaceMMO
                 return;
             reader.ReadValueSafe(out int sectorId);
             if (sectorId != Sectors.Key(member.Ship.Layout)) return;
+            member.ReceivedCrew = true;
             reader.ReadValueSafe(out Vector2 position);
             reader.ReadValueSafe(out float heading);
             reader.ReadValueSafe(out float throttle);

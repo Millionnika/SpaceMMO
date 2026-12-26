@@ -379,8 +379,64 @@ namespace SpaceMMO
 
         private void StartNetwork(bool host, bool crew = false)
         {
-            if (network.StartSession(host, crew) && !host && crew)
-                assembly.SpawnGuest();
+            bool started = network.StartSession(host, crew);
+            if (host) return;
+            if (started && crew) assembly.SpawnGuest();
+            if (!Application.isBatchMode) BeginConnectionScreen();
+        }
+
+        private TMPro.TMP_Text connectionLabel;
+        private float connectionDeadline;
+        private string connectionFailure;
+        private bool waitingForConnection;
+
+        private void BeginConnectionScreen()
+        {
+            var canvas = new GameObject("Ship synchronization", typeof(Canvas)).GetComponent<Canvas>();
+            canvas.transform.SetParent(transform, false);
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 30000;
+            var background = EveUi.Box(canvas.transform, "Background", Vector2.zero, Vector2.zero, new Color(.015f,.04f,.065f,1f));
+            background.rectTransform.anchorMin = Vector2.zero;
+            background.rectTransform.anchorMax = Vector2.one;
+            connectionLabel = EveUi.Text(canvas.transform, inventoryFont, "Подключение…", Vector2.zero,
+                new Vector2(560, 180), 18, EveUi.Accent);
+            connectionDeadline = Time.realtimeSinceStartup + 20f;
+            connectionFailure = null;
+            waitingForConnection = true;
+        }
+
+        private bool WaitForShip()
+        {
+            if (!connectionLabel) return false;
+            if (network.ShowConnectionError && connectionFailure == null)
+                connectionFailure = network.MenuStatus;
+            if (connectionFailure == null && network.IsRemoteClient && network.Synced)
+            {
+                connectionLabel.transform.parent.gameObject.SetActive(false);
+                Destroy(connectionLabel.transform.parent.gameObject);
+                connectionLabel = null;
+                hasTickInterp = false;
+                return false;
+            }
+            if (connectionFailure == null && Time.realtimeSinceStartup >= connectionDeadline)
+            {
+                connectionFailure = waitingForConnection
+                    ? "Сервер не ответил. Проверьте игровой порт и VPN."
+                    : "Сервер не передал данные корабля. Проверьте версию игры.";
+                Debug.LogWarning("SpaceMMO: " + connectionFailure);
+                network.StopSession();
+            }
+            if (connectionFailure == null && waitingForConnection && network.Status == "Connected - syncing")
+            {
+                waitingForConnection = false;
+                connectionDeadline = Time.realtimeSinceStartup + 12f;
+            }
+            connectionLabel.text = connectionFailure != null ? connectionFailure + "\n\nEsc — вернуться в меню"
+                : waitingForConnection ? "Подключение к игровому серверу…\n\nEsc — отменить"
+                : "Загрузка корабля и экипажа…\n\nEsc — отменить";
+            if (input.Cancel) ReturnToMainMenu();
+            return true;
         }
 
         private bool ChangingSector => ready && !dedicated && (jumping || network.CurrentSector != sector);
@@ -388,6 +444,12 @@ namespace SpaceMMO
         private void FixedUpdate()
         {
             if (!ready || ChangingSector) return;
+            if (connectionLabel)
+            {
+                if (network.IsRemoteClient) network.Tick(Time.fixedDeltaTime);
+                hasTickInterp = false;
+                return;
+            }
             var prev = network.Snapshot;
             if (!hasTickInterp)
             {
