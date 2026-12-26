@@ -25,6 +25,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: c1457d32b152a6d49945d44ca8caf0df, type: 2}
   - {fileID: 11400000, guid: a09689b64d3d9e540aaf1ff507b699ee, type: 2}
   - {fileID: 11400000, guid: a09689b64d3d9e540aaf1ff507b699ee, type: 2}
+  - {fileID: 11400000, guid: a09689b64d3d9e540aaf1ff507b699ee, type: 2}
   price: 0
   scaleClass: 0
   visualRadius: 1.5
@@ -37,7 +38,7 @@ MonoBehaviour:
   pilotBank: 12
   armor: 150
   shield: 0
-  weaponSlots: 4
+  weaponSlots: 18
   generalSlots: 6
   specialSlots: 2
   missileSlots: 1
