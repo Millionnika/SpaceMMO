@@ -13,8 +13,7 @@ namespace SpaceMMO
         [SerializeField] private Camera windowCamera;
         [SerializeField] private HullDefinition hull;
         private readonly FlightInput input = new();
-        private ShipInteriorLayout interiorLayout;
-        private ShipExteriorLayout exteriorLayout;
+        private ShipAssembly assembly;
         [SerializeField, Range(0f, 20f)] private float pilotLookDown = 7f;
         [SerializeField, Range(40f, 100f)] private float windowFieldOfView = 75f;
         [SerializeField, Tooltip("Начало и конец затухания щитов мобов, ед. Unity")]
@@ -292,123 +291,12 @@ namespace SpaceMMO
         private bool menuCursorCaptured;
         private GameMenu menu;
 
-        private RailgunConfig[] ResolveStartingWeapons(HullDefinition hull, ItemDefinition[] startingWeapons)
+        private void SyncEquippedWeaponsVisuals(ushort[] weaponCodes, int revision)
         {
-            var resolved = new RailgunConfig[hull.weaponSlots];
-            int count = Mathf.Min(hull.weaponSlots, resolved.Length);
-            bool usesItems = startingWeapons != null && startingWeapons.Length > 0;
-            for (int i = 0; i < count; i++)
-            {
-                if (usesItems)
-                {
-                    var item = i < startingWeapons.Length ? startingWeapons[i] : null;
-                    if (item != null && item.slot == ItemSlot.Weapon)
-                        resolved[i] = item.weapon;
-                }
-                else if (railguns != null && i < railguns.Length)
-                    resolved[i] = railguns[i];
-            }
-            return resolved;
-        }
-
-        private EngineThrusterEffect[] shipThrusters = System.Array.Empty<EngineThrusterEffect>();
-        private int syncedWeaponRevision = int.MinValue;
-
-        private void SyncEquippedWeaponsVisuals(ushort[] weaponCodes, int revision = int.MinValue)
-        {
-            float maxEquippedRange = 0f;
-            if (weaponCodes != null && railguns != null && goods != null)
-            {
-                int count = Mathf.Min(railguns.Length, weaponCodes.Length);
-                for (int i = 0; i < count; i++)
-                {
-                    railguns[i] = goods[weaponCodes[i]]?.weapon;
-                    if (railguns[i] != null && railguns[i].range > maxEquippedRange)
-                        maxEquippedRange = railguns[i].range;
-                }
-            }
-            exteriorLayout?.SyncWeapons(railguns);
-            if (maxEquippedRange > 0.1f && Mathf.Abs(maxEquippedRange - gunRange) > 0.1f)
-            {
-                gunRange = maxEquippedRange;
-                if (rangeRing != null)
-                {
-                    int seg = rangeRing.positionCount;
-                    for (int i = 0; i < seg; i++)
-                    {
-                        float a = i * (Mathf.PI * 2f / seg);
-                        rangeRing.SetPosition(i, new Vector3(Mathf.Cos(a) * gunRange, 0f, Mathf.Sin(a) * gunRange));
-                    }
-                }
-            }
-            syncedWeaponRevision = revision;
-        }
-
-        private GameObject FindMissileProjectilePrefab()
-        {
-            if (railguns != null)
-            {
-                for (int i = 0; i < railguns.Length; i++)
-                    if (railguns[i] != null && railguns[i].kind == WeaponKind.Missile && railguns[i].projectilePrefab != null)
-                        return railguns[i].projectilePrefab;
-            }
-            if (goods != null)
-            {
-                for (int c = 1; c < 256; c++)
-                {
-                    var item = goods[c];
-                    if (item == null) break;
-                    if (item.weapon != null && item.weapon.kind == WeaponKind.Missile && item.weapon.projectilePrefab != null)
-                        return item.weapon.projectilePrefab;
-                }
-            }
-            return null;
-        }
-
-        private void ApplyHullPrefabs()
-        {
-            if (hull.hullModel != null)
-            {
-                Transform previous = ship;
-                ship = Instantiate(hull.hullModel, previous.position, previous.rotation, previous.parent).transform;
-                ship.localScale *= SpaceScaleCatalog.ScaleForRadius(hull.hullModel.transform, hull.visualRadius);
-                exteriorLayout = ship.GetComponent<ShipExteriorLayout>();
-                if (windowCamera != null && windowCamera.transform.IsChildOf(previous))
-                    windowCamera.transform.SetParent(ship, true);
-                previous.gameObject.SetActive(false);
-            }
-            if (exteriorLayout == null && ship != null)
-                exteriorLayout = ship.GetComponent<ShipExteriorLayout>();
-            shipThrusters = exteriorLayout != null && exteriorLayout.thrusters != null && exteriorLayout.thrusters.Length > 0
-                ? exteriorLayout.thrusters
-                : ship.GetComponentsInChildren<EngineThrusterEffect>(true);
-
-            if (hull.interiorPrefab == null) return;
-            if (!hull.interiorPrefab.TryGetComponent<ShipInteriorLayout>(out var layout) || layout.captainConsole == null)
-            {
-                Debug.LogWarning("Интерьер корпуса требует ShipInteriorLayout и точки пульта капитана. Используется мостик сцены.", hull);
-                return;
-            }
-
-            Transform sceneBridge = bridgeInterior;
-            interiorLayout = Instantiate(layout, sceneBridge.position, sceneBridge.rotation, sceneBridge.parent);
-            bridgeInterior = interiorLayout.transform;
-            player.transform.SetParent(bridgeInterior, false);
-            otherCrew.SetParent(bridgeInterior, false);
-            SetInteriorSpawn(interiorLayout.playerSpawn);
-            console = interiorLayout.pilotConsole;
-            gunConsole = interiorLayout.gunnerConsole;
-            captainConsole = interiorLayout.captainConsole;
-            sceneBridge.gameObject.SetActive(false);
-        }
-
-        private void SetInteriorSpawn(Transform point)
-        {
-            if (point == null) return;
-            bool enabledBefore = player.enabled;
-            player.enabled = false;
-            player.transform.SetPositionAndRotation(point.position, point.rotation);
-            player.enabled = enabledBefore;
+            float range = assembly.SyncWeapons(weaponCodes, revision, goods, railguns);
+            if (range <= 0.1f || Mathf.Abs(range - gunRange) <= 0.1f) return;
+            gunRange = range;
+            if (rangeRing != null) SetRingRadius(rangeRing, range);
         }
 
         private Vector2 StationPoint(Transform station) => station != null
@@ -621,7 +509,7 @@ namespace SpaceMMO
             var defense = Instantiate(shipDefense);
             defense.armor = h.armor;
             defense.shield = h.shield + baseShield;
-            var guns = ResolveStartingWeapons(h, h.startingWeapons?.Length > 0 ? h.startingWeapons : defaultItems);
+            var guns = ShipAssembly.ResolveStartingWeapons(h, h.startingWeapons?.Length > 0 ? h.startingWeapons : defaultItems, railguns);
             actor.SetWeapons(Point(layout?.gunnerConsole, 1), new DroneCombat(defense, shellDamage, gunRange,
                 fireInterval, shellTravelTime, guns, droneGun, alertRange));
             actor.Yard = Instantiate(cargoConfig);
@@ -685,11 +573,19 @@ namespace SpaceMMO
             defaultItems = startingWeapons;
             baseStations = new[] { StationPoint(console), StationPoint(gunConsole), StationPoint(captainConsole) };
             if (!dedicated) fleetView = new FleetView(ownedHulls, ship);
-            ApplyHullPrefabs();
-            cameras.Bind(ship, bridgeInterior, interiorLayout, exteriorLayout, sector);
+            assembly = new ShipAssembly(hull, ship, bridgeInterior, player, otherCrew, windowCamera);
+            ship = assembly.Ship;
+            bridgeInterior = assembly.Bridge;
+            if (assembly.Interior != null)
+            {
+                console = assembly.Interior.pilotConsole;
+                gunConsole = assembly.Interior.gunnerConsole;
+                captainConsole = assembly.Interior.captainConsole;
+            }
+            cameras.Bind(ship, bridgeInterior, assembly.Interior, assembly.Exterior, sector);
             if (hull.startingWeapons != null && hull.startingWeapons.Length > 0)
                 startingWeapons = hull.startingWeapons;
-            railguns = ResolveStartingWeapons(hull, startingWeapons);
+            railguns = ShipAssembly.ResolveStartingWeapons(hull, startingWeapons, railguns);
             var startingEquipment = shipDefense;
             baseShield = startingEquipment != null ? startingEquipment.shield : 0;
             if (startingEquipment != null)
@@ -765,7 +661,7 @@ namespace SpaceMMO
             combatAudio = new CombatAudio(transform);
             playerShield = ShipShieldEffect.Attach(ship, hostile: false, shipDefense.shield);
             SyncEquippedWeaponsVisuals(authority.Cargo.Weapons, authority.Cargo.Revision);
-            GameObject missilePrefab = FindMissileProjectilePrefab();
+            GameObject missilePrefab = ShipAssembly.FindMissileProjectilePrefab(railguns, goods);
             projectiles = new ProjectileView(transform, shell, incomingMaterial, railguns, count,
                 combatAudio, railShotClip, missileShotClip, missilePrefab);
             overview.BindOverview(network, sector, fleetView);
@@ -781,7 +677,7 @@ namespace SpaceMMO
             }
             patrolPresentation = new PatrolPresentation(transform, drone, reserveDrone, targetIndicator.transform,
                 patrolCenters, explosionPrefab, patrolTypes, startingDefense, patrolShipVariants, spawnLayout);
-            shipVisualCenterLocal = ComputeShipVisualCenter();
+            shipVisualCenterLocal = assembly.ComputeVisualCenter();
             rangeRing = CreateRangeRing(gunRange);
             cameras.InitializeView(position, sector.size.magnitude);
             traffic = new SectorTraffic(ship, drone, shell, incomingMaterial);
@@ -822,20 +718,14 @@ namespace SpaceMMO
             }
         }
 
-        private Vector3 ComputeShipVisualCenter()
+        private static void SetRingRadius(LineRenderer lr, float radius)
         {
-            if (ship == null) return Vector3.zero;
-            var b = new Bounds(ship.position, Vector3.zero);
-            bool has = false;
-            foreach (var r in ship.GetComponentsInChildren<Renderer>(true))
+            int segments = lr.positionCount;
+            for (int i = 0; i < segments; i++)
             {
-                if (r is ParticleSystemRenderer || r.GetComponent<ShipShieldEffect>() != null) continue;
-                string n = r.name;
-                if (n.Contains("CoreFlame") || n.Contains("OuterPlume") || n.Contains("GlowHalo")) continue;
-                if (!has) { b = r.bounds; has = true; }
-                else b.Encapsulate(r.bounds);
+                float a = i * (Mathf.PI * 2f / segments);
+                lr.SetPosition(i, new Vector3(Mathf.Cos(a) * radius, 0f, Mathf.Sin(a) * radius));
             }
-            return has ? ship.InverseTransformPoint(b.center) : Vector3.zero;
         }
 
         private LineRenderer CreateRangeRing(float radius)
@@ -857,11 +747,7 @@ namespace SpaceMMO
             mat.SetColor("_Color", col);
             lr.sharedMaterial = mat;
             lr.startColor = lr.endColor = col;
-            for (int i = 0; i < segments; i++)
-            {
-                float a = i * (Mathf.PI * 2f / segments);
-                lr.SetPosition(i, new Vector3(Mathf.Cos(a) * radius, 0f, Mathf.Sin(a) * radius));
-            }
+            SetRingRadius(lr, radius);
             go.SetActive(false);
             return lr;
         }
@@ -927,14 +813,7 @@ namespace SpaceMMO
         private void StartNetwork(bool host, bool crew = false)
         {
             if (network.StartSession(host, crew) && !host && crew)
-            {
-                player.enabled = false;
-                if (interiorLayout != null)
-                    SetInteriorSpawn(interiorLayout.guestSpawn != null ? interiorLayout.guestSpawn : interiorLayout.playerSpawn);
-                else
-                    player.transform.localPosition = new Vector3(1.5f, 0.03f, -2f);
-                player.enabled = true;
-            }
+                assembly.SpawnGuest();
         }
 
         private bool ChangingSector => ready && !dedicated && (jumping || network.CurrentSector != sector);
@@ -1501,12 +1380,7 @@ namespace SpaceMMO
                 }
                 playerShield.Sync(state.ShipShield, state.MaxShipShield, hitOrigin);
             }
-            if (shipThrusters != null && shipThrusters.Length > 0)
-            {
-                float thrust = state.Docked ? 0f : Mathf.Clamp01(state.Speed / Mathf.Max(hull.maxSpeed, .1f));
-                for (int i = 0; i < shipThrusters.Length; i++)
-                    if (shipThrusters[i]) shipThrusters[i].SetThrust(thrust);
-            }
+            assembly.SetThrust(state.Docked ? 0f : Mathf.Clamp01(state.Speed / Mathf.Max(hull.maxSpeed, .1f)));
             if (sight)
                 cameras.UpdateGunCamera(gunPitch, gunYaw, gunViewOffset);
             else
@@ -1552,7 +1426,7 @@ namespace SpaceMMO
             if (piloting && !sight && !state.Docked && sector.GateAt(state.Position) is SectorPoint gate)
                 prompt = $"Нажмите <color=#63ECD7>[F]</color> для перехода в «{gate.destinationSector.title}»";
             hintsHud?.Update(hudVisible, prompt, piloting, gunning, sight, tacticalView, minimap != null && minimap.IsMapVisible);
-            if ((!network.IsRemoteClient || network.Synced) && state.Weapons != null && state.Revision != syncedWeaponRevision)
+            if ((!network.IsRemoteClient || network.Synced) && state.Weapons != null && state.Revision != assembly.WeaponRevision)
                 SyncEquippedWeaponsVisuals(state.Weapons, state.Revision);
             bool peerSelected = fleetView.SelectedModel != null;
             var inspected = overview.Inspected;
@@ -1584,11 +1458,11 @@ namespace SpaceMMO
                 ref var mob = ref state.Contacts.Mobs[i];
                 ShowLead(leadMarkers[i], mob.Lead, mob.Position, mob.Altitude, state, mob.Id != 0);
             }
-            exteriorLayout?.AimWeapons(state, sight, Quaternion.Euler(gunPitch, gunYaw, 0f), ship, Time.deltaTime);
-            Vector3 muzzleWorld = exteriorLayout != null && exteriorLayout.turretMount != null
-                ? exteriorLayout.turretMount.position
+            assembly.Exterior?.AimWeapons(state, sight, Quaternion.Euler(gunPitch, gunYaw, 0f), ship, Time.deltaTime);
+            Vector3 muzzleWorld = assembly.Exterior != null && assembly.Exterior.turretMount != null
+                ? assembly.Exterior.turretMount.position
                 : ship.TransformPoint(shipVisualCenterLocal + new Vector3(0f, 0.45f, 0.85f));
-            projectiles.Draw(state, position, muzzleWorld, ship.forward, ship.right, patrolPresentation, exteriorLayout);
+            projectiles.Draw(state, position, muzzleWorld, ship.forward, ship.right, patrolPresentation, assembly.Exterior);
             if (piloting || gunning)
             {
                 Vector2 point = new Vector2(position.x, position.z);
