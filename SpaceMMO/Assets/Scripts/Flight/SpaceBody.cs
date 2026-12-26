@@ -114,19 +114,19 @@ namespace SpaceMMO
             var shader = Shader.Find("SpaceMMO/Atmosphere");
             if (shader != null)
             {
-                var material = new Material(shader);
+                var material = RuntimeMaterials.Create(parent, shader);
                 material.SetColor("_Color", color);
                 material.SetFloat("_RimPower", rimPower);
                 material.SetFloat("_InnerGlow", innerGlow);
                 material.SetFloat("_EdgeSoftness", edgeSoftness);
                 material.renderQueue = queue;
-                renderer.material = material;
+                renderer.sharedMaterial = material;
             }
             else
             {
-                var material = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+                var material = RuntimeMaterials.Create(parent, Shader.Find("Universal Render Pipeline/Unlit"));
                 ConfigureUrpTransparent(material, color, queue);
-                renderer.material = material;
+                renderer.sharedMaterial = material;
             }
         }
 

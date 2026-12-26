@@ -36,10 +36,12 @@ namespace SpaceMMO
 
         private void Register(SectorDefinition sector)
         {
-            int id = Animator.StringToHash(sector.name);
+            if (string.IsNullOrWhiteSpace(sector.PersistentId))
+                throw new InvalidOperationException($"Нет постоянного ID сектора: {sector.name}");
+            int id = Animator.StringToHash(sector.PersistentId);
             if (catalog.TryGetValue(id,out var existing))
             {
-                if (existing != sector) throw new InvalidOperationException($"Повтор имени файла сектора: {sector.name}");
+                if (existing != sector) throw new InvalidOperationException($"Повтор ID секторов {sector.name} и {existing.name}. Создавайте копию через Секторы → Сохранить копию.");
                 return;
             }
             catalog.Add(id,sector);
@@ -49,6 +51,13 @@ namespace SpaceMMO
         }
 
         public SectorDefinition Find(int id) => catalog.GetValueOrDefault(id);
+
+        internal SectorDefinition FindSaved(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return null;
+            var sector = Find(Animator.StringToHash(id));
+            return sector && sector.PersistentId == id ? sector : null;
+        }
 
         public SectorInstance Get(SectorDefinition layout)
         {

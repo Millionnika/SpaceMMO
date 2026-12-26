@@ -35,7 +35,7 @@ namespace SpaceMMO
             lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             lr.receiveShadows = false;
             var shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
-            var mat = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
+            var mat = RuntimeMaterials.Create(transform, shader);
             Color col = new Color(0.24f, 0.88f, 0.96f, 0.36f);
             mat.SetColor("_BaseColor", col);
             mat.SetColor("_Color", col);

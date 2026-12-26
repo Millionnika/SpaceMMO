@@ -12,6 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2c2d4d8846452b6429fd5076447e4587, type: 3}
   m_Name: Amber
   m_EditorClassIdentifier: Assembly-CSharp::SpaceMMO.SectorDefinition
+  persistentId: Amber
   title: "\u042F\u043D\u0442\u0430\u0440\u044C"
   description: "\u041F\u0435\u0440\u0435\u0432\u0430\u043B\u043E\u0447\u043D\u0430\u044F
     \u0441\u0442\u0430\u043D\u0446\u0438\u044F \u043C\u0435\u0436\u0434\u0443 \u0410\u0441\u0442\u0435\u0440\u043E\u043C

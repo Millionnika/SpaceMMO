@@ -127,8 +127,8 @@ namespace SpaceMMO
                 if (data?.version != 1 || data.sectors == null) throw new InvalidDataException("Invalid world save");
                 foreach (var state in data.sectors)
                 {
-                    var layout = Find(Animator.StringToHash(state.sector));
-                    if (!layout || layout.name != state.sector || !worlds.TryGetValue(layout, out var instance)) continue;
+                    var layout = FindSaved(state.sector);
+                    if (!layout || !worlds.TryGetValue(layout, out var instance)) continue;
                     if (!instance.Patrols.Load(state))
                     {
                         Debug.LogWarning($"SpaceMMO: spawn layout changed, restarting {state.sector}");
@@ -148,7 +148,7 @@ namespace SpaceMMO
             nextCheckpoint = Time.unscaledTime + 10f;
             var data = new World { sectors = new SectorPatrols.Checkpoint[worlds.Count] };
             int i = 0;
-            foreach (var pair in worlds) data.sectors[i++] = pair.Value.Patrols.Save(pair.Key.name);
+            foreach (var pair in worlds) data.sectors[i++] = pair.Value.Patrols.Save(pair.Key.PersistentId);
             try
             {
                 string tmp = file + ".tmp";

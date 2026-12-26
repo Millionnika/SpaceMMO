@@ -12,6 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2c2d4d8846452b6429fd5076447e4587, type: 3}
   m_Name: Erior
   m_EditorClassIdentifier: Assembly-CSharp::SpaceMMO.SectorDefinition
+  persistentId: Erior
   title: Erior
   description: "\u0412\u0441\u0435 \u043D\u0430\u0447\u0430\u043B\u043E\u0441\u044C
     \u0438\u043C\u0435\u043D\u043D\u043E \u0437\u0434\u0435\u0441\u044C."

@@ -29,6 +29,7 @@ namespace SpaceMMO
                 if (!string.IsNullOrEmpty(path))
                 {
                     Sectors.OpenWorld(path);
+                    if (requireLogin) PilotService.OpenSaves(path);
                     stopSignal = path + ".stop";
                 }
             }
@@ -156,7 +157,7 @@ namespace SpaceMMO
                 }
             try
             {
-                if (record != null && PilotService.Saving(key))
+                if (record != null && !PilotService.CanJoin(key, record.revision))
                 {
                     response.Reason = "Идёт сохранение. Повторите вход";
                     return false;

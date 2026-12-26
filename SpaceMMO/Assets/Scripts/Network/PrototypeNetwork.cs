@@ -157,6 +157,17 @@ namespace SpaceMMO
             if (Time.unscaledTime >= nextSave)
             {
                 nextSave = Time.unscaledTime + 1;
+                if (dedicated && requireLogin)
+                {
+                    PilotService.RetryDue();
+                    foreach (var pair in fleet.Clients)
+                    {
+                        var profile = pair.Value.Ship.Profile;
+                        if (profile == null || !PilotService.ShouldDisconnect(profile.Key)) continue;
+                        manager.DisconnectClient(pair.Key, "Сохранение профиля приостановлено. Повторите вход позже.");
+                        break;
+                    }
+                }
                 if (dedicated && stopSignal != null && System.IO.File.Exists(stopSignal))
                 {
                     Debug.Log("SpaceMMO: stopping dedicated server");

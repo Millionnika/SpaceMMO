@@ -257,6 +257,7 @@ namespace SpaceMMO
             if (source) draft.spawns = source.spawns;
             EnsureGateIds();
             var asset = Instantiate(draft);
+            asset.AssignNewId();
             asset.hideFlags = HideFlags.None;
             asset.title = System.IO.Path.GetFileNameWithoutExtension(path);
             AssetDatabase.CreateAsset(asset,path);

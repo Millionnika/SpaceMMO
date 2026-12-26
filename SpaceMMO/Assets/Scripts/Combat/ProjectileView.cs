@@ -125,7 +125,7 @@ namespace SpaceMMO
             this.missileClip = missileClip;
             impacts = new ImpactVfx(parent, 28);
 
-            var boltMat = CreateUnlitMaterial(Color.white);
+            var boltMat = CreateUnlitMaterial(parent, Color.white);
             remoteMaterial = boltMat;
             ConfigureBolt(shell, boltMat);
             shellRenderers = shell.GetComponentsInChildren<Renderer>(true);
@@ -148,8 +148,8 @@ namespace SpaceMMO
                 railRenderers[i] = railShells[i].GetComponentsInChildren<Renderer>(true);
             }
 
-            Material missileBodyMat = CreateUnlitMaterial(new Color(0.88f, 0.92f, 0.98f, 1f));
-            Material missileFlareMat = CreateUnlitMaterial(new Color(1.0f, 0.68f, 0.22f, 1f));
+            Material missileBodyMat = CreateUnlitMaterial(parent, new Color(0.88f, 0.92f, 0.98f, 1f));
+            Material missileFlareMat = CreateUnlitMaterial(parent, new Color(1.0f, 0.68f, 0.22f, 1f));
             for (int i = 0; i < railguns.Length; i++)
             {
                 GameObject prefab = railguns[i] != null && railguns[i].projectilePrefab != null
@@ -170,10 +170,10 @@ namespace SpaceMMO
             smokePool = CreateSmokePool(parent);
         }
 
-        private static Material CreateUnlitMaterial(Color color, bool transparent = false)
+        private static Material CreateUnlitMaterial(Transform parent, Color color, bool transparent = false)
         {
             var shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
-            var mat = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
+            var mat = RuntimeMaterials.Create(parent, shader);
             mat.SetColor(BaseColorId, color);
             mat.SetColor(LegacyColorId, color);
             if (transparent)
@@ -267,7 +267,7 @@ namespace SpaceMMO
             var pool = new SmokePuff[SmokePoolSize];
             var holder = new GameObject("Missile Smoke Pool").transform;
             holder.SetParent(parent, false);
-            var mat = CreateUnlitMaterial(Color.white, transparent: true);
+            var mat = CreateUnlitMaterial(parent, Color.white, transparent: true);
             var tmp = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             var mesh = tmp.GetComponent<MeshFilter>().sharedMesh;
             Object.Destroy(tmp);

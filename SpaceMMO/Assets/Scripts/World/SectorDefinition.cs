@@ -35,6 +35,12 @@ namespace SpaceMMO
     [CreateAssetMenu(menuName = "SpaceMMO/Sector")]
     public sealed class SectorDefinition : ScriptableObject
     {
+        // Existing sectors retain their original save keys and network hashes.
+        [SerializeField, HideInInspector] private string persistentId = System.Guid.NewGuid().ToString("N");
+        public string PersistentId => persistentId;
+#if UNITY_EDITOR
+        public void AssignNewId() => persistentId = System.Guid.NewGuid().ToString("N");
+#endif
         public string title = "Астер";
         [TextArea] public string description;
         public Vector2 size = new(420,270);

@@ -42,6 +42,12 @@
 | [PrototypeNetwork.Snapshots](SpaceMMO/Assets/Scripts/Network/PrototypeNetwork.Snapshots.cs) | Порядок записи и чтения снимков, типы PeerShip и PeerShot |
 | [PrototypeNetwork.Probe](SpaceMMO/Assets/Scripts/Network/PrototypeNetwork.Probe.cs) | Автоматическая клиентская проверка в Development Build |
 
+### Сохранения и время жизни ресурсов
+
+- [ProfileOutbox](SpaceMMO/Assets/Scripts/Persistence/ProfileOutbox.cs) — дисковая очередь подтверждений профиля. Порядок восстановления и конфликтов описан в [документации сервера](GameService/README.md#восстановление-профилей).
+- [SectorDefinition](SpaceMMO/Assets/Scripts/World/SectorDefinition.cs) — PersistentId для сети, профиля и снимка мира. Имя файла и title можно менять. Копии создавайте через «Сохранить копию» в окне секторов.
+- [RuntimeMaterials](SpaceMMO/Assets/Scripts/VFX/RuntimeMaterials.cs) — материалы, созданные на время жизни объекта. Импортированные ассеты и общий материал щитов остаются вне этого владельца.
+
 ## Сцены
 
 [Список сборки](SpaceMMO/ProjectSettings/EditorBuildSettings.asset) и [сборка из меню сервера](SpaceMMO/Assets/Editor/Server/ServerMenu.cs) различаются.

@@ -4,6 +4,7 @@
 
 Открывайте в Unity Hub папку **[SpaceMMO](SpaceMMO/)** внутри репозитория.
 
+- [Ревизия скриптов от 26.12.2026](REVISION_2026-12-26.md)
 - [С чего начать и где искать код](SpaceMMO/README.md)
 - [На чём остановились и что дальше](SpaceMMO/ROADMAP.md)
 - [Инструкции для агентов](SpaceMMO/AGENTS.md)

@@ -14,7 +14,7 @@ namespace SpaceMMO
             int jump = System.Array.IndexOf(args, "-spaceJumpTo");
             string destination = jump >= 0 && jump + 1 < args.Length ? args[jump + 1] : null;
             var gate = destination == null ? null : CurrentSector.points.Find(p =>
-                p.IsGate && p.destinationSector && p.destinationSector.name == destination);
+                p.IsGate && p.destinationSector && p.destinationSector.PersistentId == destination);
             if (destination != null && gate == null) { Debug.LogError("No matching gate"); Application.Quit(1); yield break; }
             LocalPosition = crew ? authority.GunConsole : authority.CaptainConsole;
             if (crew) RequestGun(); else RequestCaptain();
@@ -23,7 +23,7 @@ namespace SpaceMMO
                 yield return new WaitForSecondsRealtime(.25f);
                 if (gate != null)
                 {
-                    if (CurrentSector.name == destination)
+                    if (CurrentSector.PersistentId == destination)
                     {
                         Debug.Log($"JUMP PASS {destination} id={received.ShipId} peers={PeerCount} t={received.SectorTime:F2}");
                         break;
@@ -48,7 +48,7 @@ namespace SpaceMMO
                     Debug.Log($"PROBE peerShots={PeerShotCount} source={PeerShots[0].Source} nameBytes={Peers[0].Nickname.Length}");
                 Debug.Log($"PROBE t={received.SectorTime:F2} id={received.ShipId} player={LocalId} seat={HasLocalSeat} gun={HasLocalGun} crew={HasOther} peers={PeerCount} position={received.Position} target={received.PilotTargetId} weapon={received.WeaponTargetId} mob={mob.Id}/{mob.Armor}/{mob.Shield} shots={received.Rails[0].Sequence} kills={received.DronesDestroyed} credits={received.Credits} xp={received.Experience} cargo={received.CargoUsed} guns={received.Weapons.Length}");
             }
-            bool passed = hasSnapshot && (gate == null || CurrentSector.name == destination);
+            bool passed = hasSnapshot && (gate == null || CurrentSector.PersistentId == destination);
             StopSession();
             yield return new WaitForSecondsRealtime(.5f);
             Application.Quit(passed ? 0 : 1);

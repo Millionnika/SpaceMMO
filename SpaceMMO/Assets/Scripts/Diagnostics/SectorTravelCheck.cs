@@ -54,7 +54,7 @@ namespace SpaceMMO
                 }
                 if (!host && !crew)
                 {
-                    if (network.CurrentSector.name != Route[0]) break;
+                    if (network.CurrentSector.PersistentId != Route[0]) break;
                     initial ??= Manifest(state);
                     if (initial != Manifest(state)) break;
                     continue;
@@ -65,7 +65,7 @@ namespace SpaceMMO
                     continue;
                 }
                 if (host && (fleet.Ships.Count != 2 || fleet.Ships[0] != ship ||
-                    fleet.Ships[1].ShipId == ship.ShipId || fleet.Ships[1].Layout.name != Route[0] ||
+                    fleet.Ships[1].ShipId == ship.ShipId || fleet.Ships[1].Layout.PersistentId != Route[0] ||
                     fleet.Host.Partner.Ship != ship)) break;
                 if (initial == null)
                 {
@@ -76,7 +76,7 @@ namespace SpaceMMO
                     nextJump = Time.realtimeSinceStartup + 2;
                 }
                 if (!network.HasOther || initial != Manifest(state)) break;
-                if (network.CurrentSector.name == Route[index])
+                if (network.CurrentSector.PersistentId == Route[index])
                 {
                     Debug.Log($"ROUTE step={index} sector={Route[index]} id={state.ShipId} pos={state.Position} contacts={state.Contacts.Mobs.Length}");
                     index++;
@@ -91,7 +91,7 @@ namespace SpaceMMO
                     }
                 }
                 if (!host || Time.realtimeSinceStartup < nextJump) continue;
-                var gate = ship.Layout.points.Find(p => p.IsGate && p.destinationSector && p.destinationSector.name == Route[index]);
+                var gate = ship.Layout.points.Find(p => p.IsGate && p.destinationSector && p.destinationSector.PersistentId == Route[index]);
                 if (gate == null || !ship.Layout.TryGetArrival(gate,out var arrival,out _)) break;
                 ship.Ship.StopAt(gate.position,0);
                 network.RequestJump();
@@ -104,7 +104,7 @@ namespace SpaceMMO
                 Application.Quit();
                 yield break;
             }
-            Debug.LogError($"ROUTE FAIL step={index} sector={network.CurrentSector.name} state={Manifest(network.Snapshot)}");
+            Debug.LogError($"ROUTE FAIL step={index} sector={network.CurrentSector.PersistentId} state={Manifest(network.Snapshot)}");
             Application.Quit(1);
         }
     }

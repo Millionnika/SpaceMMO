@@ -88,41 +88,35 @@ namespace SpaceMMO
             return JsonUtility.FromJson<Record>(result);
         }
 
-        // Writes for the same pilot must finish before the next login reads its revision.
-        private static readonly System.Collections.Generic.Dictionary<Guid,Task> Pending = new();
-        public static bool Saving(Guid id) => Pending.TryGetValue(id, out var job) && !job.IsCompletedSuccessfully;
+        private static ProfileOutbox saves;
+
+        internal static void OpenSaves(string worldFile)
+        {
+            saves ??= new ProfileOutbox(worldFile + ".profiles", SendSave, Debug.LogError);
+        }
+
+        private static async Task<bool> SendSave(string body)
+        {
+            try
+            {
+                await Post(Internal + "save", body, true).ConfigureAwait(false);
+                return true;
+            }
+            catch (ServiceException e) when (e.Code == HttpStatusCode.Conflict) { return false; }
+        }
+
+        internal static bool CanJoin(Guid id, long revision) => saves.CanJoin(id, revision);
+        internal static bool ShouldDisconnect(Guid id) => saves?.ShouldDisconnect(id) == true;
+        internal static bool Conflicted(Guid id) => saves?.Conflicted(id) == true;
+        internal static void RetryDue() => saves?.RetryDue();
 
         public static void Queue(Guid id, long revision, string profile)
         {
-            Pending.TryGetValue(id, out var previous);
             string body = JsonUtility.ToJson(new Save { id = id.ToString(), profile = profile,
                 revision = revision, operation = Guid.NewGuid().ToString() });
-            Pending[id] = Write(previous, body);
+            saves.Enqueue(id, revision, body);
         }
 
-        private static async Task Write(Task previous, string body)
-        {
-            if (previous != null) await previous.ConfigureAwait(false);
-            for (int attempt = 0; ; attempt++)
-            {
-                try { await Post(Internal + "save", body, true).ConfigureAwait(false); return; }
-                catch (ServiceException e) when (e.Code == HttpStatusCode.Conflict)
-                {
-                    Debug.LogError("SpaceMMO: profile revision conflict. Writes stopped for this pilot.");
-                    throw;
-                }
-                catch (Exception)
-                {
-                    if (attempt == 0) Debug.LogWarning("SpaceMMO: profile save delayed, retrying.");
-                    await Task.Delay(3000).ConfigureAwait(false);
-                }
-            }
-        }
-
-        public static void Drain()
-        {
-            try { if (!Task.WhenAll(Pending.Values).Wait(5000)) Debug.LogError("SpaceMMO: profile writes pending on exit"); }
-            catch (AggregateException) { Debug.LogError("SpaceMMO: failed to flush profiles"); }
-        }
+        public static void Drain() => saves?.Drain();
     }
 }

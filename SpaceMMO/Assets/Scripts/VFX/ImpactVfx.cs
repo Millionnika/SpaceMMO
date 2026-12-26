@@ -34,7 +34,7 @@ namespace SpaceMMO
             root.SetParent(parent, false);
 
             var unlit = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
-            var mat = new Material(unlit) { hideFlags = HideFlags.HideAndDontSave };
+            var mat = RuntimeMaterials.Create(parent, unlit);
             mat.SetColor(ColorId, Color.white);
             mat.SetColor(LegacyColorId, Color.white);
 

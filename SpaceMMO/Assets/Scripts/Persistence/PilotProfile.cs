@@ -144,8 +144,8 @@ namespace SpaceMMO
         internal void RestoreLocation(FlightAuthority actor, SectorRegistry registry)
         {
             if (string.IsNullOrEmpty(active?.sectorName)) return;
-            var layout = registry.Find(UnityEngine.Animator.StringToHash(active.sectorName));
-            if (!layout || layout.name != active.sectorName || !float.IsFinite(active.x+active.z+active.heading) ||
+            var layout = registry.FindSaved(active.sectorName);
+            if (!layout || !float.IsFinite(active.x+active.z+active.heading) ||
                 Math.Abs(active.x)>layout.size.x*.5f || Math.Abs(active.z)>layout.size.y*.5f) return;
             var instance = registry.Get(layout);
             if (instance != null) actor.Relocate(instance,new UnityEngine.Vector2(active.x,active.z),active.heading);
@@ -158,10 +158,10 @@ namespace SpaceMMO
             var cargo = actor?.Cargo;
             if (cargo == null || active == null) return;
             var position = actor.Ship.Position;
-            if (!force && !cargo.Dirty && active.sectorName == actor.Layout.name &&
+            if (!force && !cargo.Dirty && active.sectorName == actor.Layout.PersistentId &&
                 (UnityEngine.Time.unscaledTime < nextLocationSave ||
                  (active.x == position.x && active.z == position.y && active.heading == actor.Ship.Heading))) return;
-            active.sectorName = actor.Layout.name;
+            active.sectorName = actor.Layout.PersistentId;
             active.x = position.x;
             active.z = position.y;
             active.heading = actor.Ship.Heading;
@@ -187,7 +187,12 @@ namespace SpaceMMO
             }
             try
             {
-                if (database) PilotService.Queue(Key, revision++, JsonUtility.ToJson(this));
+                if (database)
+                {
+                    if (PilotService.Conflicted(Key)) return;
+                    PilotService.Queue(Key, revision, JsonUtility.ToJson(this));
+                    revision++;
+                }
                 else
                 {
                     string temp = path + ".tmp";
