@@ -28,7 +28,12 @@ namespace SpaceMMO
                     path = System.IO.Path.Combine(Application.persistentDataPath, "Server", "world.json");
                 if (!string.IsNullOrEmpty(path))
                 {
-                    Sectors.OpenWorld(path);
+                    try { Sectors.OpenWorld(path); }
+                    catch (System.Exception e)
+                    {
+                        Debug.LogError($"SpaceMMO: cannot open world {path}. Startup aborted: {e}");
+                        return false;
+                    }
                     if (requireLogin) PilotService.OpenSaves(path);
                     stopSignal = path + ".stop";
                 }

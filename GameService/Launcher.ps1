@@ -23,7 +23,8 @@ function Stop-ManagedStack {
     $game=Get-ManagedProcess game $player
     if($game){
         & $dev @options -Action StopServer
-        if(!$game.WaitForExit(20000)){throw 'Server still saving. Retry Stop.'}
+        # World checkpoint (15s) plus profile drain (10s) and process shutdown.
+        if(!$game.WaitForExit(30000)){throw 'Server still saving. Retry Stop.'}
     }
     $api=Get-ManagedProcess api $apiPath
     if($api){

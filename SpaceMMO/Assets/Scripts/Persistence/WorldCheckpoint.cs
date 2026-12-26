@@ -113,21 +113,26 @@ namespace SpaceMMO
         [Serializable] private sealed class World
         {
             public int version = 1;
+            public long revision;
             public SectorPatrols.Checkpoint[] sectors;
         }
 
         private string file;
         private float nextCheckpoint;
         private Task pendingWrite;
+        private long revision;
+        private bool timedOut;
+        private string pendingDescription;
+        private const int ShutdownSeconds = 15;
         private const float CheckpointInterval = 10f;
 
         internal void OpenWorld(string path)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)));
-            if (File.Exists(path))
+            var data = RecoverWorld(path);
+            if (data != null)
             {
-                var data = JsonUtility.FromJson<World>(File.ReadAllText(path));
-                if (data?.version != 1 || data.sectors == null) throw new InvalidDataException("Invalid world save");
+                revision = data.revision;
                 foreach (var state in data.sectors)
                 {
                     var layout = FindSaved(state.sector);
@@ -147,36 +152,50 @@ namespace SpaceMMO
 
         internal void SaveWorld(bool force)
         {
-            if (pendingWrite != null)
-            {
-                if (!force && !pendingWrite.IsCompleted) return;
-                FinishWrite();
-            }
-            if (file == null || (!force && Time.unscaledTime < nextCheckpoint)) return;
+            if (file == null || timedOut) return;
+            if (!force && (pendingWrite != null && !pendingWrite.IsCompleted)) return;
+            if (!force && pendingWrite == null && Time.unscaledTime < nextCheckpoint) return;
+
+            // Both the in-flight and final snapshots share one shutdown budget.
+            var budget = force ? System.Diagnostics.Stopwatch.StartNew() : null;
+            if (!FinishWrite(budget, force)) return;
+            if (!force && Time.unscaledTime < nextCheckpoint) return;
             nextCheckpoint = Time.unscaledTime + CheckpointInterval;
-            var data = new World { sectors = new SectorPatrols.Checkpoint[worlds.Count] };
+            var data = new World { revision = ++revision, sectors = new SectorPatrols.Checkpoint[worlds.Count] };
             int i = 0;
             foreach (var pair in worlds) data.sectors[i++] = pair.Value.Patrols.Save(pair.Key.PersistentId);
-            // Only detached values cross the thread boundary. Shutdown waits for both saves.
+
+            pendingDescription = $"{(force ? "final" : "automatic")} revision {revision}, " +
+                string.Join(", ", Array.ConvertAll(data.sectors, x => $"{x.sector} t={x.clock:F2}"));
             pendingWrite = QueueWrite(file, data);
-            if (force) FinishWrite();
+            if (force) FinishWrite(budget);
         }
 
-        private void FinishWrite()
+        private bool FinishWrite(System.Diagnostics.Stopwatch budget = null, bool finalQueuedNext = false)
         {
-            if (pendingWrite == null) return;
-            try { pendingWrite.GetAwaiter().GetResult(); }
-            catch (Exception e) { Debug.LogError("SpaceMMO: world save failed " + e.Message); }
+            if (pendingWrite == null) return true;
+            try
+            {
+                int remaining = Math.Max(0, ShutdownSeconds * 1000 - (int)(budget?.ElapsedMilliseconds ?? 0));
+                if (!pendingWrite.IsCompleted && !pendingWrite.Wait(remaining))
+                {
+                    timedOut = true;
+                    Debug.LogError($"SpaceMMO: world save timeout after {ShutdownSeconds}s: {file}, " +
+                        $"{pendingDescription} not confirmed. " +
+                        (finalQueuedNext ? "Final snapshot not started." : "Check .tmp on restart."));
+                    return false;
+                }
+                pendingWrite.GetAwaiter().GetResult();
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"SpaceMMO: world save failed {file}, {pendingDescription}: {e.GetBaseException().Message}");
+            }
             finally { pendingWrite = null; }
+            return true;
         }
 
-        private static Task QueueWrite(string file, World data) =>
-            Task.Run(() =>
-            {
-                string tmp = file + ".tmp";
-                File.WriteAllText(tmp, JsonUtility.ToJson(data));
-                if (File.Exists(file)) File.Replace(tmp, file, file + ".bak");
-                else File.Move(tmp, file);
-            });
+        private static Task QueueWrite(string path, World data) =>
+            Task.Run(() => WriteWorld(path, data));
     }
 }
