@@ -11,10 +11,10 @@ namespace SpaceMMO
         private Vector2 scroll;
 
         public void Draw(IReadOnlyList<T> entries, T selected, Func<T, string> name, Func<T, string> id,
-            Action<T> select, Action refresh, out bool create)
+            Action<T> select, Action refresh, out bool create, string createLabel = "Создать")
         {
             using var column = new EditorGUILayout.VerticalScope(GUILayout.Width(215));
-            create = GUILayout.Button("Создать");
+            create = GUILayout.Button(createLabel);
             EditorGUILayout.LabelField("Поиск по названию или ID", EditorStyles.miniLabel);
             using (new EditorGUILayout.HorizontalScope())
             {
@@ -76,20 +76,53 @@ namespace SpaceMMO
         internal static bool CanLeave(T asset, ScriptableObject linked = null)
         {
             if (!Changed(asset, linked)) return true;
-            return EditorUtility.DisplayDialog("Есть несохранённые изменения",
-                "Вернитесь к карточке, чтобы нажать «Сохранить». Если продолжить, правки останутся в памяти Unity и могут сохраниться вместе с проектом.",
-                "Продолжить", "Вернуться");
+            if (!EditorUtility.DisplayDialog("Несохранённые изменения",
+                "Правки будут потеряны. Продолжить без сохранения?",
+                "Продолжить", "Вернуться")) return false;
+
+            try
+            {
+                RestoreSaved(linked);
+                RestoreSaved(asset);
+                return true;
+            }
+            catch (Exception error)
+            {
+                EditorUtility.DisplayDialog("Не удалось отменить правки", error.Message, "Закрыть");
+                return false;
+            }
         }
 
-        public static bool DrawActions(T asset, bool valid = true, ScriptableObject linked = null, Action refresh = null)
+        private static void RestoreSaved(ScriptableObject target)
+        {
+            if (!target || !EditorUtility.IsPersistent(target) || !EditorUtility.IsDirty(target)) return;
+            // Reimport can retain the edited instance when the file on disk hasn't changed.
+            string path = AssetDatabase.GetAssetPath(target);
+            var saved = UnityEditorInternal.InternalEditorUtility.LoadSerializedFileAndForget(path);
+            try
+            {
+                if (saved.Length != 1 || !saved[0] || saved[0].GetType() != target.GetType())
+                    throw new InvalidOperationException($"Не удалось прочитать карточку {path}");
+                EditorUtility.CopySerialized(saved[0], target);
+                EditorUtility.ClearDirty(target);
+            }
+            finally
+            {
+                foreach (var copy in saved)
+                    if (copy && !EditorUtility.IsPersistent(copy)) UnityEngine.Object.DestroyImmediate(copy);
+            }
+        }
+
+        public static bool DrawActions(T asset, bool valid = true, ScriptableObject linked = null, Action refresh = null, bool? canSave = null, Action save = null)
         {
             if (asset == null || !EditorUtility.IsPersistent(asset)) return false;
             using var row = new EditorGUILayout.HorizontalScope();
-            using (new EditorGUI.DisabledScope(!valid || !Changed(asset, linked)))
+            using (new EditorGUI.DisabledScope(!valid || !(canSave ?? Changed(asset, linked))))
             {
                 if (GUILayout.Button("Сохранить"))
                 {
                     GUI.FocusControl(null);
+                    if (save != null) { save(); return false; }
                     if (linked) AssetDatabase.SaveAssetIfDirty(linked);
                     AssetDatabase.SaveAssetIfDirty(asset);
                     refresh?.Invoke();
