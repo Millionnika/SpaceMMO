@@ -95,12 +95,12 @@ namespace SpaceMMO
             faction.enumValueIndex = EditorGUILayout.Popup("Принадлежность",faction.enumValueIndex,Factions);
             Field("description","Описание","Информация об объекте");
             Field("prefab","3D-модель","Префаб из Project. Для станции доступна модель сцены.");
+            ConstructionSizeField.Draw(so);
             Field("icon","Портрет 2D","Sprite. Пустое поле использует общий прицел.");
             Field("selectionRadius","Радиус выбора, км","Область клика в тактическом виде");
             Field("showOnMap","Показывать на M","Значок на карте сектора");
             EditorGUILayout.LabelField("Физика и гравитация",EditorStyles.boldLabel);
-            EditorGUILayout.HelpBox("Радиус задаёт размер тела в километрах и масштаб модели (модель в 1 ед = 100 м). Гравитация и столкновения работают на сервере симуляции.",MessageType.None);
-            Field("radius","Радиус тела, км","0 — тело без физики. Радиус также масштабирует 3D-модель: 1 ед = 100 м.");
+            EditorGUILayout.HelpBox("Размер конструкции задаёт масштаб модели и радиус тела для физики. Радиус выбора настраивается отдельно.",MessageType.None);
             Field("physics","Столкновения","Корабль упрётся в тело и не пролетит сквозь него.");
             Field("isTrigger","Триггер","Помечает коллайдер как триггер — физика Unity пропустит корабль, останется симуляционная проверка.");
             Field("collisionRestitution","Отскок","0 — мягкая остановка у поверхности, 1 — упругий отскок.");

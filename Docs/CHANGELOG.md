@@ -1,4 +1,28 @@
-# Журнал версий SpaceMMO
+# Журнал изменений SpaceMMO
+
+[Навигация](../README.md) · [Следующие этапы](../ROADMAP.md) · [Результаты проверок](LOAD_TESTS.md)
+
+## 27.12.2026
+
+- Объединены настройки классов размера для кораблей, мобов и объектов. Обновлены названия классов без изменения габаритов карточек.
+- Добавлена проверка сервера до входа и ожидание первого снимка корабля.
+- Документация разделена по назначению. Этот журнал продолжает VERSIONS.md.
+
+## 26.12.2026
+
+- Т1–Т3. Добавлены дисковая очередь профилей, постоянные ID секторов и освобождение материалов.
+- Т4 и Т4.1. Оптимизированы обновления HUD, добавлены фоновая запись и восстановление мира.
+- Смена оснащения ограничена доком. Реализовано перетаскивание между трюмом и слотами.
+
+## После этапа 6.5 · протокол 34
+
+- Реализован стенд 7.0–7.3 с выделенным сервером, аккаунтами, PostgreSQL и сохранением мира.
+- Добавлены интернет-подключение, разделы «Онлайн» и «Локальный сервер», взаимодействие кораблей игроков и управление высотой.
+- Разделены обязанности PrototypeFlight и PrototypeNetwork. Обновлена структура каталогов.
+
+## Архив выпусков
+
+Ниже приведены сведения на момент выпуска. Текущие пути и версии см. в [карте проекта](../PROJECT_MAP.md).
 
 ## Этап 6.5 · Янтарь
 
@@ -94,7 +118,7 @@
 
 ## v0.3.3 — 2026-12-21
 - **3D-модели орудий на кораблях и вылет снарядов из стволов**:
-  - Созданы отдельные префабы орудий без коллайдеров с точками дульного среза `Muzzle`: [Weapon_Railgun_R.prefab](SpaceMMO/Assets/Prefabs/Weapons/Weapon_Railgun_R.prefab), [Weapon_Railgun_L.prefab](SpaceMMO/Assets/Prefabs/Weapons/Weapon_Railgun_L.prefab), [Weapon_Lance.prefab](SpaceMMO/Assets/Prefabs/Weapons/Weapon_Lance.prefab), [Weapon_MissilePod.prefab](SpaceMMO/Assets/Prefabs/Weapons/Weapon_MissilePod.prefab), а также [Projectile_Missile_EVE.prefab](SpaceMMO/Assets/Prefabs/Weapons/Projectile_Missile_EVE.prefab).
+  - Созданы отдельные префабы орудий без коллайдеров с точками дульного среза `Muzzle`: [Weapon_Railgun_R.prefab](../SpaceMMO/Assets/Prefabs/Weapons/Weapon_Railgun_R.prefab), [Weapon_Railgun_L.prefab](../SpaceMMO/Assets/Prefabs/Weapons/Weapon_Railgun_L.prefab), [Weapon_Lance.prefab](../SpaceMMO/Assets/Prefabs/Weapons/Weapon_Lance.prefab), [Weapon_MissilePod.prefab](../SpaceMMO/Assets/Prefabs/Weapons/Weapon_MissilePod.prefab), а также [Projectile_Missile_EVE.prefab](../SpaceMMO/Assets/Prefabs/Weapons/Projectile_Missile_EVE.prefab).
   - Расширены `RailgunConfig` (`weaponPrefab`, `mirroredWeaponPrefab`, `projectileColor`, `projectileScale`), окно редактора `WeaponEditorWindow` и компонент `ShipExteriorLayout` (`weaponMounts`, `SyncWeapons`, `GetMuzzleWorld`, `GetMuzzleForward`, `AimWeapons` с ограниченным доведением стволов к цели).
   - Настроен стартовый обвес и узлы подвески на корпусах: **«Искра»** (4 слота: 2 крыльевых `Weapon_Railgun_L/R` + 2 бортовых тяжёлых `Weapon_Lance`), **«Шквал»** (4 пусковые установки `Weapon_MissilePod`), **«Корсар»** (создан `Configs/Ships/Корсар/Exterior.prefab` с 6 узлами под все 3 типа орудий).
   - В магазине верфи сцены `OpenSpace.unity` добавлен `Item_MissilePod` в `CargoConfig.offers`; в `PrototypeFlight` добавлена живая пересинхронизация 3D-орудий при изменении экипировки (`SyncEquippedWeaponsVisuals`), в `ShipShieldEffect` исключены `Weapon Mount` из расчёта границ щита.
@@ -191,22 +215,22 @@
 - **Исправление стрельбы в виде от оружия (`PrototypeFlight.cs`, `ProjectileView.cs`)**:
   - При входе в прицел (`SetSight(true)`) принудительно сбрасывается `cursorReleased = false`, а ЛКМ в `UpdateGunnerControls` теперь стреляет независимо от захвата курсора (`cursorCaptured` ограничивает только поворот камеры); плоскость луча привязана к высоте корабля `ship.position.y`.
 - **Настройки VSync и лимита FPS (`GameSettings.cs`, `GameMenu.cs`, `PrototypeFlight.cs`)**:
-  - Добавлен класс [GameSettings.cs](SpaceMMO/Assets/Scripts/GameSettings.cs) с сохранением в `PlayerPrefs` (`VSync` Вкл/Выкл, лимит `30 / 60 / 120 / 144 / Без лимита`) и применением в `PrototypeFlight.Awake()`.
+  - Добавлен класс [GameSettings.cs](../SpaceMMO/Assets/Scripts/Core/GameSettings.cs) с сохранением в `PlayerPrefs` (`VSync` Вкл/Выкл, лимит `30 / 60 / 120 / 144 / Без лимита`) и применением в `PrototypeFlight.Awake()`.
 - **Современный анимированный EVE-интерфейс (`EveUi.cs`, `GameMenu.cs`, `HangarMenu.cs`, `DockPanel.cs`, `CrewOverview.cs`, `ControlHintsHud.cs`)**:
-  - Создан [EveUi.cs](SpaceMMO/Assets/Scripts/EveUi.cs): полупрозрачные тёмные панели с тонкими бирюзовыми рамками, шапки разделов, плавная анимация открытия (scale + alpha) и плавные анимации наведения/нажатия на всех кнопках меню и слотах HUD.
+  - Создан [EveUi.cs](../SpaceMMO/Assets/Scripts/UI/EveUi.cs): полупрозрачные тёмные панели с тонкими бирюзовыми рамками, шапки разделов, плавная анимация открытия (scale + alpha) и плавные анимации наведения/нажатия на всех кнопках меню и слотах HUD.
   - Переделаны меню паузы (`GameMenu`: две колонки с разделом `Настройки` и списком управления) и ангар (`HangarMenu`).
   - Табличка стыковки `Нажмите [B], чтобы войти в док` в `DockPanel` перенесена вниз экрана (`y = 74`), чтобы не перекрывать обзор в центре.
 - **Более плавная и зрелищная физика корабля (`ShipSimulation.cs`)**:
   - `Inertia` увеличена с `0.15f` до `0.34f`, разгон сглажен (`acceleration * 0.82f`), визуальный крен смягчён (`Exp(-5.5 * dt)`).
 - **Модульные префабы двигателей и эффект взрыва (`ThrusterGlow.shader`, `EngineThrusterEffect.cs`, `ExplosionEffect.cs`, `ShipExteriorLayout.cs`, `PatrolPresentation.cs`)**:
-  - Создан шейдер [ThrusterGlow.shader](SpaceMMO/Assets/Shaders/ThrusterGlow.shader) и редактируемые префабы сопел `Assets/Prefabs/FX/EngineThruster_Blue.prefab` и `EngineThruster_Orange.prefab` (все детали и цвета пламени/частиц доступны в Инспекторе `EngineThrusterEffect`), подключены к `spaceship_1.prefab` и `Искра/Exterior.prefab`.
+  - Создан шейдер [ThrusterGlow.shader](../SpaceMMO/Assets/Art/Shaders/ThrusterGlow.shader) и редактируемые префабы сопел `Assets/Prefabs/FX/EngineThruster_Blue.prefab` и `EngineThruster_Orange.prefab` (все детали и цвета пламени/частиц доступны в Инспекторе `EngineThrusterEffect`), подключены к `spaceship_1.prefab` и `Искра/Exterior.prefab`.
   - Создан префаб взрыва `Assets/Prefabs/FX/ShipExplosion.prefab` (`ExplosionEffect`), срабатывает при уничтожении дронов и респауне игрока.
 - **Проверки**: `unity recompile` (`errors: 0, warnings: 0`), `console status` (`consoleErrors: 0, consoleWarnings: 0`), Play Mode (`cockpitFps = 54.0`, `sightFps = 59.4`, `cursorReleasedInSight = false`, `shotIdAfter = 1`, `shellVisible = true`, `thrusters = 2`), визуальная проверка `v014_pause.png` и `v014_hud_thrusters2.png`.
 - **Бэкап**: `Backups/v0.1.4/`
 
 ## v0.1.3 — 2026-12-21
 - **Освещение в духе EVE Online и звезда сектора (`StarCorona.shader`, `PrototypeFlight.cs`, `Aster.asset`)**:
-  - Создан шейдер [StarCorona.shader](SpaceMMO/Assets/Shaders/StarCorona.shader), префаб `Star_Sun.prefab` и карточка [Star Sun/Object.asset](SpaceMMO/Assets/Configs/SpaceObjects/Star%20Sun/Object.asset) (`type = Star`, `radius = 18`, `elevation = -10`), звезда размещена в [Aster.asset](SpaceMMO/Assets/Configs/Sectors/Aster.asset) (`(-162, 92)`).
+  - Создан шейдер [StarCorona.shader](../SpaceMMO/Assets/Art/Shaders/StarCorona.shader), префаб `Star_Sun.prefab` и карточка [Star Sun/Object.asset](../SpaceMMO/Assets/Configs/SpaceObjects/Star%20Sun/Object.asset) (`type = Star`, `radius = 18`, `elevation = -10`), звезда размещена в [Aster.asset](../SpaceMMO/Assets/Configs/Sectors/Aster.asset) (`(-162, 92)`).
   - В `PrototypeFlight.ApplySector()` основной `Directional Light` автоматически разворачивается **от звезды сектора** под скользящим углом `14°` (терминатор день/ночь без блика «лампы» сверху), а с противоположной стороны добавлен холодный контровой свет `EVE Rim Light` (`0.52`, бирюзовый).
 - **Свободный обзор вверх/вниз из кабины пилота (`ShipSimulation.cs`, `PrototypeFlight.cs`)**:
   - В `ShipSimulation.Step` убрано принудительное возвращение `Pitch` к `0` при остановке мыши в кабине — наклон взгляда вверх/вниз удерживается свободно в пределах `±pilotPitchLimit` (клавиша **`X`** мягко выравнивает нос). В изометрии после отпускания `Q`/`C` нос автоматически выравнивается.
@@ -232,13 +256,13 @@
 - **Полупрозрачный «полный шар» атмосферы (`SpaceBody.cs`, `Tinniuq/Object.asset`)**:
   - Зона гравитации/атмосферы `Tinniuq` (`30 км`) настроена как еле прозрачный объёмный шар (`gravityColor.a = 0.11`), в который корабль ныряет и летит внутри него. Убрано принудительное усиление альфы жёлтых сфер коллизий у мелких астероидов.
 - **Космос в духе EVE Online, туманности, астероиды и метеориты**:
-  - Новые URP-шейдеры: [SpaceSkybox.shader](SpaceMMO/Assets/Shaders/SpaceSkybox.shader) (красочный процедурный скайбокс с бирюзово-янтарно-фиолетовой галактикой и двумя слоями звёзд) и [NebulaCloud.shader](SpaceMMO/Assets/Shaders/NebulaCloud.shader) (объёмные газовые туманности без жёстких границ).
+  - Новые URP-шейдеры: [SpaceSkybox.shader](../SpaceMMO/Assets/Art/Shaders/SpaceSkybox.shader) (красочный процедурный скайбокс с бирюзово-янтарно-фиолетовой галактикой и двумя слоями звёзд) и [NebulaCloud.shader](../SpaceMMO/Assets/Art/Shaders/NebulaCloud.shader) (объёмные газовые туманности без жёстких границ).
   - В `PrototypeFlight.ApplySector()` настроено трёхтоновое космическое освещение `AmbientMode.Trilight` (бирюзовый верх, индиго-горизонт, тёплый фиолетовый низ) + яркий тёплый свет звезды в `Aster.asset`.
   - Созданы префабы в `Assets/Prefabs/Space/` (`Asteroids/`, `Meteorites/`, `Nebulae/`) и зарегистрированы как карточки в `Assets/Configs/SpaceObjects/` (доступны в меню «Космические объекты» и «Секторы → + Добавить объект»):
     - Астероиды: `Астероид (синий)`, `Астероид (красный)`, `Скопление астероидов (фон)` (`Y = -22`).
     - Метеориты: `Метеорит железный`, `Метеорит кристаллический`, `Метеорит (фон)` (`Y = -14`).
     - Туманности: `Туманность (голубая)` (`Y = -34`), `Туманность (янтарная)` (`Y = -44`), `Туманность (фиолетовая)` (`Y = -28`).
-  - Размещены в секторе [Aster.asset](SpaceMMO/Assets/Configs/Sectors/Aster.asset) (`18` точек, `Problem() == null`).
+  - Размещены в секторе [Aster.asset](../SpaceMMO/Assets/Configs/Sectors/Aster.asset) (`18` точек, `Problem() == null`).
 - **Проверки**: перекомпиляция без ошибок (`errors: 0, warnings: 0`), `consoleErrors: 0`, Play Mode проверка (16 `SpaceBody` на разных слоях Y `-44..0`, `climbedAlt = 2.5`, `divedAlt = -2.5`, `mobAlts` в `±2.2`), визуальная проверка `sector_overview.png` и `tinniuq_submerged.png`.
 - **Бэкап**: `Backups/v0.1.2/`
 

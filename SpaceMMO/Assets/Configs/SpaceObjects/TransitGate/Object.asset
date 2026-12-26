@@ -18,7 +18,7 @@ MonoBehaviour:
   type: 8
   faction: 0
   customType: 
-  scaleClass: Gate
+  scaleClass: 7
   recommendedRadius: 10
   prefab: {fileID: 376984766336331040, guid: 2bc6ecd46cf89764fb69a4c8232e48d3, type: 3}
   icon: {fileID: 0}

@@ -1,6 +1,6 @@
 # SpaceMMO · карта проекта
 
-Открывайте в Unity [SpaceMMO](SpaceMMO/). Перед задачей прочитайте [правила](SpaceMMO/AGENTS.md) и раздел «Сейчас» в [ROADMAP](SpaceMMO/ROADMAP.md). Здесь ищите точку входа, в [README](SpaceMMO/README.md) — подробности механик, в [LOAD_TESTS](SpaceMMO/LOAD_TESTS.md) — результаты проверок.
+Открывайте в Unity [SpaceMMO](SpaceMMO/). Перед задачей прочитайте [правила](AGENTS.md) и раздел «Сейчас» в [ROADMAP](ROADMAP.md). Здесь ищите точку входа, в [GAME_DESIGN](Docs/GAME_DESIGN.md) — подробности механик, в [LOAD_TESTS](Docs/LOAD_TESTS.md) — результаты проверок.
 
 ## Хочу изменить…
 
@@ -21,7 +21,7 @@
 | Главное меню, ангар, вход | [UI/MainMenuUi](SpaceMMO/Assets/Scripts/UI/MainMenuUi.cs), HangarMenu, ServerFields, SavedLogin. Меню в полёте — GameMenu |
 | Трюм, док, HUD | [UI/CargoPanel](SpaceMMO/Assets/Scripts/UI/CargoPanel.cs), DockPanel, ControlHintsHud. [CrewOverview](SpaceMMO/Assets/Scripts/UI/CrewOverview.cs) кеширует подписи оружия и модулей, CrewOverview.Filters — расстояния до игроков и построек. Перетаскивание в доке обрабатывает CargoPanel. Команды InstallWeaponAt, RemoveWeaponAt и RemoveModuleAt проходят через PrototypeNetwork.Commands в FlightEconomy. ShipCargo.StoreOne проверяет ячейку трюма. Позиции генераторов локальны, сервер сохраняет количество по типам. Общие элементы — EveUi и UI/Constructor |
 | Другие игроки, детализация | [Combat/FleetView](SpaceMMO/Assets/Scripts/Combat/FleetView.cs), ShipLod. Данные удалённых кораблей и выстрелов — Network/PrototypeNetwork |
-| Масштаб, расстояния | [Core/SpaceUnits](SpaceMMO/Assets/Scripts/Core/SpaceUnits.cs) — 1 единица мира = 100 м. Для размеров моделей см. Core/SpaceScaleCatalog, для полей в км — Editor/Shared/SpaceUnitField |
+| Масштаб, расстояния | [Core/SpaceUnits](SpaceMMO/Assets/Scripts/Core/SpaceUnits.cs) — [правила масштаба](Docs/GAME_DESIGN.md#единый-масштаб-объектов). Для размеров моделей см. Core/SpaceScaleCatalog, общая настройка классов и размеров — [ConstructionSizeField](SpaceMMO/Assets/Editor/Shared/ConstructionSizeField.cs). Для полей в км — Editor/Shared/SpaceUnitField |
 | Нагрузочная проверка и маршрут | [Diagnostics/SectorBenchmark](SpaceMMO/Assets/Scripts/Diagnostics/SectorBenchmark.cs), SectorTravelCheck. Условия запуска сверяйте с LOAD_TESTS |
 
 ## Полёт и сеть по файлам
@@ -44,7 +44,7 @@
 
 ### Сохранения и время жизни ресурсов
 
-- [ProfileOutbox](SpaceMMO/Assets/Scripts/Persistence/ProfileOutbox.cs) — дисковая очередь подтверждений профиля. Порядок восстановления и конфликтов описан в [документации сервера](GameService/README.md#восстановление-профилей).
+- [ProfileOutbox](SpaceMMO/Assets/Scripts/Persistence/ProfileOutbox.cs) — дисковая очередь подтверждений профиля. Порядок восстановления и конфликтов описан в [документации сервера](Docs/SERVER.md#восстановление-профилей).
 - [SectorDefinition](SpaceMMO/Assets/Scripts/World/SectorDefinition.cs) — PersistentId для сети, профиля и снимка мира. Имя файла и title можно менять. Копии создавайте через «Сохранить копию» в окне секторов.
 - [RuntimeMaterials](SpaceMMO/Assets/Scripts/VFX/RuntimeMaterials.cs) — материалы, созданные на время жизни объекта. Импортированные ассеты и общий материал щитов остаются вне этого владельца.
 
@@ -64,6 +64,8 @@
 Секторы Астер, Erior и Amber — карточки в [Configs/Sectors](SpaceMMO/Assets/Configs/Sectors/). Новый сектор создавайте в конструкторе. Отдельная сцена для него не требуется.
 
 ## Контент и конструкторы
+
+[Как создавать и редактировать карточки](Docs/EDITORS.md)
 
 Открывайте инструменты через меню **SpaceMMO**. Окна находятся в [Editor](SpaceMMO/Assets/Editor/), данные — в [Configs](SpaceMMO/Assets/Configs/). Файлы карточек имеют формат Unity ScriptableObject (`.asset`).
 
@@ -103,7 +105,9 @@
 
 ## Клиент, сервер и зависимости
 
-1. [ServerMenu](SpaceMMO/Assets/Editor/Server/ServerMenu.cs) запускает [Launcher.ps1](GameService/Launcher.ps1). Сценарии запуска и остановки — [GameService/README](GameService/README.md).
+Сетевой протокол 34 задаёт PrototypeNetwork.Initialize. [Инструкции по запуску](Docs/SERVER.md).
+
+1. [ServerMenu](SpaceMMO/Assets/Editor/Server/ServerMenu.cs) запускает [Launcher.ps1](GameService/Launcher.ps1). Сценарии запуска и остановки — [GameService/README](Docs/SERVER.md).
 2. При прямом интернет-подключении [PilotService](SpaceMMO/Assets/Scripts/Network/PilotService.cs) обращается к сервису аккаунтов по HTTPS, TCP 8443. [Program.cs](GameService/Program.cs) обрабатывает регистрацию, вход и операции с профилем. Хранилище — PostgreSQL.
 3. [PrototypeNetwork](SpaceMMO/Assets/Scripts/Network/PrototypeNetwork.cs) управляет игровым соединением, командами и снимками состояния. Интернет-режим использует UDP 7777 с DTLS. Протокол 34. При изменении формата проверяйте чтение и запись на обеих сторонах.
 4. [PilotProfile](SpaceMMO/Assets/Scripts/Persistence/PilotProfile.cs) восстанавливает данные пилота. [WorldCheckpoint](SpaceMMO/Assets/Scripts/Persistence/WorldCheckpoint.cs) снимает состояние мира на основном потоке. Сериализация и запись идут в фоне по одному снимку. На текущую и финальную запись при остановке выделено суммарно 15 секунд ожидания. При превышении лимита ищите в логе `world save timeout`, путь, версию и время секторов. [WorldCheckpoint.Storage](SpaceMMO/Assets/Scripts/Persistence/WorldCheckpoint.Storage.cs) проверяет контрольную сумму новых снимков, вызывает Flush(true) перед Move или Replace. При запуске более свежий целый .tmp имеет приоритет, при отсутствии или порче основного файла доступна .bak. Повреждённый оригинал при восстановлении сохраняется в .corrupt. Если файлы есть, но целых копий нет, сервер прерывает запуск. Сохраните все файлы для разбора. Для тестов сервера задавайте отдельный `SPACE_WORLD_FILE`.
@@ -124,3 +128,18 @@ MainMenuUi → ServerFields.CheckStatus → PilotService.IsOnline → GameServic
 ### Вход на мостик
 
 PrototypeFlight.WaitForShip закрывает управление и HUD до первого снимка. Ожидание соединения 20 с, после подключения ещё до 12 с на снимок. Esc возвращает в меню. PrototypeNetwork отправляет начальные снимки надёжно раз в 0,5 с до первого пакета экипажа. Обновлённый клиент отправляет его только после получения состояния корабля. При диагностике ищите First snapshot в логе клиента.
+
+## Дополнительные точки входа
+
+| Задача | Скрипты |
+|---|---|
+| Участники сектора и видимые корабли | [SectorFleet](SpaceMMO/Assets/Scripts/World/SectorFleet.cs) |
+| Орудия мобов и визуал снарядов | [MobBattery](SpaceMMO/Assets/Scripts/Combat/MobBattery.cs), [ProjectileView](SpaceMMO/Assets/Scripts/Combat/ProjectileView.cs) |
+| Мостик и внешний корпус | [ShipInteriorLayout](SpaceMMO/Assets/Scripts/Flight/ShipInteriorLayout.cs), [ShipExteriorLayout](SpaceMMO/Assets/Scripts/Flight/ShipExteriorLayout.cs) |
+| ID экземпляров и привязка строк обзора | [SectorIdentity](SpaceMMO/Assets/Scripts/World/SectorIdentity.cs), [SectorContacts](SpaceMMO/Assets/Scripts/World/SectorContacts.cs) |
+| Попадания, выбор оружия, щиты и броня | [DefenseConfig](SpaceMMO/Assets/Scripts/Data/DefenseConfig.cs) |
+| Патрули, возрождение, погоня | [DroneOrbit](SpaceMMO/Assets/Scripts/Combat/DroneOrbit.cs) |
+| Модели патрулей и фоновый трафик | [PatrolPresentation](SpaceMMO/Assets/Scripts/Combat/PatrolPresentation.cs), [SectorTraffic](SpaceMMO/Assets/Scripts/World/SectorTraffic.cs) |
+| Цели, оружейная панель и предпросмотр | [ContactPreview](SpaceMMO/Assets/Scripts/UI/ContactPreview.cs) |
+| Миникарта, карта и меню | [PrototypeMinimap](SpaceMMO/Assets/Scripts/UI/PrototypeMinimap.cs), [GameMenu](SpaceMMO/Assets/Scripts/UI/GameMenu.cs) |
+| Трюм и торговля | [ShipCargo](SpaceMMO/Assets/Scripts/Data/ShipCargo.cs), [DockPanel](SpaceMMO/Assets/Scripts/UI/DockPanel.cs) |

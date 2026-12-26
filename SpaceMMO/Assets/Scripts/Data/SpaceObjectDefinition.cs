@@ -18,14 +18,14 @@ namespace SpaceMMO
         [Tooltip("Класс размера помогает выдерживать пропорции кораблей, станций и планет.")]
         public SpaceScaleClass scaleClass = SpaceScaleClass.Asteroid;
         [Tooltip("Радиус тела в единицах Unity (100 м). Заполняется вручную или кнопкой Apply Recommended Scale.")]
-        [Min(0)] public float recommendedRadius;
+        [HideInInspector] public float recommendedRadius;
         public Sprite icon;
         [Min(.1f)] public float selectionRadius = 3;
         public bool showOnMap = true;
 
         [Header("Физика")]
         [Tooltip("Радиус тела в единицах Unity. Масштабирует модель (1 ед = 100 м) и задаёт размер столкновения. 0 — тело без физики.")]
-        [Min(0)] public float radius;
+        [Min(0)] public float radius = SpaceScaleCatalog.Radius(SpaceScaleClass.Asteroid);
         [Tooltip("Включить столкновения: корабль упрётся в тело и не пролетит сквозь него.")]
         public bool physics;
         [Tooltip("Тело станет триггером: физика Unity пропустит корабль, останется только симуляционная проверка.")]
@@ -69,7 +69,7 @@ namespace SpaceMMO
         [Tooltip("Цвет и прозрачность шара столкновений. Альфа — прозрачность: 0 — невидимый, меньше — еле заметный.")]
         public Color collisionColor = new Color(1f, .8f, .2f, .08f);
         [ContextMenu("Apply Recommended Scale")]
-        private void ApplyRecommendedScale() { if (recommendedRadius <= 0) recommendedRadius = SpaceScaleCatalog.Radius(scaleClass); radius = recommendedRadius; }
+        private void ApplyRecommendedScale() { recommendedRadius = SpaceScaleCatalog.Radius(scaleClass); radius = recommendedRadius; }
         public bool CanDock => type is SpaceObjectType.Station or SpaceObjectType.Shipyard;
         public bool Protected => CanDock && faction != Allegiance.Pirate;
     }

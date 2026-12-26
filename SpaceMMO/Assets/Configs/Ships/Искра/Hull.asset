@@ -14,9 +14,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::SpaceMMO.HullDefinition
   id: 1
   displayName: "\u0418\u0441\u043A\u0440\u0430"
-  shipClass: "\u041B\u0451\u0433\u043A\u0438\u0439 \u0438\u0441\u0442\u0440\u0435\u0431\u0438\u0442\u0435\u043B\u044C"
+  shipClass: "\u041B\u0451\u0433\u043A\u0438\u0439 \u0444\u0440\u0435\u0433\u0430\u0442"
   description: "\u041B\u0451\u0433\u043A\u0438\u0439 \u0441\u0442\u0430\u0440\u0442\u043E\u0432\u044B\u0439
-    \u0438\u0441\u0442\u0440\u0435\u0431\u0438\u0442\u0435\u043B\u044C."
+    \u0444\u0440\u0435\u0433\u0430\u0442."
   hullModel: {fileID: 5719336304748905690, guid: 7e94bae2054e32b4e8b58927770cd38a, type: 3}
   interiorPrefab: {fileID: 936194415628511573, guid: aab34fe06542776418980c16b00e8517, type: 3}
   portrait: {fileID: 0}
@@ -27,7 +27,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: a09689b64d3d9e540aaf1ff507b699ee, type: 2}
   - {fileID: 11400000, guid: a09689b64d3d9e540aaf1ff507b699ee, type: 2}
   price: 0
-  scaleClass: 0
+  scaleClass: 1
   visualRadius: 1.5
   maxSpeed: 8
   acceleration: 5

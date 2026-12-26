@@ -102,12 +102,12 @@ namespace SpaceMMO
             var body = point.definition;
             if (!body) return;
             bool backdrop = body.backdrop;
-            if (!body.physics && !body.gravity && !backdrop) return;
             if (body.radius > 0)
             {
                 float modelRadius = MeasureModelRadius(station);
                 station.localScale *= body.radius / modelRadius;
             }
+            if (!body.physics && !body.gravity && !backdrop) return;
             var spaceBody = station.GetComponent<SpaceBody>();
             if (!spaceBody) spaceBody = station.gameObject.AddComponent<SpaceBody>();
             spaceBody.Bind(body);

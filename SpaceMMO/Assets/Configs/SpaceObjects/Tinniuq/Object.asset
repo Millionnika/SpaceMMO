@@ -18,7 +18,7 @@ MonoBehaviour:
   type: 4
   faction: 2
   customType: 
-  scaleClass: Planet
+  scaleClass: 10
   recommendedRadius: 100
   prefab: {fileID: 1846397802687310, guid: 8c22678d7aa562145804b6f0af7e603a, type: 3}
   icon: {fileID: 0}

@@ -2,18 +2,27 @@ using UnityEngine;
 
 namespace SpaceMMO
 {
-    public enum SpaceScaleClass { Drone, Fighter, Frigate, Cruiser, Battleship, Carrier, Asteroid, Gate, Station, Moon, Planet, Star }
+    // Serialized values preserve the dimensions of existing cards.
+    public enum SpaceScaleClass
+    {
+        SmallDrone = 15, Drone = 13, Fighter = 16, Corvette = 0, Frigate = 1, Destroyer = 2,
+        Cruiser = 3, Battleship = 4, Carrier = 5, Dreadnought = 12,
+        Asteroid = 6, Gate = 7, Station = 8, Moon = 9, Planet = 10, Star = 11, Nebula = 14
+    }
 
     public static class SpaceScaleCatalog
     {
         public static float Radius(SpaceScaleClass kind) => kind switch
         {
-            SpaceScaleClass.Drone => .6f, SpaceScaleClass.Fighter => 1.5f,
-            SpaceScaleClass.Frigate => 2.5f, SpaceScaleClass.Cruiser => 5f,
+            SpaceScaleClass.SmallDrone => .05f, SpaceScaleClass.Drone => .15f,
+            SpaceScaleClass.Fighter => .3f, SpaceScaleClass.Corvette => .6f,
+            SpaceScaleClass.Frigate => 1.5f, SpaceScaleClass.Destroyer => 2.5f,
+            SpaceScaleClass.Cruiser => 5f,
             SpaceScaleClass.Battleship => 8f, SpaceScaleClass.Carrier => 14f,
             SpaceScaleClass.Asteroid => 4f, SpaceScaleClass.Gate => 10f,
             SpaceScaleClass.Station => 28f, SpaceScaleClass.Moon => 120f,
             SpaceScaleClass.Planet => 300f, SpaceScaleClass.Star => 900f,
+            SpaceScaleClass.Dreadnought => 20f, SpaceScaleClass.Nebula => 40f,
             _ => 1f
         };
 

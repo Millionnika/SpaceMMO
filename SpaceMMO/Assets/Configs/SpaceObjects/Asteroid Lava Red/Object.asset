@@ -20,7 +20,7 @@ MonoBehaviour:
   type: 3
   faction: 2
   customType: 
-  scaleClass: Asteroid
+  scaleClass: 6
   recommendedRadius: 4
   prefab: {fileID: 6069783079016225533, guid: b6b5e8dc387e9a94094792acba3b9579, type: 3}
   icon: {fileID: 0}

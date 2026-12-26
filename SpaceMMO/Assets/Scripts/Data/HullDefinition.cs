@@ -26,7 +26,7 @@ namespace SpaceMMO
         [Min(0)] public int price;
         [Header("Масштаб")]
         [Tooltip("Игровой класс размера. Радиус корпуса задаётся в единицах Unity и используется для сравнения моделей.")]
-        public SpaceScaleClass scaleClass = SpaceScaleClass.Fighter;
+        public SpaceScaleClass scaleClass = SpaceScaleClass.Frigate;
         [Tooltip("Радиус модели корпуса в единицах Unity (100 м). 0 — оставить размер префаба без изменений.")]
         [Min(0)] public float visualRadius = 1.5f;
         [Header("Flight")]

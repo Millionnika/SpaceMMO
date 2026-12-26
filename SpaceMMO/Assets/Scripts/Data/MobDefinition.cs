@@ -51,7 +51,7 @@ namespace SpaceMMO
         public GameObject prefab;
         [Header("Масштаб")]
         [Tooltip("Класс размера для визуала и баланса.")]
-        public SpaceScaleClass scaleClass = SpaceScaleClass.Drone;
+        public SpaceScaleClass scaleClass = SpaceScaleClass.Corvette;
         [Tooltip("Радиус визуальной модели в единицах Unity (100 м). 0 — использовать стандартный радиус прототипа.")]
         [Min(0)] public float visualRadius = .6f;
         public string faction;

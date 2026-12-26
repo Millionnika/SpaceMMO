@@ -23,12 +23,7 @@ namespace SpaceMMO
             Field("displayName", "Название", "Отображается в обзоре целей.");
             Field("description", "Описание", "Краткая справка о противнике.");
             Field("prefab", "3D-модель", "Префаб внешнего вида корабля.");
-            var radius = serializedObject.FindProperty("visualRadius");
-            EditorGUI.BeginChangeCheck();
-            float size = EditorGUILayout.FloatField(new GUIContent("Размер корабля (км)",
-                "Визуальный размер корабля по самой длинной стороне. 0 — размер прототипа (310 м)."),
-                radius.floatValue * 2f * SpaceUnits.Kilometres);
-            if (EditorGUI.EndChangeCheck()) radius.floatValue = Mathf.Max(0f, size) * .5f / SpaceUnits.Kilometres;
+            ConstructionSizeField.Draw(serializedObject);
             Field("icon", "Иконка 2D", "Спрайт для интерфейса.");
             Field("faction", "Фракция", "Например, Пираты.");
             Field("level", "Уровень", "Уровень сложности противника.");

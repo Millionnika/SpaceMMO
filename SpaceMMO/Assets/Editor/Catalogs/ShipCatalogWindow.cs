@@ -19,6 +19,8 @@ namespace SpaceMMO
         private string idError;
         private string newName = "";
         private string newClass = "";
+        private SpaceScaleClass newScale = SpaceScaleClass.Frigate;
+        private float newRadius = SpaceScaleCatalog.Radius(SpaceScaleClass.Frigate);
         private string createError;
         private Vector2 scroll;
 
@@ -84,6 +86,8 @@ namespace SpaceMMO
             {
                 ReleaseCopy();
                 creating = true;
+                newScale = SpaceScaleClass.Frigate;
+                newRadius = SpaceScaleCatalog.Radius(newScale);
                 scroll = Vector2.zero;
             }
 
@@ -122,12 +126,13 @@ namespace SpaceMMO
         {
             EditorGUILayout.LabelField("Новый корабль", EditorStyles.boldLabel);
             newName = EditorGUILayout.TextField("Название", newName);
-            newClass = EditorGUILayout.TextField("Класс", newClass);
+            newClass = EditorGUILayout.TextField("Класс корабля", newClass);
+            ConstructionSizeField.Draw(ref newScale, ref newRadius);
             if (!string.IsNullOrEmpty(createError))
                 EditorGUILayout.HelpBox(createError, MessageType.Error);
             if (GUILayout.Button("Создать корабль"))
             {
-                if (TryCreateHull(null, newName, newClass, out var created, out createError))
+                if (TryCreateHull(null, newName, newClass, out var created, out createError, scale: newScale, radius: newRadius))
                 {
                     newName = newClass = "";
                     createError = null;
@@ -164,7 +169,8 @@ namespace SpaceMMO
             EditorGUILayout.LabelField("Основное", EditorStyles.boldLabel);
             if (!Copying) DrawIdField();
             Property("displayName", "Название");
-            Property("shipClass", "Класс");
+            Property("shipClass", "Класс корабля");
+            ConstructionSizeField.Draw(serialized);
             Property("description", "Описание");
             Property("portrait", "2D-картинка (Sprite)");
             EditorGUILayout.Space(6);
@@ -283,7 +289,8 @@ namespace SpaceMMO
         }
 
         public static bool TryCreateHull(string id, string displayName, string shipClass,
-            out HullDefinition created, out string error, HullDefinition draft = null)
+            out HullDefinition created, out string error, HullDefinition draft = null,
+            SpaceScaleClass scale = SpaceScaleClass.Frigate, float? radius = null)
         {
             created = null;
             id = id?.Trim();
@@ -318,6 +325,11 @@ namespace SpaceMMO
             }
             string path = AssetDatabase.GUIDToAssetPath(folderId) + "/Hull.asset";
             var hull = draft != null ? draft : CreateInstance<HullDefinition>();
+            if (!draft)
+            {
+                hull.scaleClass = scale;
+                hull.visualRadius = radius ?? SpaceScaleCatalog.Radius(scale);
+            }
             hull.id = id;
             hull.displayName = displayName;
             hull.shipClass = shipClass ?? "";
