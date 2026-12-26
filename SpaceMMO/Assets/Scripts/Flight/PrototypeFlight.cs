@@ -1,8 +1,6 @@
 using UnityEngine;
 using UnityEngine.EventSystems;
-using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.UI;
-using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 
 namespace SpaceMMO
@@ -14,7 +12,7 @@ namespace SpaceMMO
         [SerializeField] private Camera interiorCamera;
         [SerializeField] private Camera windowCamera;
         [SerializeField] private HullDefinition hull;
-        private Vector2 pilotLookRate;
+        private readonly FlightInput input = new();
         private ShipInteriorLayout interiorLayout;
         private ShipExteriorLayout exteriorLayout;
         [SerializeField, Range(0f, 20f)] private float pilotLookDown = 7f;
@@ -70,12 +68,9 @@ namespace SpaceMMO
         [SerializeField] private MobDefinition[] patrolMobs;
 
         private LineRenderer rangeRing;
-        private float targetOrthoSize;
+        private FlightCameras cameras;
         private Vector3 shipVisualCenterLocal;
-        private Camera menuClearCamera;
-        private Camera backdropCamera;
 
-        private Vector3 cameraOffset;
         private float pitch;
         private bool piloting;
         private bool gunning;
@@ -90,7 +85,6 @@ namespace SpaceMMO
         private float nextPointerCourseTime;
         private const float PointerCourseInterval = .1f;
         [SerializeField] private CrewOverview overview;
-        private Quaternion pilotCameraRotation;
         private float gunYaw;
         private float gunPitch;
         [SerializeField] private ItemDefinition[] startingWeapons;
@@ -102,7 +96,6 @@ namespace SpaceMMO
         [SerializeField, Min(0)] private float alertRange = 9f;
         [SerializeField] private Material incomingMaterial;
         private int respawns;
-        private bool cursorCaptured;
         private GameObject[] leadMarkers;
         [SerializeField] private CargoConfig cargoConfig;
         [SerializeField] private Texture2D railIcon, driveIcon, boosterIcon, shieldIcon;
@@ -121,8 +114,6 @@ namespace SpaceMMO
         [SerializeField] private Light sectorSun;
         [SerializeField] private GameObject explosionPrefab;
         private Light rimLight;
-
-
 
         private void ApplySector()
         {
@@ -288,7 +279,6 @@ namespace SpaceMMO
         private DefenseConfig[] patrolTypes;
         private SectorContactsView displayedContacts;
         private PatrolPresentation patrolPresentation;
-        private float flightFarClip, sectorFarClip;
         private SectorTraffic traffic;
         private SectorMap sectorMap;
         private DockPanel dock;
@@ -421,95 +411,6 @@ namespace SpaceMMO
             player.enabled = enabledBefore;
         }
 
-        private void ConfigureBridgeVisibility()
-        {
-            int bridgeLayer = LayerMask.NameToLayer("BridgeInterior");
-            int backdropLayer = LayerMask.NameToLayer(SpaceBody.BackdropLayer);
-
-            if (bridgeLayer >= 0 && bridgeInterior)
-            {
-                SetLayerTree(bridgeInterior, bridgeLayer);
-                int mask = 1 << bridgeLayer;
-                if (flightCamera) flightCamera.cullingMask &= ~mask;
-                if (windowCamera) windowCamera.cullingMask &= ~mask;
-                if (interiorCamera) interiorCamera.cullingMask |= mask;
-            }
-
-            if (backdropLayer >= 0)
-            {
-                int bMask = 1 << backdropLayer;
-                if (flightCamera) flightCamera.cullingMask &= ~bMask;
-                if (windowCamera) windowCamera.cullingMask &= ~bMask;
-                EnsureBackdropCamera(backdropLayer);
-            }
-            if (windowCamera)
-                windowCamera.farClipPlane = Mathf.Max(windowCamera.farClipPlane, 600f);
-
-            static void SetLayerTree(Transform node, int targetLayer)
-            {
-                node.gameObject.layer = targetLayer;
-                foreach (Transform child in node) SetLayerTree(child, targetLayer);
-            }
-        }
-
-        private void EnsureBackdropCamera(int backdropLayer)
-        {
-            if (backdropCamera == null)
-            {
-                var go = new GameObject("Backdrop Camera", typeof(Camera));
-                go.transform.SetParent(transform, false);
-                backdropCamera = go.GetComponent<Camera>();
-                backdropCamera.cullingMask = 1 << backdropLayer;
-                backdropCamera.depth = -10f;
-                backdropCamera.nearClipPlane = 0.5f;
-                backdropCamera.farClipPlane = 2400f;
-                backdropCamera.useOcclusionCulling = false;
-                if (backdropCamera.TryGetComponent<UniversalAdditionalCameraData>(out var uac))
-                {
-                    uac.renderType = CameraRenderType.Base;
-                    uac.renderShadows = false;
-                    uac.renderPostProcessing = false;
-                    uac.requiresColorOption = CameraOverrideOption.Off;
-                    uac.requiresDepthOption = CameraOverrideOption.Off;
-                }
-            }
-            backdropCamera.backgroundColor = sector != null ? sector.background : Color.black;
-            backdropCamera.clearFlags = sector != null && sector.skybox ? CameraClearFlags.Skybox : CameraClearFlags.SolidColor;
-
-            if (flightCamera != null)
-                flightCamera.GetUniversalAdditionalCameraData().renderType = CameraRenderType.Overlay;
-            if (windowCamera != null)
-                windowCamera.GetUniversalAdditionalCameraData().renderType = CameraRenderType.Overlay;
-            if (interiorCamera != null)
-                interiorCamera.GetUniversalAdditionalCameraData().renderType = CameraRenderType.Overlay;
-        }
-
-        private void UpdateBackdropStack(bool exterior)
-        {
-            if (backdropCamera == null) return;
-            var uac = backdropCamera.GetUniversalAdditionalCameraData();
-            if (uac == null) return;
-            uac.cameraStack.Clear();
-            if (exterior)
-            {
-                if (flightCamera != null) uac.cameraStack.Add(flightCamera);
-            }
-            else
-            {
-                if (windowCamera != null) uac.cameraStack.Add(windowCamera);
-                if (interiorCamera != null) uac.cameraStack.Add(interiorCamera);
-            }
-        }
-
-        private void SyncBackdropCamera(Camera source)
-        {
-            if (backdropCamera == null || source == null) return;
-            backdropCamera.transform.SetPositionAndRotation(source.transform.position, source.transform.rotation);
-            backdropCamera.orthographic = source.orthographic;
-            backdropCamera.orthographicSize = source.orthographicSize;
-            backdropCamera.fieldOfView = source.fieldOfView;
-        }
-
         private Vector2 StationPoint(Transform station) => station != null
             ? BridgePoint(station.position)
             : new Vector2(float.PositiveInfinity, float.PositiveInfinity);
@@ -532,6 +433,7 @@ namespace SpaceMMO
 
         private void Awake()
         {
+            cameras = new FlightCameras(transform, flightCamera, interiorCamera, windowCamera);
             GameSettings.LoadAndApply();
             if (windowCamera) windowCamera.fieldOfView = windowFieldOfView;
             EnsureEventSystem();
@@ -607,7 +509,7 @@ namespace SpaceMMO
                     player.transform.SetLocalPositionAndRotation(jump.localPosition, jump.localRotation);
                     player.enabled = wasEnabled;
                     pitch = jump.pitch;
-                    targetOrthoSize = flightCamera.orthographicSize = jump.zoom;
+                    cameras.RestoreZoom(jump.zoom);
 
                     network.LocalPosition = BridgePoint(player.transform.position);
                     network.LocalHeading = player.transform.localEulerAngles.y;
@@ -617,7 +519,7 @@ namespace SpaceMMO
             }
             else
             {
-                SetCursorCaptured(false);
+                input.SetCursorCaptured(false);
                 OpenMainMenu();
             }
         }
@@ -629,33 +531,6 @@ namespace SpaceMMO
             es.transform.SetParent(transform.parent, false);
         }
 
-        private void SetMenuClearCamera(bool active)
-        {
-            if (active && menuClearCamera == null)
-            {
-                var go = new GameObject("Menu Clear Camera", typeof(Camera));
-                go.transform.SetParent(transform, false);
-                menuClearCamera = go.GetComponent<Camera>();
-                menuClearCamera.cullingMask = 0;
-                menuClearCamera.clearFlags = CameraClearFlags.SolidColor;
-                menuClearCamera.backgroundColor = new Color32(4, 10, 18, 255);
-                menuClearCamera.depth = -100f;
-                menuClearCamera.allowHDR = false;
-                menuClearCamera.allowMSAA = false;
-                menuClearCamera.useOcclusionCulling = false;
-                if (menuClearCamera.TryGetComponent<UniversalAdditionalCameraData>(out var uac))
-                {
-                    uac.renderShadows = false;
-                    uac.renderPostProcessing = false;
-                    uac.antialiasing = AntialiasingMode.None;
-                    uac.requiresColorOption = CameraOverrideOption.Off;
-                    uac.requiresDepthOption = CameraOverrideOption.Off;
-                }
-            }
-            if (menuClearCamera != null) menuClearCamera.gameObject.SetActive(active);
-            if (backdropCamera != null) backdropCamera.gameObject.SetActive(!active);
-        }
-
         private void OpenMainMenu()
         {
             transform.Find("Control Hints HUD")?.gameObject.SetActive(false);
@@ -664,7 +539,7 @@ namespace SpaceMMO
             if (flightCamera != null) flightCamera.gameObject.SetActive(false);
             if (interiorCamera != null) interiorCamera.gameObject.SetActive(false);
             if (windowCamera != null) windowCamera.enabled = false;
-            SetMenuClearCamera(true);
+            cameras.SetMenuClearCamera(true);
             int sh = shipDefense != null ? shipDefense.shield : 0;
             mainMenu = new MainMenuUi(transform, inventoryFont, ship,
                 onContinue: () =>
@@ -797,7 +672,7 @@ namespace SpaceMMO
 
         private void BeginFlight()
         {
-            SetMenuClearCamera(false);
+            cameras.SetMenuClearCamera(false);
             hudRoot ??= GameObject.Find("Prototype HUD");
             if (hudRoot != null) hudRoot.SetActive(true);
             transform.Find("Control Hints HUD")?.gameObject.SetActive(true);
@@ -811,7 +686,7 @@ namespace SpaceMMO
             baseStations = new[] { StationPoint(console), StationPoint(gunConsole), StationPoint(captainConsole) };
             if (!dedicated) fleetView = new FleetView(ownedHulls, ship);
             ApplyHullPrefabs();
-            ConfigureBridgeVisibility();
+            cameras.Bind(ship, bridgeInterior, interiorLayout, exteriorLayout, sector);
             if (hull.startingWeapons != null && hull.startingWeapons.Length > 0)
                 startingWeapons = hull.startingWeapons;
             railguns = ResolveStartingWeapons(hull, startingWeapons);
@@ -906,13 +781,9 @@ namespace SpaceMMO
             }
             patrolPresentation = new PatrolPresentation(transform, drone, reserveDrone, targetIndicator.transform,
                 patrolCenters, explosionPrefab, patrolTypes, startingDefense, patrolShipVariants, spawnLayout);
-            flightFarClip = Mathf.Max(flightCamera.farClipPlane, 320f);
-            flightCamera.farClipPlane = flightFarClip;
-            targetOrthoSize = Mathf.Max(8f, flightCamera.orthographicSize);
             shipVisualCenterLocal = ComputeShipVisualCenter();
             rangeRing = CreateRangeRing(gunRange);
-            sectorFarClip = Mathf.Max(flightFarClip, sector.size.magnitude);
-            OptimizeCockpitCameras();
+            cameras.InitializeView(position, sector.size.magnitude);
             traffic = new SectorTraffic(ship, drone, shell, incomingMaterial);
             if (startingDefense != null)
             {
@@ -937,14 +808,12 @@ namespace SpaceMMO
             menu = new GameMenu(transform, inventoryFont, CloseGameMenu, OpenInventoryFromHud,
                 () => StartNetwork(true), () => StartNetwork(false), () => StartNetwork(false, true),
                 network.StopSession, ReturnToMainMenu, QuitGame, network);
-            cameraOffset = flightCamera.transform.position - position;
-            pilotCameraRotation = flightCamera.transform.rotation;
             targetIndicator.layer = LayerMask.NameToLayer("UI");
             leadMarkers = new GameObject[count];
             for (int i = 0; i < count; i++) leadMarkers[i] = CreateLeadMarker("Lead " + i);
             SetStation(false, false);
             ready = true;
-            SetCursorCaptured(!dedicated);
+            input.SetCursorCaptured(!dedicated);
             if (pendingNetworkStart != null)
             {
                 var pending = pendingNetworkStart;
@@ -1004,38 +873,6 @@ namespace SpaceMMO
             marker.transform.localScale = Vector3.one * 0.30f;
             marker.SetActive(false);
             return marker;
-        }
-
-        private void OptimizeCockpitCameras()
-        {
-            if (interiorCamera != null)
-            {
-                interiorCamera.farClipPlane = 28f;
-                interiorCamera.allowMSAA = false;
-                interiorCamera.allowHDR = false;
-                if (interiorCamera.TryGetComponent<UniversalAdditionalCameraData>(out var uac))
-                {
-                    uac.renderShadows = false;
-                    uac.renderPostProcessing = false;
-                    uac.antialiasing = AntialiasingMode.None;
-                    uac.requiresColorOption = CameraOverrideOption.Off;
-                    uac.requiresDepthOption = CameraOverrideOption.Off;
-                }
-            }
-            if (windowCamera != null)
-            {
-                windowCamera.farClipPlane = 180f;
-                windowCamera.allowMSAA = false;
-                windowCamera.allowHDR = false;
-                if (windowCamera.TryGetComponent<UniversalAdditionalCameraData>(out var uac))
-                {
-                    uac.renderShadows = false;
-                    uac.renderPostProcessing = false;
-                    uac.antialiasing = AntialiasingMode.None;
-                    uac.requiresColorOption = CameraOverrideOption.Off;
-                    uac.requiresDepthOption = CameraOverrideOption.Off;
-                }
-            }
         }
 
         private DroneOrbit CreatePatrol(Transform model) =>
@@ -1134,9 +971,8 @@ namespace SpaceMMO
                 return;
             }
             if (dedicated) return;
-            var keyboard = Keyboard.current;
-            var mouse = Mouse.current;
-            if (mouse?.leftButton.isPressed != true || mouse.leftButton.wasPressedThisFrame)
+            input.BeginFrame();
+            if (!input.Held || input.Click)
                 followingPointer = false;
             if (network.ShowConnectionError && !Application.isBatchMode)
             {
@@ -1144,7 +980,7 @@ namespace SpaceMMO
                 if (!menu.Open) OpenGameMenu();
                 menu.ShowNetwork();
             }
-            bool escape = keyboard?.escapeKey.wasPressedThisFrame == true;
+            bool escape = input.Cancel;
             if (menu.Open)
             {
                 if (escape)
@@ -1154,8 +990,8 @@ namespace SpaceMMO
                 else
                 {
                     menu.Update(network.MenuStatus, network.SessionActive,
-                        mouse?.position.ReadValue() ?? Vector2.negativeInfinity,
-                        mouse?.leftButton.wasPressedThisFrame == true);
+                        input.Pointer,
+                        input.Click);
                 }
                 return;
             }
@@ -1166,23 +1002,23 @@ namespace SpaceMMO
                 inventory.SetDocked(canTrade);
                 if (canTrade)
                 {
-                    if (!inventory.Open) restoreCursor = cursorCaptured;
-                    SetCursorCaptured(false);
+                    if (!inventory.Open) restoreCursor = input.CursorCaptured;
+                    input.SetCursorCaptured(false);
                     network.LocalCommand = default;
                 }
                 else
                 {
                     dock.Hide();
                     inventory.Hide();
-                    if (!canTrade) SetCursorCaptured(restoreCursor);
+                    if (!canTrade) input.SetCursorCaptured(restoreCursor);
                 }
             }
-            bool inventoryKey = keyboard?.iKey.wasPressedThisFrame == true;
+            bool inventoryKey = input.Inventory;
             if (canTrade && !inventory.Open)
             {
-                if (keyboard?.bKey.wasPressedThisFrame == true) network.ToggleDock();
-                else if (inventoryKey || dock.Tick(network.Snapshot, mouse?.position.ReadValue() ?? Vector2.negativeInfinity,
-                    mouse?.leftButton.wasPressedThisFrame == true, escape))
+                if (input.Dock) network.ToggleDock();
+                else if (inventoryKey || dock.Tick(network.Snapshot, input.Pointer,
+                    input.Click, escape))
                     inventory.Show(network.Snapshot);
                 return;
             }
@@ -1191,100 +1027,97 @@ namespace SpaceMMO
                 OpenGameMenu();
                 return;
             }
-            bool mapKey = keyboard?.mKey.wasPressedThisFrame == true;
+            bool mapKey = input.Map;
             if (mapKey && !inventory.Open && sectorMap == null)
                 sectorMap = new SectorMap(inventoryFont, sector, patrolCenters, spawnLayout.Legacy / 2);
             if (sectorMap != null && !inventory.Open && (sectorMap.Open || mapKey))
             {
                 if (!sectorMap.Open)
                 {
-                    restoreCursor = cursorCaptured;
-                    pilotLookRate = Vector2.zero;
+                    restoreCursor = input.CursorCaptured;
+                    input.ResetLook();
                     network.LocalCommand = default;
-                    SetCursorCaptured(false);
+                    input.SetCursorCaptured(false);
                     sectorMap.Show();
                 }
-                else if (mapKey || keyboard?.escapeKey.wasPressedThisFrame == true)
+                else if (mapKey || input.Cancel)
                 {
                     sectorMap.Hide();
-                    SetCursorCaptured(restoreCursor);
+                    input.SetCursorCaptured(restoreCursor);
                     return;
                 }
                 var flight = network.Snapshot;
                 bool helm = network.HasLocalSeat && !flight.Docked;
-                if (mouse != null)
+                if (input.HasMouse)
                 {
-                    float wheel = mouse.scroll.ReadValue().y;
+                    float wheel = input.Wheel;
                     if (wheel != 0f)
-                        sectorMap.Zoom(mouse.position.ReadValue(), wheel);
-                    if (mouse.rightButton.isPressed || mouse.middleButton.isPressed)
-                        sectorMap.Pan(mouse.delta.ReadValue());
+                        sectorMap.Zoom(input.Pointer, wheel);
+                    if (input.Pan)
+                        sectorMap.Pan(input.Delta);
                 }
-                if (keyboard?.rKey.wasPressedThisFrame == true)
+                if (input.ResumeRoute)
                     sectorMap.ResetView();
-                if (helm && mouse != null && mouse.leftButton.wasPressedThisFrame &&
-                    sectorMap.TryDestination(mouse.position.ReadValue(), out Vector2 destination))
+                if (helm && input.Click &&
+                    sectorMap.TryDestination(input.Pointer, out Vector2 destination))
                 {
                     hidePointerRoute = false;
-                    network.SetDestination(destination, keyboard?.shiftKey.isPressed == true);
+                    network.SetDestination(destination, input.Shift);
                 }
                 sectorMap.Draw(network.Snapshot, helm);
                 return;
             }
             if (inventoryKey && !inventory.Open && network.Synced)
             {
-                restoreCursor = cursorCaptured;
+                restoreCursor = input.CursorCaptured;
                 inventory.Show(network.Snapshot);
-                SetCursorCaptured(false);
+                input.SetCursorCaptured(false);
                 network.LocalCommand = default;
                 return;
             }
             if (inventory.Open)
             {
                 inventory.Refresh(network.Snapshot);
-                if (canTrade && keyboard != null && keyboard.bKey.wasPressedThisFrame)
+                if (canTrade && input.Dock)
                     network.ToggleDock();
-                if (mouse != null)
+                if (input.HasMouse)
                 {
-                    Vector2 point = mouse.position.ReadValue();
-                    inventory.Scroll(point, mouse.scroll.ReadValue().y);
-                    inventory.Pointer(point, mouse.leftButton.wasPressedThisFrame,
-                        mouse.leftButton.isPressed, mouse.delta.ReadValue());
+                    Vector2 point = input.Pointer;
+                    inventory.Scroll(point, input.Wheel);
+                    inventory.Pointer(point, input.Click,
+                        input.Held, input.Delta);
                 }
-                if (inventoryKey || (keyboard != null && keyboard.escapeKey.wasPressedThisFrame) ||
-                    (mouse != null && mouse.leftButton.wasPressedThisFrame && inventory.CloseHit(mouse.position.ReadValue())))
+                if (inventoryKey || input.Cancel ||
+                    (input.Click && inventory.CloseHit(input.Pointer)))
                 {
                     inventory.Hide();
-                    if (!canTrade) SetCursorCaptured(restoreCursor);
+                    if (!canTrade) input.SetCursorCaptured(restoreCursor);
                 }
                 return;
             }
-            Vector2 axes = Vector2.zero;
-            bool altHeld = keyboard != null && (keyboard.leftAltKey.isPressed || keyboard.rightAltKey.isPressed);
-            if (keyboard != null)
+            Vector2 axes = input.Axes;
+            if (input.HasKeyboard)
             {
-                if (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame)
+                if (input.ToggleCursor)
                 {
                     cursorReleased = !cursorReleased;
-                    pilotLookRate = Vector2.zero;
+                    input.ResetLook();
                 }
                 network.LocalPosition = BridgePoint(player.transform.position);
-                if (keyboard.eKey.wasPressedThisFrame)
+                if (input.Interact)
                     InteractWithStation();
-                axes = new Vector2(Axis(keyboard.dKey.isPressed, keyboard.aKey.isPressed && !keyboard.shiftKey.isPressed),
-                    Axis(keyboard.wKey.isPressed, keyboard.sKey.isPressed));
             }
 
             if (piloting != network.HasLocalSeat || gunning != network.HasLocalGun)
                 SetStation(network.HasLocalSeat, network.HasLocalGun);
             var snapshot = network.Snapshot;
-            if (piloting && !sight && keyboard?.fKey.wasPressedThisFrame == true && TryJump()) return;
+            if (piloting && !sight && input.Jump && TryJump()) return;
             bool canFire = gunning || (piloting && snapshot.Gunner == FlightAuthority.NoPilot);
             if (sight && !canFire)
                 SetSight(false);
-            if (canFire && keyboard != null && keyboard.gKey.wasPressedThisFrame)
+            if (canFire && input.Sight)
                 SetSight(!sight);
-            if (keyboard?.vKey.wasPressedThisFrame == true)
+            if (input.ChangeView)
             {
                 if (piloting)
                 {
@@ -1301,65 +1134,29 @@ namespace SpaceMMO
             }
 
             bool navigating = piloting && !sight;
-            bool wantFreeCursor = cursorReleased || altHeld;
-            bool usePointer = navigating && (tacticalView || wantFreeCursor || keyboard?.shiftKey.isPressed == true);
-            network.LocalCommand = navigating ? ReadPilotCommand(axes, keyboard, mouse, usePointer, snapshot.Docked) : default;
+            bool wantFreeCursor = cursorReleased || input.FreeCursor;
+            bool usePointer = navigating && (tacticalView || wantFreeCursor || input.Shift);
+            network.LocalCommand = navigating ? input.ReadPilotCommand(axes, usePointer, snapshot.Docked, lookSensitivity, hull.turnRate) : default;
             if (sight)
-                UpdateGunnerControls(keyboard, mouse, wantFreeCursor);
+                UpdateGunnerControls(wantFreeCursor);
             else if (piloting || gunning)
             {
                 bool shouldCapture = !wantFreeCursor && piloting && !tacticalView;
-                if (cursorCaptured != shouldCapture) SetCursorCaptured(shouldCapture);
-                UpdatePilotControls(keyboard, !navigating || usePointer || wantFreeCursor ? mouse : null);
+                if (input.CursorCaptured != shouldCapture) input.SetCursorCaptured(shouldCapture);
+                UpdatePilotControls(!navigating || usePointer || wantFreeCursor);
             }
             else
             {
                 bool walkCapture = !wantFreeCursor;
-                if (cursorCaptured != walkCapture) SetCursorCaptured(walkCapture);
-                if (cursorCaptured && mouse != null)
-                    Look(mouse.delta.ReadValue() * lookSensitivity);
+                if (input.CursorCaptured != walkCapture) input.SetCursorCaptured(walkCapture);
+                if (input.CursorCaptured && input.HasMouse)
+                    Look(input.Delta * lookSensitivity);
                 Vector3 move = player.transform.right * axes.x + player.transform.forward * axes.y;
                 player.SimpleMove(Vector3.ClampMagnitude(move, 1f) * walkSpeed);
             }
 
             network.LocalPosition = BridgePoint(player.transform.position);
             network.LocalHeading = player.transform.localEulerAngles.y;
-        }
-
-        private float centerUntil;
-
-        private PilotCommand ReadPilotCommand(Vector2 axes, Keyboard keyboard, Mouse mouse, bool usePointer, bool docked)
-        {
-            bool capture = !usePointer;
-            bool captureChanged = cursorCaptured != capture;
-            if (captureChanged)
-                SetCursorCaptured(capture);
-
-            var height = HeightCommand.Hold;
-            if (keyboard != null && !docked)
-            {
-                // Repeat short taps across several network ticks.
-                if (keyboard.xKey.isPressed) centerUntil = Time.unscaledTime + .15f;
-                else if (keyboard.zKey.isPressed || keyboard.cKey.isPressed) centerUntil = 0f;
-                if (Time.unscaledTime < centerUntil) height = HeightCommand.Center;
-                else if (keyboard.zKey.isPressed != keyboard.cKey.isPressed)
-                    height = keyboard.zKey.isPressed ? HeightCommand.Up : HeightCommand.Down;
-            }
-
-            if (usePointer || captureChanged || mouse == null || docked)
-                pilotLookRate = Vector2.zero;
-            else
-            {
-                float seconds = Mathf.Max(Time.unscaledDeltaTime, .001f);
-                Vector2 motion = mouse.delta.ReadValue();
-                Vector2 target = motion * (lookSensitivity / (seconds * hull.turnRate));
-                target = new Vector2(Mathf.Clamp(target.x, -1f, 1f), Mathf.Clamp(-target.y, -1f, 1f));
-                pilotLookRate = Vector2.Lerp(pilotLookRate, target, 1f - Mathf.Exp(-24f * seconds));
-                if (pilotLookRate.sqrMagnitude < .0004f)
-                    pilotLookRate = Vector2.zero;
-            }
-            if (height == HeightCommand.Center) pilotLookRate.y = 0f;
-            return new PilotCommand(axes.y, pilotLookRate.x, axes.x, pilotLookRate.y, height);
         }
 
         private void InteractWithStation()
@@ -1374,28 +1171,28 @@ namespace SpaceMMO
                 network.RequestSeat(false);
         }
 
-        private void UpdateGunnerControls(Keyboard keyboard, Mouse mouse, bool freeCursor)
+        private void UpdateGunnerControls(bool freeCursor)
         {
             bool captureSight = !freeCursor;
-            if (cursorCaptured != captureSight)
-                SetCursorCaptured(captureSight);
+            if (input.CursorCaptured != captureSight)
+                input.SetCursorCaptured(captureSight);
 
             var state = network.Snapshot;
-            if (cursorCaptured && mouse != null)
+            if (input.CursorCaptured && input.HasMouse)
             {
-                Vector2 look = mouse.delta.ReadValue() * lookSensitivity;
+                Vector2 look = input.Delta * lookSensitivity;
                 gunYaw = Mathf.Repeat(gunYaw + look.x, 360f);
                 gunPitch = Mathf.Clamp(gunPitch - look.y, -40f, 70f);
-                UpdateGunCamera();
+                cameras.UpdateGunCamera(gunPitch, gunYaw, gunViewOffset);
             }
-            else if (!cursorCaptured && mouse != null)
+            else if (!input.CursorCaptured && input.HasMouse)
             {
                 // При зажатом Alt в режиме прицела позволяем нажимать кнопки HUD и [МЕНЮ].
-                UpdatePilotControls(keyboard, mouse);
+                UpdatePilotControls(true);
             }
-            if (keyboard != null && keyboard.tabKey.wasPressedThisFrame)
+            if (input.NextTarget)
                 network.SetWeaponLock(displayedContacts.Next(state.WeaponTargetId));
-            if (cursorCaptured && mouse != null && mouse.leftButton.wasPressedThisFrame)
+            if (input.CursorCaptured && input.Click)
             {
                 var ray = flightCamera.ViewportPointToRay(new Vector3(0.5f, 0.5f));
                 Vector3 aimPoint = ray.GetPoint(gunRange);
@@ -1429,9 +1226,9 @@ namespace SpaceMMO
                 }
                 network.FireManual(new Vector2(aimPoint.x, aimPoint.z), aimPoint.y);
             }
-            if (keyboard != null && keyboard.spaceKey.wasPressedThisFrame)
+            if (input.Fire)
                 ToggleFire(state);
-            if (gunning && keyboard != null && keyboard.tKey.wasPressedThisFrame)
+            if (gunning && input.AutoRetarget)
                 network.SetAutoRetarget(!state.GunAutoRetarget);
         }
 
@@ -1441,13 +1238,14 @@ namespace SpaceMMO
             return displayedContacts.Pick(view, patrolPresentation, cursor, droneClickRadius);
         }
 
-        private void UpdatePilotControls(Keyboard keyboard, Mouse mouse)
+        private void UpdatePilotControls(bool allowPointer)
         {
+            allowPointer &= input.HasMouse;
             var state = network.Snapshot;
-            if (mouse != null)
+            if (allowPointer)
             {
-                float wheel = mouse.scroll.ReadValue().y;
-                Vector2 ptr = mouse.position.ReadValue();
+                float wheel = input.Wheel;
+                Vector2 ptr = input.Pointer;
                 if (wheel != 0f && !overview.Preview.Contains(ptr))
                 {
                     if (overview.ContainsPanel(ptr))
@@ -1457,19 +1255,19 @@ namespace SpaceMMO
                     else if ((tacticalView || gunning) && !sight)
                     {
                         float notches = Mathf.Abs(wheel) > 10f ? wheel / 120f : wheel;
-                        targetOrthoSize = Mathf.Clamp(targetOrthoSize - notches * 2.8f, 6f, 54f);
+                        cameras.Scroll(notches);
                     }
                 }
             }
-            if (mouse != null && mouse.rightButton.wasPressedThisFrame)
+            if (allowPointer && input.RightClick)
             {
-                int index = overview.PickRail(mouse.position.ReadValue());
+                int index = overview.PickRail(input.Pointer);
                 if (index >= 0)
                     network.ToggleRailRetarget(index);
             }
-            if (mouse != null && mouse.leftButton.wasPressedThisFrame)
+            if (allowPointer && input.Click)
             {
-                Vector2 cursor = mouse.position.ReadValue();
+                Vector2 cursor = input.Pointer;
                 if (overview.ManeuverAt(cursor, out bool circle))
                 {
                     if (piloting) NavigateSelected(state, circle);
@@ -1499,7 +1297,7 @@ namespace SpaceMMO
                     ToggleFire(state);
                 else if (minimap.TryGetWorldPoint(cursor, out Vector2 point))
                 {
-                    bool append = piloting && keyboard?.shiftKey.isPressed == true;
+                    bool append = piloting && input.Shift;
                     int target = append || (piloting && tacticalView) ? 0 : minimap.DroneAt(cursor);
                     if (target != 0)
                         SelectContact(displayedContacts.At(target));
@@ -1532,13 +1330,13 @@ namespace SpaceMMO
                     }
                 }
             }
-            else if (followingPointer && piloting && tacticalView && !state.Docked && mouse != null &&
+            else if (followingPointer && piloting && tacticalView && !state.Docked && allowPointer &&
                 Time.unscaledTime - pointerPressedAt >= PointerHoldDelay)
             {
                 hidePointerRoute = true;
                 if (Time.unscaledTime >= nextPointerCourseTime)
                 {
-                    Vector2 cursor = mouse.position.ReadValue();
+                    Vector2 cursor = input.Pointer;
                     if (!overview.ContainsPanel(cursor) && overview.PickRail(cursor) < 0 &&
                         overview.Pick(cursor) == 0 && !overview.OnFireButton(cursor) &&
                         !overview.ContainsModules(cursor) && hintsHud?.Contains(cursor) != true &&
@@ -1547,40 +1345,37 @@ namespace SpaceMMO
                 }
             }
 
-            if (keyboard == null)
+            // In sight mode the gunner handles keyboard shortcuts, even with a free cursor.
+            if (sight || !input.HasKeyboard)
                 return;
-            if (keyboard.tKey.wasPressedThisFrame)
+            if (input.AutoRetarget)
                 network.SetAutoRetarget(gunning ? !state.GunAutoRetarget : !state.PilotAutoRetarget);
-            if (keyboard.spaceKey.wasPressedThisFrame)
+            if (input.Fire)
                 ToggleFire(state);
-            if (keyboard.tabKey.wasPressedThisFrame)
+            if (input.NextTarget)
                 SelectContact(displayedContacts.Next(gunning ? state.WeaponTargetId : state.PilotTargetId));
             if (!piloting)
                 return;
-            if (keyboard.shiftKey.isPressed && keyboard.aKey.wasPressedThisFrame)
+            if (input.Approach)
                 NavigateSelected(state, false);
-            if (keyboard.bKey.wasPressedThisFrame)
+            if (input.Dock)
                 network.ToggleDock();
 
-            if (keyboard.rKey.wasPressedThisFrame)
+            if (input.ResumeRoute)
                 network.ResumeRoute();
             if (fleetView.SelectedId != 0 || overview.Inspected != null)
             {
-                if (keyboard.oKey.wasPressedThisFrame)
+                if (input.Orbit)
                 {
                     if (state.OrbitActive) network.SetOrbit(false);
                     else NavigateSelected(state, true);
                 }
                 return;
             }
-            if (keyboard.oKey.wasPressedThisFrame)
+            if (input.Orbit)
                 network.SetOrbit(!state.OrbitActive);
-            if (keyboard.digit1Key.wasPressedThisFrame)
-                network.SetOrbitPreset(0);
-            else if (keyboard.digit2Key.wasPressedThisFrame)
-                network.SetOrbitPreset(1);
-            else if (keyboard.digit3Key.wasPressedThisFrame)
-                network.SetOrbitPreset(2);
+            int preset = input.OrbitPreset;
+            if (preset >= 0) network.SetOrbitPreset((byte)preset);
         }
 
         private bool SetPointerCourse(Vector2 cursor, bool force)
@@ -1713,13 +1508,11 @@ namespace SpaceMMO
                     if (shipThrusters[i]) shipThrusters[i].SetThrust(thrust);
             }
             if (sight)
-                UpdateGunCamera();
+                cameras.UpdateGunCamera(gunPitch, gunYaw, gunViewOffset);
             else
             {
                 Vector3 shipCenter = ship.TransformPoint(shipVisualCenterLocal);
-                flightCamera.transform.position = new Vector3(shipCenter.x, shipCenter.y * 0.65f, shipCenter.z) + cameraOffset;
-                if (flightCamera.orthographic && targetOrthoSize > 1f)
-                    flightCamera.orthographicSize = Mathf.Lerp(flightCamera.orthographicSize, targetOrthoSize, 1f - Mathf.Exp(-14f * Time.deltaTime));
+                cameras.Follow(shipCenter, Time.deltaTime);
             }
             if (rangeRing != null)
             {
@@ -1732,7 +1525,7 @@ namespace SpaceMMO
                 }
             }
             bool exteriorActive = gunning || sight || (piloting && tacticalView);
-            if (!exteriorActive) UpdateWindowView();
+            if (!exteriorActive) cameras.UpdateWindowView(bridgeOffsetOnShip);
             var projection = new ShipProjection(exteriorActive || !windowCamera ? flightCamera : windowCamera, fullDetailPixels);
             fleetView.Draw(network, blend, projection, exteriorActive || !windowCamera ? flightCamera : windowCamera,
                 overview, inventoryFont, (piloting || gunning) && !sight);
@@ -1805,19 +1598,8 @@ namespace SpaceMMO
                 minimap.ShowQueue(state, showRoute);
                 minimap.ShowRoute(point, showRoute && state.HasDestination ? state.Destination : (Vector2?)null);
             }
-            SyncBackdropCamera(exteriorActive ? flightCamera : windowCamera);
+            cameras.SyncBackdropCamera(exteriorActive ? flightCamera : windowCamera);
             UpdateCrew(blend);
-        }
-
-        private void UpdateGunCamera()
-        {
-            Quaternion aimRot = Quaternion.Euler(gunPitch, gunYaw, 0f);
-            if (exteriorLayout != null && exteriorLayout.turretMount != null)
-                exteriorLayout.turretMount.rotation = aimRot;
-            Vector3 camPos = exteriorLayout != null && exteriorLayout.gunView != null
-                ? exteriorLayout.gunView.position
-                : ship.TransformPoint(gunViewOffset);
-            flightCamera.transform.SetPositionAndRotation(camPos, aimRot);
         }
 
         private void ShowLead(GameObject marker, Vector2 lead, Vector2 target, float altitude, FlightSnapshot state, bool alive)
@@ -1849,22 +1631,6 @@ namespace SpaceMMO
                 Quaternion.Slerp(otherCrew.localRotation, rotation, blend));
         }
 
-        private void UpdateWindowView()
-        {
-            if (windowCamera == null || bridgeInterior == null)
-                return;
-
-            Transform eyes = interiorCamera.transform;
-            Transform origin = interiorLayout != null && interiorLayout.bridgeOrigin != null
-                ? interiorLayout.bridgeOrigin : bridgeInterior;
-            Vector3 localEyes = origin.InverseTransformPoint(eyes.position);
-            Quaternion localLook = Quaternion.Inverse(origin.rotation) * eyes.rotation;
-            Transform anchor = exteriorLayout != null ? exteriorLayout.bridgeAnchor : null;
-            windowCamera.transform.SetPositionAndRotation(
-                anchor != null ? anchor.TransformPoint(localEyes) : ship.TransformPoint(localEyes + bridgeOffsetOnShip),
-                (anchor != null ? anchor.rotation : ship.rotation) * localLook);
-        }
-
         private void OnDestroy()
         {
             if (!jumping) network?.FlushProfiles();
@@ -1878,7 +1644,7 @@ namespace SpaceMMO
             patrolPresentation?.Dispose();
         }
 
-        private void OnDisable() => SetCursorCaptured(false);
+        private void OnDisable() => input.SetCursorCaptured(false);
 
         private bool TryJump()
         {
@@ -1892,7 +1658,7 @@ namespace SpaceMMO
         {
             var state = network.Snapshot;
             pendingJump = (network.CurrentSector, state.Position, state.Heading, hull, sectorCatalogRoot,
-                player.transform.localPosition, player.transform.localRotation, pitch, targetOrthoSize, network);
+                player.transform.localPosition, player.transform.localRotation, pitch, cameras.Zoom, network);
             jumping = true;
             network.LocalCommand = default;
             SceneManager.LoadScene(gameObject.scene.name);
@@ -1946,41 +1712,14 @@ namespace SpaceMMO
                 gunYaw = ship.eulerAngles.y;
             }
             bool active = piloting || gunning;
-            flightCamera.orthographic = !sight;
-            flightCamera.nearClipPlane = sight ? 0.15f : 0.3f;
-            flightCamera.farClipPlane = sight ? sectorFarClip : flightFarClip;
-            if (sight)
-            {
-                flightCamera.fieldOfView = gunFieldOfView;
-                UpdateGunCamera();
-            }
-            else
-                flightCamera.transform.rotation = pilotCameraRotation;
             gunReticle.SetActive(sight);
             bool exterior = gunning || sight || (piloting && tacticalView);
-            flightCamera.gameObject.SetActive(exterior);
-            interiorCamera.gameObject.SetActive(!exterior);
-            if (piloting && !sight)
-            {
-                interiorCamera.transform.SetPositionAndRotation(
-                    interiorLayout != null && interiorLayout.pilotView != null
-                        ? interiorLayout.pilotView.position : bridgeInterior.TransformPoint(new Vector3(0, 1.65f, 3.35f)),
-                    interiorLayout != null && interiorLayout.pilotView != null
-                        ? interiorLayout.pilotView.rotation : bridgeInterior.rotation * Quaternion.Euler(pilotLookDown, 0f, 0f));
-            }
-            else
-            {
-                interiorCamera.transform.localPosition = new Vector3(0, 1.62f, 0);
-                interiorCamera.transform.localRotation = Quaternion.Euler(pitch, 0, 0);
-            }
-            if (windowCamera != null)
-                windowCamera.enabled = !exterior;
-            UpdateBackdropStack(exterior);
-            SyncBackdropCamera(exterior ? flightCamera : windowCamera);
+            if (sight) cameras.UpdateGunCamera(gunPitch, gunYaw, gunViewOffset);
+            cameras.SetView(exterior, sight, piloting, pitch, pilotLookDown, gunFieldOfView);
             minimap.Layout((piloting || (gunning && overview.Preview.Expanded)) && !sight, sight);
             minimap.SetMapVisible(active);
-            pilotLookRate = Vector2.zero;
-            SetCursorCaptured(!cursorReleased && (!active || sight || (piloting && !tacticalView)));
+            input.ResetLook();
+            input.SetCursorCaptured(!cursorReleased && (!active || sight || (piloting && !tacticalView)));
         }
 
         private void Look(Vector2 delta)
@@ -1993,19 +1732,19 @@ namespace SpaceMMO
         private void OpenInventoryFromHud()
         {
             if (!ready || inventory == null || inventory.Open || !network.Synced) return;
-            restoreCursor = menu.Open ? menuCursorCaptured : cursorCaptured;
+            restoreCursor = menu.Open ? menuCursorCaptured : input.CursorCaptured;
             if (menu.Open) menu.Hide();
             inventory.Show(network.Snapshot);
-            SetCursorCaptured(false);
+            input.SetCursorCaptured(false);
             network.LocalCommand = default;
         }
 
         private void OpenGameMenu()
         {
-            menuCursorCaptured = cursorCaptured;
-            pilotLookRate = Vector2.zero;
+            menuCursorCaptured = input.CursorCaptured;
+            input.ResetLook();
             network.LocalCommand = default;
-            SetCursorCaptured(false);
+            input.SetCursorCaptured(false);
             var s = network.Snapshot;
             menu.Show(hull?.displayName, s.Speed, s.Altitude);
         }
@@ -2013,7 +1752,7 @@ namespace SpaceMMO
         private void CloseGameMenu()
         {
             menu.Hide();
-            SetCursorCaptured(menuCursorCaptured);
+            input.SetCursorCaptured(menuCursorCaptured);
         }
 
         private void ReloadFlightScene()
@@ -2030,7 +1769,7 @@ namespace SpaceMMO
             if (profile != null && world != null) profile.Flush(world, true);
             network?.FlushProfiles();
             network?.StopSession();
-            SetCursorCaptured(false);
+            input.SetCursorCaptured(false);
             ReloadFlightScene();
         }
 
@@ -2045,15 +1784,6 @@ namespace SpaceMMO
 #endif
         }
 
-        private void SetCursorCaptured(bool captured)
-        {
-            cursorCaptured = captured;
-            Cursor.lockState = captured ? CursorLockMode.Locked : CursorLockMode.None;
-            Cursor.visible = !captured;
-        }
-
-        private static float Axis(bool positive, bool negative) =>
-            (positive ? 1f : 0f) - (negative ? 1f : 0f);
     }
 }
 

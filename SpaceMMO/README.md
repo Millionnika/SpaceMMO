@@ -101,6 +101,10 @@
 
 ## Где искать игровую логику
 
+[FlightInput](Assets/Scripts/Flight/FlightInput.cs) читает устройства, сопоставляет клавиши с действиями, управляет захватом курсора и формирует PilotCommand. Приоритет меню, карты и постов определяет PrototypeFlight.
+
+[FlightCameras](Assets/Scripts/Flight/FlightCameras.cs) управляет камерами мостика, тактического вида, прицела, фона и меню. Ссылки Inspector, выбор режима и передача зума при прыжке остаются в [PrototypeFlight](Assets/Scripts/Flight/PrototypeFlight.cs).
+
 Основной путь команды — ввод в [PrototypeFlight](Assets/Scripts/Flight/PrototypeFlight.cs) → [PrototypeNetwork](Assets/Scripts/Network/PrototypeNetwork.cs) → [FlightAuthority](Assets/Scripts/Flight/FlightAuthority.cs) → состояние `FlightSnapshot` → модели и интерфейс. В одиночной игре расчёты выполняются локально, в сетевой — на хосте или выделенном сервере. Сетевой слой использует Netcode for GameObjects.
 
 | Что меняем | С чего начать в Assets/Scripts |
