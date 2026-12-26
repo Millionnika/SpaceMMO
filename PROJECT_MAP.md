@@ -24,6 +24,24 @@
 | Масштаб, расстояния | [Core/SpaceUnits](SpaceMMO/Assets/Scripts/Core/SpaceUnits.cs) — 1 единица мира = 100 м. Для размеров моделей см. Core/SpaceScaleCatalog, для полей в км — Editor/Shared/SpaceUnitField |
 | Нагрузочная проверка и маршрут | [Diagnostics/SectorBenchmark](SpaceMMO/Assets/Scripts/Diagnostics/SectorBenchmark.cs), SectorTravelCheck. Условия запуска сверяйте с LOAD_TESTS |
 
+## Полёт и сеть по файлам
+
+На объектах сцены остаются два компонента — PrototypeFlight и PrototypeNetwork. Файлы с суффиксами после точки содержат части этих классов (partial) и используют общее состояние. Остальные четыре класса в таблице самостоятельные. Новую независимую логику выносите в отдельный класс.
+
+| Файл | Ответственность |
+|---|---|
+| [BridgeStations](SpaceMMO/Assets/Scripts/Flight/BridgeStations.cs) | Поиск ближайшего пульта, подсказка, запрос места и показ напарника |
+| [SectorScene](SpaceMMO/Assets/Scripts/Flight/SectorScene.cs) | Построение сектора, освещение, модели и физические тела |
+| [PrototypeFlight.Setup](SpaceMMO/Assets/Scripts/Flight/PrototypeFlight.Setup.cs) | Начало полёта, создание кораблей и симуляции сектора |
+| [PrototypeFlight.Controls](SpaceMMO/Assets/Scripts/Flight/PrototypeFlight.Controls.cs) | Приоритет окон, выбор цели, прицел, навигация и огонь |
+| [PrototypeFlight.Presentation](SpaceMMO/Assets/Scripts/Flight/PrototypeFlight.Presentation.cs) | Кадровое обновление моделей, эффектов и HUD |
+| [GameTransport](SpaceMMO/Assets/Scripts/Network/GameTransport.cs) | Адреса, порты и настройки Unity Transport |
+| [SnapshotCodec](SpaceMMO/Assets/Scripts/Network/SnapshotCodec.cs) | Подготовка снимка, видимые корабли и выстрелы, упаковка координат и здоровья |
+| [PrototypeNetwork.Session](SpaceMMO/Assets/Scripts/Network/PrototypeNetwork.Session.cs) | Старт и остановка сеанса, допуск и отключение игроков |
+| [PrototypeNetwork.Commands](SpaceMMO/Assets/Scripts/Network/PrototypeNetwork.Commands.cs) | Передача и выполнение команд, сообщения экипажа |
+| [PrototypeNetwork.Snapshots](SpaceMMO/Assets/Scripts/Network/PrototypeNetwork.Snapshots.cs) | Порядок записи и чтения снимков, типы PeerShip и PeerShot |
+| [PrototypeNetwork.Probe](SpaceMMO/Assets/Scripts/Network/PrototypeNetwork.Probe.cs) | Автоматическая клиентская проверка в Development Build |
+
 ## Сцены
 
 [Список сборки](SpaceMMO/ProjectSettings/EditorBuildSettings.asset) и [сборка из меню сервера](SpaceMMO/Assets/Editor/Server/ServerMenu.cs) различаются.
