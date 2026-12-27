@@ -19,6 +19,7 @@ MonoBehaviour:
     \u0431\u043E\u044F."
   icon: {fileID: 0}
   prefab: {fileID: 802896236503639549, guid: 612f8a3576d5ac944af4326daecea8da, type: 3}
+  shipClass: "\u0418\u0441\u0442\u0440\u0435\u0431\u0438\u0442\u0435\u043B\u044C"
   scaleClass: 16
   visualRadius: 0.3
   faction: 

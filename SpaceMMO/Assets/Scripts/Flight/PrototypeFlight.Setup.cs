@@ -181,7 +181,7 @@ namespace SpaceMMO
             GameObject missilePrefab = ShipAssembly.FindMissileProjectilePrefab(railguns, goods);
             projectiles = new ProjectileView(transform, shell, incomingMaterial, railguns, count,
                 combatAudio, railShotClip, missileShotClip, missilePrefab);
-            overview.BindOverview(network, sector, fleetView);
+            overview.BindOverview(network, sector, fleetView, ownedHulls);
             overview.ConfigureWeapons(railguns.Length, inventoryFont);
             overview.OnModulesClicked = OpenInventoryFromHud;
             overview.Configure(patrolTypes, startingDefense, startingDefense != null ? startingMob.displayName : null, inventoryFont, startingMob?.icon, spawnLayout);

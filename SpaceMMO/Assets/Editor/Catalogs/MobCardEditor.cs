@@ -23,6 +23,7 @@ namespace SpaceMMO
             Field("displayName", "Название", "Отображается в обзоре целей.");
             Field("description", "Описание", "Краткая справка о противнике.");
             Field("prefab", "3D-модель", "Префаб внешнего вида корабля.");
+            ShipClassField.Draw(serializedObject);
             ConstructionSizeField.Draw(serializedObject);
             Field("icon", "Иконка 2D", "Спрайт для интерфейса.");
             Field("faction", "Фракция", "Например, Пираты.");

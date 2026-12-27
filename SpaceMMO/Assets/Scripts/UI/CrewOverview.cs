@@ -160,7 +160,15 @@ namespace SpaceMMO
                 distRt.anchoredPosition = new Vector2(72f, 0f);
                 distRt.sizeDelta = new Vector2(60f, 20f);
                 var dotTr = rows[i].transform.Find("Type") as RectTransform;
-                if (dotTr != null) dotTr.anchoredPosition = new Vector2(-94f, 0f);
+                if (dotTr != null && dotTr.TryGetComponent<Image>(out var icon))
+                {
+                    dotTr.anchoredPosition = new Vector2(-94f, 0f);
+                    dotTr.sizeDelta = new Vector2(12f, 12f);
+                    dotTr.localRotation = Quaternion.identity;
+                    icon.type = Image.Type.Simple;
+                    icon.sprite = ShipIcon(layout.Cards[i] ? layout.Cards[i].shipClass : "Дрон");
+                    icon.color = MobIconColor;
+                }
                 stats[i] = layout.Stats[i] ?? (i == 0 && first != null ? first : groups[i / 2]);
                 masks[i] = -1;
                 int third = Mathf.Max(1, count / 3);

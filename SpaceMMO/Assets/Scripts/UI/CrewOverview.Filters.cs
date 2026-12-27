@@ -9,6 +9,11 @@ namespace SpaceMMO
     {
         private enum Filter { All, PvE, PvP, Structures }
         private Filter filter;
+        private static readonly Color MobIconColor = new(.97f, .29f, .33f);
+        private static readonly Color PlayerIconColor = new(.68f, .72f, .76f);
+        private static Sprite[] shipIcons;
+        private Sprite[] hullIcons;
+        private readonly Image[] playerIcons = new Image[7];
         private readonly Image[] tabs = new Image[4];
         private readonly List<Contact> list = new();
         private readonly Image[] extra = new Image[7];
@@ -23,11 +28,12 @@ namespace SpaceMMO
         internal Vector2 PeerPosition => peer.Position;
         internal SectorPoint Inspected => inspected;
         internal Transform StructureModel => inspected != null && models.TryGetValue(inspected, out var model) ? model : null;
-        internal void BindOverview(PrototypeNetwork network, SectorDefinition sector, FleetView fleet)
+        internal void BindOverview(PrototypeNetwork network, SectorDefinition sector, FleetView fleet, HullDefinition[] hulls)
         {
             source = network;
             pilotNames = fleet;
             layout = sector;
+            hullIcons = System.Array.ConvertAll(hulls, hull => ShipIcon(hull.shipClass));
         }
         internal void RegisterModel(SectorPoint point, Transform model) => models[point] = model;
         internal void ClearInspection() => inspected = null;
@@ -39,6 +45,7 @@ namespace SpaceMMO
             public uint Player;
             public SectorPoint Structure;
             public string Name;
+            public Sprite Icon;
         }
 
         private void Inspect(SectorPoint point)
@@ -65,7 +72,10 @@ namespace SpaceMMO
             for (int i = 0; i < extra.Length; i++)
             {
                 extra[i] = EveUi.Box(host, "Contact", origin + Vector2.down * (24 * i), new Vector2(216, 22), idle);
-                titles[i] = EveUi.Text(extra[i].transform, font, "", new Vector2(-32,0), new Vector2(142,20),
+                playerIcons[i] = EveUi.Box(extra[i].transform, "Ship class", new Vector2(-94, 0),
+                    new Vector2(12, 12), PlayerIconColor);
+                playerIcons[i].raycastTarget = false;
+                titles[i] = EveUi.Text(extra[i].transform, font, "", new Vector2(-24,0), new Vector2(126,20),
                     11, Color.white, TextAlignmentOptions.Left);
                 titles[i].textWrappingMode = TextWrappingModes.NoWrap;
                 titles[i].overflowMode = TextOverflowModes.Ellipsis;
@@ -74,6 +84,77 @@ namespace SpaceMMO
             }
             approach = ManeuverIcon(false);
             orbit = ManeuverIcon(true);
+        }
+
+        private static Sprite ShipIcon(string shipClass)
+        {
+            shipIcons ??= CreateShipIcons();
+            return shipIcons[ShipClassCatalog.Index(shipClass)];
+        }
+
+        private static Sprite[] CreateShipIcons()
+        {
+            // Clockwise outlines on a 16 × 16 grid, starting at the nose.
+            Vector2[][] outlines =
+            {
+                Shape(6,12, 10,12, 12,10, 12,6, 10,4, 6,4, 4,6, 4,10),
+                Shape(8,14, 11,11, 12,7, 8,3, 4,7, 5,11),
+                Shape(8,15, 14,4, 8,6, 2,4),
+                Shape(8,14, 14,9, 12,4, 4,4, 2,9),
+                Shape(8,15, 12,10, 14,9, 12,3, 4,3, 2,9, 4,10),
+                Shape(8,15, 11,11, 11,7, 14,4, 11,2, 5,2, 2,4, 5,7, 5,11),
+                Shape(8,15, 14,11, 15,7, 11,2, 5,2, 1,7, 2,11),
+                Shape(8,15, 11,13, 14,13, 14,5, 11,2, 5,2, 2,5, 2,13, 5,13),
+                Shape(5,14, 11,14, 15,10, 15,4, 11,4, 8,2, 5,4, 1,4, 1,10),
+                Shape(8,16, 15,12, 13,8, 15,5, 10,1, 6,1, 1,5, 3,8, 1,12),
+                Shape(8,14, 14,8, 8,2, 2,8)
+            };
+            const int tile = 32;
+            var atlas = new Texture2D(tile * outlines.Length, tile, TextureFormat.RGBA32, false)
+            {
+                name = "Overview ship classes", wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear, hideFlags = HideFlags.HideAndDontSave
+            };
+            var pixels = new Color32[atlas.width * tile];
+            for (int i = 0; i < outlines.Length; i++)
+                for (int y = 0; y < tile; y++)
+                    for (int x = 0; x < tile; x++)
+                    {
+                        bool inside = ContainsPoint(outlines[i], (x + .5f) / 2f, (y + .5f) / 2f);
+                        pixels[y * atlas.width + i * tile + x] = new Color32(255, 255, 255, inside ? (byte)255 : (byte)0);
+                    }
+            atlas.SetPixels32(pixels);
+            atlas.Apply(false, true);
+            var sprites = new Sprite[outlines.Length];
+            for (int i = 0; i < sprites.Length; i++)
+            {
+                sprites[i] = Sprite.Create(atlas, new Rect(i * tile, 0, tile, tile),
+                    new Vector2(.5f, .5f), 100f, 0, SpriteMeshType.FullRect);
+                sprites[i].name = ShipClassCatalog.Names[i];
+                sprites[i].hideFlags = HideFlags.HideAndDontSave;
+            }
+            return sprites;
+        }
+
+        private static Vector2[] Shape(params int[] coordinates)
+        {
+            var points = new Vector2[coordinates.Length / 2];
+            for (int i = 0; i < points.Length; i++)
+                points[i] = new Vector2(coordinates[2 * i], coordinates[2 * i + 1]);
+            return points;
+        }
+
+        private static bool ContainsPoint(Vector2[] outline, float x, float y)
+        {
+            bool inside = false;
+            for (int i = 0, previous = outline.Length - 1; i < outline.Length; previous = i++)
+            {
+                var a = outline[previous];
+                var b = outline[i];
+                if ((a.y > y) != (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x)
+                    inside = !inside;
+            }
+            return inside;
         }
 
         private Image ManeuverIcon(bool circle)
@@ -132,7 +213,8 @@ namespace SpaceMMO
                 {
                     var pilot = source.Peers[i];
                     float distance = Vector2.Distance(state.Position, pilot.Position);
-                    if (distance <= state.SensorRange) list.Add(new Contact { Distance = distance, Player = pilot.Id, Name = pilotNames.NameAt(i) });
+                    if (distance <= state.SensorRange) list.Add(new Contact { Distance = distance, Player = pilot.Id, Name = pilotNames.NameAt(i),
+                        Icon = pilot.Hull < hullIcons.Length ? hullIcons[pilot.Hull] : ShipIcon(null) });
                 }
             if (layout && filter is Filter.All or Filter.Structures)
                 foreach (var item in layout.points)
@@ -162,6 +244,8 @@ namespace SpaceMMO
                 else if (showExtra)
                 {
                     extra[i].color = (structure ? inspected == entry.Structure : peer.Id == entry.Player) ? selected : idle;
+                    playerIcons[i].enabled = !structure;
+                    playerIcons[i].sprite = entry.Icon;
                     titles[i].text = structure ? entry.Structure.Title : entry.Name;
                     titles[i].color = structure ? new Color(1,.79f,.38f) : EveUi.Accent;
                     int metres = Mathf.RoundToInt(entry.Distance * SpaceUnits.Metres);

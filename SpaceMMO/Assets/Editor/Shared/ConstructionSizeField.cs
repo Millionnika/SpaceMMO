@@ -4,6 +4,28 @@ using UnityEngine;
 
 namespace SpaceMMO
 {
+    internal static class ShipClassField
+    {
+        private static readonly GUIContent Label = new("Класс корабля",
+            "Определяет значок в обзоре. Размер и характеристики задаются отдельно.");
+
+        private static readonly GUIContent[] Options = Array.ConvertAll(ShipClassCatalog.Names, name => new GUIContent(name));
+
+        public static string Draw(string value)
+        {
+            int current = ShipClassCatalog.Index(value);
+            int next = EditorGUILayout.Popup(Label, current, Options);
+            return next != current ? ShipClassCatalog.Names[next] : value;
+        }
+
+        public static void Draw(SerializedObject card)
+        {
+            var field = card.FindProperty("shipClass");
+            string value = Draw(field.stringValue);
+            if (value != field.stringValue) field.stringValue = value;
+        }
+    }
+
     internal static class ConstructionSizeField
     {
         private sealed class Presets

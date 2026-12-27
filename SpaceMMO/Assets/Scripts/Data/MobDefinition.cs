@@ -46,6 +46,7 @@ namespace SpaceMMO
     {
         public string id;
         public string displayName;
+        public string shipClass;
         [TextArea] public string description;
         public Sprite icon;
         public GameObject prefab;

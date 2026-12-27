@@ -10,6 +10,29 @@ namespace SpaceMMO
         Asteroid = 6, Gate = 7, Station = 8, Moon = 9, Planet = 10, Star = 11, Nebula = 14
     }
 
+    public static class ShipClassCatalog
+    {
+        public static readonly string[] Names =
+        {
+            "Малый дрон", "Дрон", "Истребитель", "Корвет", "Фрегат", "Эсминец",
+            "Крейсер", "Линкор", "Авианосец", "Дредноут", "Другое"
+        };
+
+        public static int Other => Names.Length - 1;
+
+        public static int Index(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return Other;
+            for (int i = 0; i < Other; i++)
+            {
+                if (string.Equals(value, Names[i], System.StringComparison.OrdinalIgnoreCase) ||
+                    value.EndsWith(" " + Names[i], System.StringComparison.OrdinalIgnoreCase))
+                    return i;
+            }
+            return Other;
+        }
+    }
+
     public static class SpaceScaleCatalog
     {
         public static float Radius(SpaceScaleClass kind) => kind switch

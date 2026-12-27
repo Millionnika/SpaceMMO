@@ -126,7 +126,7 @@ namespace SpaceMMO
         {
             EditorGUILayout.LabelField("Новый корабль", EditorStyles.boldLabel);
             newName = EditorGUILayout.TextField("Название", newName);
-            newClass = EditorGUILayout.TextField("Класс корабля", newClass);
+            newClass = ShipClassField.Draw(newClass);
             ConstructionSizeField.Draw(ref newScale, ref newRadius);
             if (!string.IsNullOrEmpty(createError))
                 EditorGUILayout.HelpBox(createError, MessageType.Error);
@@ -169,7 +169,7 @@ namespace SpaceMMO
             EditorGUILayout.LabelField("Основное", EditorStyles.boldLabel);
             if (!Copying) DrawIdField();
             Property("displayName", "Название");
-            Property("shipClass", "Класс корабля");
+            ShipClassField.Draw(serialized);
             ConstructionSizeField.Draw(serialized);
             Property("description", "Описание");
             Property("portrait", "2D-картинка (Sprite)");
