@@ -123,7 +123,7 @@
 
 ### Статус сервера в меню «Онлайн»
 
-MainMenuUi → ServerFields.CheckStatus → PilotService.IsOnline → GameService GET /status/{port}. Авторизованный выделенный сервер отправляет внутренний heartbeat раз в 2 с. При отсутствии сигнала 8 с статус устаревает. /health остаётся проверкой только сервиса аккаунтов. Проверка статуса не тестирует UDP-маршрут клиента.
+MainMenuUi → ServerFields.CheckStatus → PilotService.IsOnline → PilotService.Probe (HTTPS, резервная попытка с системным прокси для приглашений) → GameService GET /status/{port}. Авторизованный выделенный сервер отправляет внутренний heartbeat раз в 2 с. При отсутствии сигнала 8 с статус устаревает. /health остаётся проверкой только сервиса аккаунтов. Проверка статуса не тестирует UDP-маршрут клиента.
 
 ### Вход на мостик
 

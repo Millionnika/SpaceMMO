@@ -42,23 +42,74 @@ namespace SpaceMMO
         private static HttpClient accounts = Http;
         internal static string Certificate { get; private set; }
 
+        private static string invitationPin;
+        private static bool routeReady;
+
+        internal sealed class InvitationException : Exception { }
+
         internal static void Configure(string url, string pin)
         {
+            Certificate = null;
+            if (AccountServer == url && invitationPin == pin) return;
             if (accounts != Http) accounts.Dispose();
             accounts = Http;
             AccountServer = url;
-            Certificate = null;
-            if (pin == null) return;
-            var handler = new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false };
-            handler.ServerCertificateCustomValidationCallback = (_, cert, chain, errors) =>
+            invitationPin = pin;
+            routeReady = false;
+        }
+
+        // Probe with a credential-free GET. Never replay a registration or login POST.
+        private static async Task<HttpStatusCode> Probe(Uri uri)
+        {
+            string pin = invitationPin;
+            if (pin == null)
             {
-                if (cert == null || cert.NotAfter < DateTime.Now || cert.NotBefore > DateTime.Now) return false;
-                using var sha = System.Security.Cryptography.SHA256.Create();
-                var fingerprint = BitConverter.ToString(sha.ComputeHash(cert.RawData)).Replace("-", "");
-                if (!string.Equals(pin, fingerprint, StringComparison.OrdinalIgnoreCase)) return false;
-                return true;
-            };
-            accounts = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(10) };
+                using var response = await Http.GetAsync(uri);
+                return response.StatusCode;
+            }
+
+            routeReady = false;
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                bool rejected = false;
+                var handler = new HttpClientHandler { AllowAutoRedirect = false, UseProxy = attempt == 1 };
+                if (handler.UseProxy) handler.Proxy = WebRequest.DefaultWebProxy;
+                handler.ServerCertificateCustomValidationCallback = (_, cert, chain, errors) =>
+                {
+                    if (cert == null || cert.NotAfter < DateTime.Now || cert.NotBefore > DateTime.Now)
+                    {
+                        rejected = true;
+                        return false;
+                    }
+                    using var sha = System.Security.Cryptography.SHA256.Create();
+                    var fingerprint = BitConverter.ToString(sha.ComputeHash(cert.RawData)).Replace("-", "");
+                    rejected = !string.Equals(pin, fingerprint, StringComparison.OrdinalIgnoreCase);
+                    return !rejected;
+                };
+                var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(15) };
+                try
+                {
+                    using var timeout = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(attempt == 0 ? 6 : 10));
+                    using var response = await client.GetAsync(uri, timeout.Token);
+                    if (pin != invitationPin || uri.GetLeftPart(UriPartial.Authority) != AccountServer)
+                        throw new OperationCanceledException();
+                    if (accounts != Http) accounts.Dispose();
+                    accounts = client;
+                    routeReady = true;
+                    return response.StatusCode;
+                }
+                catch (Exception e) when (e is HttpRequestException || e is OperationCanceledException)
+                {
+                    if (rejected) throw new InvitationException();
+                    if (attempt != 0 || pin != invitationPin || uri.GetLeftPart(UriPartial.Authority) != AccountServer)
+                        throw;
+                }
+                finally
+                {
+                    if (accounts != client) client.Dispose();
+                }
+            }
+            throw new HttpRequestException();
         }
 
         internal static async Task Heartbeat(ushort port)
@@ -73,9 +124,9 @@ namespace SpaceMMO
         internal static async Task<bool> IsOnline(ushort port)
         {
             var uri = new Uri(new Uri(AccountUrl("login")), "/status/" + port);
-            using var timeout = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(4));
-            using var response = await accounts.GetAsync(uri, timeout.Token).ConfigureAwait(false);
-            return response.StatusCode == HttpStatusCode.NoContent;
+            var status = await Probe(uri);
+            if (status != HttpStatusCode.NoContent) throw new ServiceException(status);
+            return true;
         }
 
         private static string AccountUrl(string action)
@@ -88,7 +139,14 @@ namespace SpaceMMO
         public static async Task<Login> Authenticate(string name, string password, bool register)
         {
             string body = JsonUtility.ToJson(new Credentials { login = name, password = password });
-            string result = await Post(AccountUrl(register ? "register" : "login"), body, false);
+            string url = AccountUrl(register ? "register" : "login");
+            if (invitationPin != null && !routeReady)
+            {
+                var status = await Probe(new Uri(new Uri(url), "/health"));
+                if (status != HttpStatusCode.OK) throw new ServiceException(status);
+            }
+            routeReady = false;
+            string result = await Post(url, body, false);
             var login = JsonUtility.FromJson<Login>(result);
             if (accounts != Http && string.IsNullOrEmpty(login.certificate))
                 throw new InvalidOperationException("Missing transport certificate");

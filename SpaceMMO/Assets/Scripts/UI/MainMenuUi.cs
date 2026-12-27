@@ -242,9 +242,20 @@ namespace SpaceMMO
                 status.SetText("Статус сервера: проверка…");
                 message.text = "";
                 bool ok = false;
+                string detail = "";
                 try { ok = await online.CheckStatus(); }
+                catch (PilotService.InvitationException) { detail = "Сертификат не совпал. Обновите код сервера"; }
+                catch (PilotService.ServiceException e)
+                {
+                    detail = e.Code == System.Net.HttpStatusCode.ServiceUnavailable
+                        ? "Сервис доступен. Проверьте игровой порт и запуск сервера"
+                        : $"Сервис ответил HTTP {(int)e.Code}";
+                }
                 catch (Exception e) when (e is System.Net.Http.HttpRequestException || e is OperationCanceledException ||
-                    e is InvalidOperationException || e is FormatException) { }
+                    e is InvalidOperationException || e is FormatException)
+                {
+                    detail = e is OperationCanceledException ? "Нет ответа по HTTPS 8443" : "Ошибка подключения к сервису аккаунтов";
+                }
                 finally
                 {
                     if (status && version == checkVersion)
@@ -253,7 +264,7 @@ namespace SpaceMMO
                         status.SetText(ok
                             ? "Статус сервера: <color=#56E879>Онлайн</color>"
                             : "Статус сервера: <color=#FFDF52>Нет связи</color>");
-                        message.text = online.Status("");
+                        message.text = online.Status(detail);
                     }
                 }
             });
@@ -338,6 +349,7 @@ namespace SpaceMMO
                         System.Net.HttpStatusCode.Unauthorized => "Неверный логин или пароль",
                         System.Net.HttpStatusCode.BadRequest => "Логин от 3 символов, пароль от 5",
                         (System.Net.HttpStatusCode)429 => "Слишком много попыток. Подождите",
+                        _ when e is PilotService.InvitationException => "Сертификат не совпал. Обновите код сервера",
                         _ when e is System.OperationCanceledException => "Сервер не ответил. Проверьте VPN и адрес",
                         _ when e is System.Net.Http.HttpRequestException => "Проверьте сеть и свежий код сервера",
                         _ => "Сервис аккаунтов недоступен"
