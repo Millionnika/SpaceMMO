@@ -176,7 +176,7 @@ namespace SpaceMMO
         private void RejectSnapshot(string detail)
         {
             StopSession();
-            failure = "Версии игры и сервера различаются. Обновите игру.";
+            failure = "Данные игры и сервера различаются. Проверьте сборку сервера и клиента.";
             Status = "Disconnected";
             ShowConnectionError = true;
             Debug.LogWarning($"SpaceMMO: incompatible snapshot: {detail}");

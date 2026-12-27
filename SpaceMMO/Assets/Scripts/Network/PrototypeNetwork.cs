@@ -23,6 +23,7 @@ namespace SpaceMMO
         [SerializeField, Min(0)] private float visibilityMargin = 10;
         internal PeerShip[] Peers { get; private set; }
         internal int PeerCount { get; private set; }
+        internal const ushort Protocol = 34;
         internal byte HullIndex => authority.HullIndex;
         internal bool Synced => !IsRemoteClient || hasSnapshot;
 
@@ -121,7 +122,7 @@ namespace SpaceMMO
             manager.NetworkConfig.NetworkTransport = GetComponent<UnityTransport>();
             manager.NetworkConfig.EnableSceneManagement = false;
             manager.NetworkConfig.ConnectionApproval = true;
-            manager.NetworkConfig.ProtocolVersion = 34;
+            manager.NetworkConfig.ProtocolVersion = Protocol;
             manager.ConnectionApprovalCallback = ApproveConnection;
             manager.OnClientConnectedCallback += Connected;
             manager.OnClientDisconnectCallback += Disconnected;

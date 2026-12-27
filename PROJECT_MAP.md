@@ -105,7 +105,7 @@
 
 ## Клиент, сервер и зависимости
 
-Сетевой протокол 34 задаёт PrototypeNetwork.Initialize. [Инструкции по запуску](Docs/SERVER.md).
+Сетевой протокол 34 задаёт PrototypeNetwork.Protocol. MainMenuUi показывает его рядом с Application.version. Editor/Server/ServerMenu.EnsurePlayer проверяет актуальность сборки перед запуском. [Инструкции по запуску](Docs/SERVER.md).
 
 1. [ServerMenu](SpaceMMO/Assets/Editor/Server/ServerMenu.cs) запускает [Launcher.ps1](GameService/Launcher.ps1). Сценарии запуска и остановки — [GameService/README](Docs/SERVER.md).
 2. При прямом интернет-подключении [PilotService](SpaceMMO/Assets/Scripts/Network/PilotService.cs) обращается к сервису аккаунтов по HTTPS, TCP 8443. [Program.cs](GameService/Program.cs) обрабатывает регистрацию, вход и операции с профилем. Хранилище — PostgreSQL.

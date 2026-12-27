@@ -94,6 +94,8 @@ namespace SpaceMMO
 
                 var frame = CreatePanel(go.transform, "Main Frame", Vector2.zero, new Vector2(920, 520), "КОСМИЧЕСКИЙ РУБЕЖ   /   SpaceMMO", 54f, font);
 
+                EveUi.Text(frame, font, $"v{Application.version}  ·  протокол {PrototypeNetwork.Protocol}",
+                    new Vector2(308, 233), new Vector2(270, 32), 14, Color.white, TextAlignmentOptions.Right);
                 var left = CreatePanel(frame, "Menu Column", new Vector2(-280, -24), new Vector2(310, 412), "КОМАНДНЫЙ МОСТИК", 26f, font);
                 rootPage = EveUi.Rect(left, "Root Page", Vector2.zero, left.sizeDelta).gameObject;
                 mpPage = EveUi.Rect(left, "Multiplayer Page", Vector2.zero, left.sizeDelta).gameObject;

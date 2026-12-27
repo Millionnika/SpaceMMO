@@ -16,7 +16,32 @@ namespace SpaceMMO.EditorTools
         private const string Stop = "SpaceMMO/Остановить сервер";
         private const string Internet = "SpaceMMO/Запустить интернет-сервер";
         private const string Player = "Builds/Network70/SpaceMMO.exe";
+        private const string Scene = "Assets/Scenes/OpenSpace.unity";
+        private const string Stamp = Player + ".inputs";
         private static bool busy;
+
+        private static string BuildInputs() =>
+            $"{PlayerSettings.bundleVersion}|{typeof(PrototypeNetwork).Module.ModuleVersionId}|{AssetDatabase.GetAssetDependencyHash(Scene)}";
+
+        internal static void EnsurePlayer()
+        {
+            string inputs = BuildInputs();
+            if (File.Exists(Player) && File.Exists(Stamp) && File.ReadAllText(Stamp) == inputs) return;
+            if (EditorApplication.isPlayingOrWillChangePlaymode)
+                throw new InvalidOperationException("Выйдите из Play Mode для обновления сервера.");
+            foreach (var process in Process.GetProcessesByName("SpaceMMO"))
+            {
+                using (process)
+                    if (string.Equals(process.MainModule.FileName, Path.GetFullPath(Player), StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException("Для обновления остановите сервер и закройте запущенную сборку SpaceMMO.");
+            }
+            File.Delete(Stamp);
+            var report = BuildPipeline.BuildPlayer(new[] { Scene }, Player,
+                BuildTarget.StandaloneWindows64, BuildOptions.Development);
+            if (report.summary.result != BuildResult.Succeeded)
+                throw new InvalidOperationException("Проверьте ошибки сборки в Console.");
+            File.WriteAllText(Stamp, inputs);
+        }
 
         [MenuItem(Start, false, 100)] private static void LocalServer() => Run("Local");
         [MenuItem(Friends, false, 101)] private static void FriendsServer() => Run("Friends");
@@ -36,15 +61,7 @@ namespace SpaceMMO.EditorTools
             int progress = Progress.Start("SpaceMMO", mode == "Stop" ? "Сохранение мира и остановка" : "Запуск сервера");
             try
             {
-                if (mode != "Stop" && !File.Exists(Player))
-                {
-                    if (EditorApplication.isPlayingOrWillChangePlaymode)
-                        throw new InvalidOperationException("Для первой сборки выйдите из Play Mode.");
-                    var report = BuildPipeline.BuildPlayer(new[] { "Assets/Scenes/OpenSpace.unity" },
-                        Player, BuildTarget.StandaloneWindows64, BuildOptions.Development);
-                    if (report.summary.result != BuildResult.Succeeded)
-                        throw new InvalidOperationException("Проверьте ошибки сборки в Console.");
-                }
+                if (mode != "Stop") EnsurePlayer();
 
                 string folder = Path.GetFullPath(Path.Combine(Application.dataPath, "../../GameService"));
                 var info = new ProcessStartInfo

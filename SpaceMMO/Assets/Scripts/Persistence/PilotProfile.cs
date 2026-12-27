@@ -128,6 +128,12 @@ namespace SpaceMMO
                     cargo.Slots[i] = checked((byte)active.counts[i]);
                     cargo.Used += cargo.Slots[i];
                 }
+                // A balance update can remove occupied hardpoints. Retry overflow on the next login.
+                for (int i = cargo.Weapons.Length; i < active.guns.Length; i++)
+                {
+                    ushort code = goods.Code(active.guns[i]);
+                    if (code != 0 && cargo.Add(code, 1) == 0) active.guns[i] = null;
+                }
             }
             else
             {
@@ -178,7 +184,8 @@ namespace SpaceMMO
             active.shield = actor.ShieldFitted;
             active.engine = actor.Engine == ModuleState.Installed;
             active.booster = actor.Booster == ModuleState.Installed;
-            active.guns = new string[cargo.Weapons.Length];
+            if (active.guns == null || active.guns.Length < cargo.Weapons.Length)
+                active.guns = new string[cargo.Weapons.Length];
             for (int i = 0; i < cargo.Weapons.Length; i++) active.guns[i] = cargo.Goods[cargo.Weapons[i]]?.id;
             for (int i = 0; i < cargo.Slots.Length; i++)
             {
